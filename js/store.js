@@ -219,9 +219,67 @@ export const SEED_TRANSACTIONS = [
   }
 ];
 
+const DEFAULT_CUSTOM_CURRENCIES = [
+  { symbol: 'BNB', name: 'Binance Coin', type: 'CRYPTO', priceUsd: 580 },
+  { symbol: 'ADA', name: 'Cardano', type: 'CRYPTO', priceUsd: 0.55 },
+  { symbol: 'XRP', name: 'Ripple', type: 'CRYPTO', priceUsd: 0.54 },
+  { symbol: 'DOGE', name: 'Dogecoin', type: 'CRYPTO', priceUsd: 0.12 }
+];
+
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+]);
+
+function sha256HexFallback(input) {
+  const bytes = new TextEncoder().encode(String(input));
+  const bitLen = bytes.length * 8;
+  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+  const padded = new Uint8Array(paddedLen);
+  padded.set(bytes);
+  padded[bytes.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+  const h = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  const w = new Uint32Array(64);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, hh] = h;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (hh + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+      hh = g; g = f; f = e; e = (d + temp1) >>> 0;
+      d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+    }
+    h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
+    h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0; h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + hh) >>> 0;
+  }
+  return Array.from(h, v => v.toString(16).padStart(8, '0')).join('');
+}
+
 class Store {
   constructor() {
     this.listeners = [];
+    this._lastBackupsRaw = null;
+    this._lastBackupDay = null;
+    this._lastSavedSnapshot = null;
     this.init();
   }
 
@@ -230,66 +288,64 @@ class Store {
   }
 
   loadState() {
-    try {
-      const accountsJson = localStorage.getItem('krono_accounts');
-      const txsJson = localStorage.getItem('krono_transactions');
-      const fixedJson = localStorage.getItem('krono_fixed_expenses');
-      const catsJson = localStorage.getItem('krono_categories');
-      const settingsJson = localStorage.getItem('krono_settings');
-
-      const customCurrenciesJson = localStorage.getItem('krono_custom_cryptos');
-      this.customCurrencies = customCurrenciesJson ? JSON.parse(customCurrenciesJson) : [
-        { symbol: 'BNB', name: 'Binance Coin', type: 'CRYPTO', priceUsd: 580 },
-        { symbol: 'ADA', name: 'Cardano', type: 'CRYPTO', priceUsd: 0.55 },
-        { symbol: 'XRP', name: 'Ripple', type: 'CRYPTO', priceUsd: 0.54 },
-        { symbol: 'DOGE', name: 'Dogecoin', type: 'CRYPTO', priceUsd: 0.12 }
-      ];
-
-      this.accounts = accountsJson ? JSON.parse(accountsJson) : structuredClone(SEED_ACCOUNTS);
-      this.transactions = txsJson ? JSON.parse(txsJson) : structuredClone(SEED_TRANSACTIONS);
-      this.fixedExpenses = fixedJson ? JSON.parse(fixedJson) : structuredClone(SEED_FIXED_EXPENSES);
-      this.categories = catsJson ? JSON.parse(catsJson) : structuredClone(DEFAULT_CATEGORIES);
-
-      this.settings = settingsJson ? JSON.parse(settingsJson) : {
-        baseCurrency: 'PYG',
-        includeCryptoHold: false, // Switch de Liquidez (Hold vs Giro)
-        privacyMode: false,
-        authEnabled: false,
-        pinHash: null
-      };
-
-      // Ensure PYG is set as primary base currency as requested by the user
-      if (!localStorage.getItem('krono_pyg_primary_v1')) {
-        this.settings.baseCurrency = 'PYG';
-        localStorage.setItem('krono_pyg_primary_v1', 'true');
-      }
-    } catch (e) {
-      console.error('Error loading state from localStorage:', e);
-      this.customCurrencies = [
-        { symbol: 'BNB', name: 'Binance Coin', type: 'CRYPTO', priceUsd: 580 },
-        { symbol: 'ADA', name: 'Cardano', type: 'CRYPTO', priceUsd: 0.55 },
-        { symbol: 'XRP', name: 'Ripple', type: 'CRYPTO', priceUsd: 0.54 },
-        { symbol: 'DOGE', name: 'Dogecoin', type: 'CRYPTO', priceUsd: 0.12 }
-      ];
-      this.accounts = structuredClone(SEED_ACCOUNTS);
-      this.transactions = structuredClone(SEED_TRANSACTIONS);
-      this.fixedExpenses = structuredClone(SEED_FIXED_EXPENSES);
-      this.categories = structuredClone(DEFAULT_CATEGORIES);
-      this.settings = {
-        baseCurrency: 'PYG',
-        includeCryptoHold: false,
-        privacyMode: false,
-        authEnabled: false,
-        pinHash: null
-      };
-    }
+    const defaultSettings = {
+      baseCurrency: 'PYG',
+      includeCryptoHold: false,
+      privacyMode: false,
+      authEnabled: false,
+      pinHash: null
+    };
     const complete = localStorage.getItem('krono_state_v2');
-    if(complete) {
-      try { const data=JSON.parse(complete);if(validateBackup(data)) {
-        this.accounts=data.accounts;this.transactions=data.transactions;this.fixedExpenses=data.fixedExpenses||[];
-        this.categories=data.categories||[];this.settings=data.settings||this.settings;this.customCurrencies=data.customCurrencies||this.customCurrencies;
-      }} catch(error){ console.warn('Usando dados anteriores; estado completo inválido.',error); }
+    let loadedFromComplete = false;
+    if (complete) {
+      try {
+        const data = JSON.parse(complete);
+        if (validateBackup(data)) {
+          this.accounts = data.accounts;
+          this.transactions = data.transactions;
+          this.fixedExpenses = data.fixedExpenses || [];
+          this.categories = data.categories || [];
+          this.settings = { ...defaultSettings, ...(data.settings || {}) };
+          this.customCurrencies = data.customCurrencies || structuredClone(DEFAULT_CUSTOM_CURRENCIES);
+          loadedFromComplete = true;
+        }
+      } catch (error) {
+        console.warn('Usando dados anteriores; estado completo inválido.', error);
+      }
     }
+
+    if (!loadedFromComplete) {
+      try {
+        const accountsJson = localStorage.getItem('krono_accounts');
+        const txsJson = localStorage.getItem('krono_transactions');
+        const fixedJson = localStorage.getItem('krono_fixed_expenses');
+        const catsJson = localStorage.getItem('krono_categories');
+        const settingsJson = localStorage.getItem('krono_settings');
+        const customCurrenciesJson = localStorage.getItem('krono_custom_cryptos');
+
+        this.customCurrencies = customCurrenciesJson ? JSON.parse(customCurrenciesJson) : structuredClone(DEFAULT_CUSTOM_CURRENCIES);
+        this.accounts = accountsJson ? JSON.parse(accountsJson) : structuredClone(SEED_ACCOUNTS);
+        this.transactions = txsJson ? JSON.parse(txsJson) : structuredClone(SEED_TRANSACTIONS);
+        this.fixedExpenses = fixedJson ? JSON.parse(fixedJson) : structuredClone(SEED_FIXED_EXPENSES);
+        this.categories = catsJson ? JSON.parse(catsJson) : structuredClone(DEFAULT_CATEGORIES);
+        this.settings = settingsJson ? { ...defaultSettings, ...JSON.parse(settingsJson) } : defaultSettings;
+
+        // Ensure PYG is set as primary base currency as requested by the user
+        if (!localStorage.getItem('krono_pyg_primary_v1')) {
+          this.settings.baseCurrency = 'PYG';
+          localStorage.setItem('krono_pyg_primary_v1', 'true');
+        }
+      } catch (e) {
+        console.error('Error loading state from localStorage:', e);
+        this.customCurrencies = structuredClone(DEFAULT_CUSTOM_CURRENCIES);
+        this.accounts = structuredClone(SEED_ACCOUNTS);
+        this.transactions = structuredClone(SEED_TRANSACTIONS);
+        this.fixedExpenses = structuredClone(SEED_FIXED_EXPENSES);
+        this.categories = structuredClone(DEFAULT_CATEGORIES);
+        this.settings = defaultSettings;
+      }
+    }
+
     // Preserve saved card balances, including legacy opening debt.
     this.reconcileCreditCards();
     this.rollFixedExpenses();
@@ -300,35 +356,73 @@ class Store {
         ratesEngine.cryptoAssets.add(c.symbol);
       }
     }
-    if(!complete){try{localStorage.setItem('krono_state_v2',this.exportJSON());}catch(error){console.warn('Armazenamento indisponível.',error);}}
+    const snapshot = this.serializeState(false);
+    this._lastSavedSnapshot = snapshot;
+    if (!loadedFromComplete) {
+      try { localStorage.setItem('krono_state_v2', snapshot); } catch (error) { console.warn('Armazenamento indisponível.', error); }
+    }
   }
 
-  save() {
-    const previous=localStorage.getItem('krono_state_v2');
-    if(previous) {
-      try {const latest=this.getLocalBackups()[0];if(!latest || new Date(latest.at).toDateString()!==new Date().toDateString())this.createLocalBackup('Cópia automática',previous);}catch(error){console.warn('Não foi possível guardar a cópia local.',error);}
+  save(options = {}) {
+    const notify = options.notify !== false;
+    const previous = localStorage.getItem('krono_state_v2') || this._lastSavedSnapshot || null;
+    if (previous) {
+      try {
+        const rawBackups = localStorage.getItem('krono_local_backups') || '';
+        if (rawBackups !== this._lastBackupsRaw) {
+          this._lastBackupsRaw = rawBackups;
+          const parsed = rawBackups ? JSON.parse(rawBackups) : [];
+          this._lastBackupDay = parsed[0]?.at ? new Date(parsed[0].at).toDateString() : null;
+        }
+        if (this._lastBackupDay !== new Date().toDateString()) {
+          this.createLocalBackup('Cópia automática', previous);
+        }
+      } catch (error) {
+        console.warn('Não foi possível guardar a cópia local.', error);
+      }
     }
     try {
-      const json=this.exportJSON();
-      for(;;){try{localStorage.setItem('krono_state_v2',json);break;}catch(error){const backups=this.getLocalBackups();if(!backups.length)throw error;backups.pop();localStorage.setItem('krono_local_backups',JSON.stringify(backups));}}
-    }
-    catch(error){
-      if(previous){const data=JSON.parse(previous);Object.assign(this,{accounts:data.accounts,transactions:data.transactions,fixedExpenses:data.fixedExpenses,categories:data.categories,settings:data.settings,customCurrencies:data.customCurrencies});}
-      this.notify();
-      if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('krono-storage-error'));
+      const json = this.serializeState(false);
+      for (;;) {
+        try {
+          localStorage.setItem('krono_state_v2', json);
+          this._lastSavedSnapshot = json;
+          break;
+        } catch (error) {
+          const backups = this.getLocalBackups();
+          if (!backups.length) throw error;
+          backups.pop();
+          const serializedBackups = JSON.stringify(backups);
+          localStorage.setItem('krono_local_backups', serializedBackups);
+          this._lastBackupsRaw = serializedBackups;
+          this._lastBackupDay = backups[0]?.at ? new Date(backups[0].at).toDateString() : null;
+        }
+      }
+    } catch (error) {
+      const candidates = [previous, this._lastSavedSnapshot].filter(Boolean);
+      for (const candidate of candidates) {
+        try {
+          const data = JSON.parse(candidate);
+          if (validateBackup(data)) {
+            Object.assign(this, {
+              accounts: data.accounts,
+              transactions: data.transactions,
+              fixedExpenses: data.fixedExpenses || [],
+              categories: data.categories || [],
+              settings: data.settings || this.settings,
+              customCurrencies: data.customCurrencies || this.customCurrencies
+            });
+            break;
+          }
+        } catch (rollbackError) {
+          console.error('Erro ao reverter estado em memória:', rollbackError);
+        }
+      }
+      if (notify) this.notify();
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('krono-storage-error'));
       throw new Error('Não foi possível salvar. Libere espaço e exporte um backup.');
     }
-    try {
-      localStorage.setItem('krono_accounts', JSON.stringify(this.accounts));
-      localStorage.setItem('krono_transactions', JSON.stringify(this.transactions));
-      localStorage.setItem('krono_fixed_expenses', JSON.stringify(this.fixedExpenses));
-      localStorage.setItem('krono_categories', JSON.stringify(this.categories));
-      localStorage.setItem('krono_settings', JSON.stringify(this.settings));
-      localStorage.setItem('krono_custom_cryptos', JSON.stringify(this.customCurrencies));
-    } catch (e) {
-      console.error('Error saving state:', e);
-    }
-    this.notify();
+    if (notify) this.notify();
   }
 
   subscribe(listener) {
@@ -620,87 +714,39 @@ class Store {
     }
 
     ratesEngine.registerCryptoAsset(sym, priceUsd);
+    try { localStorage.setItem('krono_custom_cryptos', JSON.stringify(this.customCurrencies)); } catch {}
     this.save();
     return sym;
   }
 
   // --- Settings API ---
   setBaseCurrency(curr) {
+    if (!/^[A-Z0-9]{2,20}$/.test(String(curr || ''))) throw new Error('Moeda inválida.');
     this.settings.baseCurrency = curr;
     this.save();
   }
 
   // --- Fixed Expenses API ---
   addFixedExpense(item) {
+    const rawDay = parseInt(item.due_day, 10);
+    const dueDay = Number.isFinite(rawDay) ? Math.min(31, Math.max(1, rawDay)) : 10;
+    const currency = /^[A-Z0-9]{2,20}$/.test(String(item.currency || '')) ? item.currency : 'PYG';
+    const currentPeriod = monthKey();
     const newItem = {
       id: generateUUID(),
       name: item.name || 'Nova Despesa Fixa',
       amount: Number(item.amount) || 0,
-      currency: item.currency || 'PYG',
-      due_day: Number(item.due_day) || 10,
+      currency,
+      due_day: dueDay,
       paid: false,
-      period: monthKey(),
-      category_id: item.category_id || 'cat-housing'
+      payment_tx_id: null,
+      period: currentPeriod,
+      category_id: item.category_id || 'cat-housing',
+      occurrences: [{ period: currentPeriod, amount: Number(item.amount) || 0, currency, due_day: dueDay, legacy_paid_amount: 0 }]
     };
     this.fixedExpenses.push(newItem);
     this.save();
     return newItem;
-  }
-
-  rollFixedExpenses(date = new Date()) {
-    const period = monthKey(date);
-    let changed = false;
-    for (const item of this.fixedExpenses) {
-      if (!item.period) { item.period = period; changed = true; } // Preserve legacy status for this month.
-      if (item.period !== period) {
-        changed = true;
-        item.period = period;
-        item.paid = false;
-        item.payment_tx_id = null;
-      }
-    }
-    if (changed) {
-      try { localStorage.setItem('krono_fixed_expenses', JSON.stringify(this.fixedExpenses)); }
-      catch (error) { console.error('Não foi possível salvar o período das despesas fixas.', error); }
-    }
-  }
-
-  toggleFixedExpensePaid(id, accountId = null) {
-    this.rollFixedExpenses();
-    const item = this.fixedExpenses.find(f => f.id === id);
-    if (!item) return;
-    if (item.paid) {
-      if (item.payment_tx_id) this.deleteTransaction(item.payment_tx_id);
-      item.paid = false;
-      item.payment_tx_id = null;
-    } else {
-      const account = this.accounts.find(a => a.id === accountId && a.type !== 'CREDIT_CARD');
-      if (!account) throw new Error('Selecione uma conta para pagar a despesa.');
-      const tx = this.addTransaction({
-        tx_type: 'EXPENSE', account_from_id: account.id,
-        asset_from: account.default_currency,
-        amount_from: ratesEngine.convert(item.amount, item.currency, account.default_currency),
-        category_id: item.category_id, note: item.name,
-        fixed_expense_id: item.id, fixed_period: item.period
-      });
-      item.paid = true;
-      item.payment_tx_id = tx.id;
-    }
-    this.save();
-  }
-
-  deleteFixedExpense(id) {
-    this.fixedExpenses = this.fixedExpenses.filter(f => f.id !== id);
-    this.save();
-  }
-
-  getPendingFixedExpensesTotal(targetCurrency = 'PYG') {
-    this.rollFixedExpenses();
-    return this.fixedExpenses
-      .filter(f => !f.paid)
-      .reduce((acc, f) => {
-        return acc + ratesEngine.convert(f.amount, f.currency, targetCurrency);
-      }, 0);
   }
 
   getTotalFixedExpensesBudget(targetCurrency = 'PYG') {
@@ -737,24 +783,31 @@ class Store {
 
   togglePrivacyMode() {
     this.settings.privacyMode = !this.settings.privacyMode;
-    this.save();
+    this.save({ notify: false });
     return this.settings.privacyMode;
   }
 
   resetData() {
-    this.accounts = JSON.parse(JSON.stringify(SEED_ACCOUNTS));
-    this.transactions = JSON.parse(JSON.stringify(SEED_TRANSACTIONS));
-    this.fixedExpenses = JSON.parse(JSON.stringify(SEED_FIXED_EXPENSES));
-    this.categories = JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
+    const authEnabled = Boolean(this.settings?.authEnabled);
+    const pinHash = this.settings?.pinHash || null;
+    this.accounts = structuredClone(SEED_ACCOUNTS);
+    this.transactions = structuredClone(SEED_TRANSACTIONS);
+    this.fixedExpenses = structuredClone(SEED_FIXED_EXPENSES);
+    this.categories = structuredClone(DEFAULT_CATEGORIES);
     this.settings = {
       baseCurrency: 'PYG',
       includeCryptoHold: false,
-      privacyMode: false
+      privacyMode: false,
+      authEnabled,
+      pinHash
     };
+    this.reconcileCreditCards();
+    this.initCardCycles();
+    this.rollFixedExpenses();
     this.save();
   }
 
-  exportJSON() {
+  serializeState(pretty = false) {
     return JSON.stringify({
       version: '1.5',
       customCurrencies: this.customCurrencies.map(c => ({ ...c, priceUsd: ratesEngine.getAssetPriceInUSD(c.symbol) })),
@@ -764,7 +817,11 @@ class Store {
       fixedExpenses: this.fixedExpenses,
       categories: this.categories,
       settings: this.settings
-    }, null, 2);
+    }, null, pretty ? 2 : undefined);
+  }
+
+  exportJSON() {
+    return this.serializeState(true);
   }
 
   clearAllData(initialCurrency = null) {
@@ -790,11 +847,14 @@ class Store {
   }
 
   async hashPin(pin) {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(String(pin));
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    if (globalThis.crypto?.subtle?.digest) {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(String(pin));
+      const hashBuffer = await globalThis.crypto.subtle.digest('SHA-256', data);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+    return sha256HexFallback(pin);
   }
 
   async setPin(pin) {
@@ -819,6 +879,9 @@ class Store {
   }
 
   importJSON(jsonString) {
+    const prevRates = { ...ratesEngine.rates };
+    const prevCustom = { ...ratesEngine.customCryptoPrices };
+    const prevAssets = new Set(ratesEngine.cryptoAssets);
     try {
       const data = JSON.parse(jsonString);
       if (validateBackup(data)) {
@@ -834,15 +897,21 @@ class Store {
             ratesEngine.rates[c.symbol] = 1 / c.priceUsd;
             ratesEngine.customCryptoPrices[c.symbol] = c.priceUsd;
           }
-          ratesEngine.saveRates();
         }
         this.reconcileCreditCards();
         this.initCardCycles();
         this.rollFixedExpenses();
         this.save();
+        if (data.customCurrencies) {
+          ratesEngine.saveRates();
+          try { localStorage.setItem('krono_custom_cryptos', JSON.stringify(this.customCurrencies)); } catch {}
+        }
         return true;
       }
     } catch (e) {
+      ratesEngine.rates = prevRates;
+      ratesEngine.customCryptoPrices = prevCustom;
+      ratesEngine.cryptoAssets = prevAssets;
       console.error('Import error:', e);
     }
     return false;

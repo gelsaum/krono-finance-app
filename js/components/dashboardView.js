@@ -79,13 +79,14 @@ export class DashboardView {
   }
 
   render() {
-    store.rollFixedExpenses();
     const baseCurr = store.settings.baseCurrency;
+    const occurrences = store.getFixedOccurrences();
 
     // 1. Calculate Safe-to-Spend
     // Saldo Livre = (Saldo Fiat + Stablecoins de Giro) - Despesas Fixas Pendentes do Mês
     let saldoFiat = 0;
     let stablecoinsGiro = 0;
+    let cardDebt = 0;
 
     store.accounts.forEach(acc => {
       if (acc.type === 'FIAT_BANK' || acc.type === 'CASH') {
@@ -100,12 +101,12 @@ export class DashboardView {
         if (acc.balances && acc.balances.USDT) {
           stablecoinsGiro += ratesEngine.convert(acc.balances.USDT, 'USDT', baseCurr);
         }
+      } else if (acc.type === 'CREDIT_CARD') {
+        cardDebt += ratesEngine.convert(acc.invoice_amount || 0, acc.default_currency, baseCurr);
       }
     });
 
-    const fixedPending = store.getPendingFixedExpensesTotal(baseCurr);
-    const cardDebt = store.accounts.filter(a => a.type === 'CREDIT_CARD')
-      .reduce((total, a) => total + ratesEngine.convert(a.invoice_amount || 0, a.default_currency, baseCurr), 0);
+    const fixedPending = occurrences.reduce((sum, o) => sum + ratesEngine.convert(o.remaining, o.currency, baseCurr), 0);
     const balanceAfterReservations=(saldoFiat+stablecoinsGiro)-fixedPending-cardDebt;
     const safeToSpend = Math.max(0,balanceAfterReservations);
     const shortfall=document.getElementById('safe-spend-shortfall');if(shortfall)shortfall.textContent=balanceAfterReservations<0?'Faltam '+formatCurrency(-balanceAfterReservations,baseCurr)+' para cobrir as reservas.':'';
@@ -152,13 +153,10 @@ export class DashboardView {
     }
 
     // 3. Calculate Monthly Summary (Entradas, Saídas, Savings Rate %)
-    let monthlyIncome = 0;
-    let monthlyExpense = 0;
-    const currentMonth = now.getMonth();
-    const currentYear = now.getFullYear();
-
-    const monthly=store.monthSummary();
-    monthlyIncome=monthly.income;monthlyExpense=monthly.expense;
+    const period = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const monthly = store.monthSummary(period, baseCurr);
+    const monthlyIncome = monthly.income;
+    const monthlyExpense = monthly.expense;
 
     const savingsRate = monthlyIncome > 0
       ? Math.max(0, Math.min(100, Math.round(((monthlyIncome - monthlyExpense) / monthlyIncome) * 100)))
@@ -174,21 +172,26 @@ export class DashboardView {
     if (metricSavingsEl) metricSavingsEl.textContent = `${savingsRate}%`;
 
     // 4. Render Fixed Expenses Section
-    this.renderFixedExpenses(baseCurr);
+    this.renderFixedExpenses(baseCurr, occurrences, fixedPending);
 
     // 5. Render Top 5 Categories
-    this.renderTopCategories(baseCurr);
+    this.renderTopCategories(baseCurr, monthly);
 
     // 6. Render Market Ticker
     this.renderMarketTicker();
+
+    return { period, currency: baseCurr, summary: monthly };
   }
 
-  renderFixedExpenses(baseCurr) {
+  renderFixedExpenses(baseCurr, cachedOccurrences = null, cachedPendingTotal = null) {
     const listEl = document.getElementById('dashboard-fixed-expenses-list');
     const summaryPill = document.getElementById('fixed-expenses-summary-pill');
     if (!listEl) return;
 
-    const pendingTotal = store.getPendingFixedExpensesTotal(baseCurr);
+    const occurrences = cachedOccurrences || store.getFixedOccurrences();
+    const pendingTotal = cachedPendingTotal !== null
+      ? cachedPendingTotal
+      : occurrences.reduce((sum, o) => sum + ratesEngine.convert(o.remaining, o.currency, baseCurr), 0);
 
     if (summaryPill) {
       summaryPill.textContent = `Pendente: ${formatCurrency(pendingTotal, baseCurr)}`;
@@ -203,8 +206,15 @@ export class DashboardView {
       return;
     }
 
-    listEl.innerHTML = store.getFixedOccurrences().filter(o=>(!store.fixedExpenses.find(f=>f.id===o.template_id)?.archived&&o.period===store.fixedExpenses.find(f=>f.id===o.template_id)?.period)||!o.paid).map(item => {
-      const category = store.categories.find(c => c.id === item.category_id);
+    const fixedMap = new Map(store.fixedExpenses.map(f => [f.id, f]));
+    const catMap = new Map(store.categories.map(c => [c.id, c]));
+
+    listEl.innerHTML = occurrences.filter(o => {
+      const tpl = fixedMap.get(o.template_id);
+      return (!tpl?.archived && o.period === tpl?.period) || !o.paid;
+    }).map(item => {
+      const tpl = fixedMap.get(item.template_id);
+      const category = catMap.get(item.category_id);
       const icon = category ? category.icon : '📌';
       const baseVal = ratesEngine.convert(item.remaining, item.currency, baseCurr);
 
@@ -226,35 +236,39 @@ export class DashboardView {
 
           <div class="fixed-item-right">
             <div style="text-align: right;">
-              <div class="fixed-amount sensitive-data">${item.paid?'Pago: ': 'Restante: '}${formatCurrency(item.paid?item.amount:item.remaining, item.currency)}</div>
+              <div class="fixed-amount sensitive-data">${item.paid?'Pago: ': 'Restante: '}${escapeHtml(formatCurrency(item.paid?item.amount:item.remaining, item.currency))}</div>
               ${item.currency !== baseCurr ? `
-                <div style="font-size: 0.68rem; color: var(--text-muted); font-family: var(--font-mono);">≈ ${formatCurrency(baseVal, baseCurr)}</div>
+                <div style="font-size: 0.68rem; color: var(--text-muted); font-family: var(--font-mono);">≈ ${escapeHtml(formatCurrency(baseVal, baseCurr))}</div>
               ` : ''}
             </div>
             <button class="tx-btn-mini fixed-details-btn" data-id="${escapeHtml(item.template_id)}" data-period="${escapeHtml(item.period)}" title="Ver pagamentos">⋯</button>
-            ${!store.fixedExpenses.find(f=>f.id===item.template_id)?.archived?`<button class="tx-btn-mini fixed-btn-delete" data-id="${escapeHtml(item.template_id)}" title="Parar recorrência" aria-label="Parar recorrência">×</button>`:''}
+            ${!tpl?.archived?`<button class="tx-btn-mini fixed-btn-delete" data-id="${escapeHtml(item.template_id)}" title="Parar recorrência" aria-label="Parar recorrência">×</button>`:''}
           </div>
         </div>
       `;
     }).join('');
   }
 
-  renderTopCategories(baseCurr) {
+  renderTopCategories(baseCurr, monthlySummary = null) {
     const listEl = document.getElementById('dashboard-categories-list');
     if (!listEl) return;
 
-    // Aggregate expenses by category
-    const categoryTotals = {};
-    store.categories.forEach(c => { categoryTotals[c.id] = 0; });
-
-    store.transactions.forEach(tx => {
-      const date = new Date(tx.tx_date);
+    let categoryTotals = monthlySummary?.categories;
+    if (!categoryTotals) {
+      categoryTotals = Object.create(null);
       const now = new Date();
-      if (!tx.adjustment && tx.tx_type === 'EXPENSE' && tx.category_id && date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear()) {
-        const valBase = store.getTransactionValue(tx, baseCurr);
-        categoryTotals[tx.category_id] = (categoryTotals[tx.category_id] || 0) + valBase;
+      const currentMonth = now.getMonth();
+      const currentYear = now.getFullYear();
+
+      for (const tx of store.transactions) {
+        if (tx.adjustment || tx.tx_type !== 'EXPENSE' || !tx.category_id) continue;
+        const date = new Date(tx.tx_date);
+        if (date.getMonth() === currentMonth && date.getFullYear() === currentYear) {
+          const valBase = store.getTransactionValue(tx, baseCurr);
+          categoryTotals[tx.category_id] = (categoryTotals[tx.category_id] || 0) + valBase;
+        }
       }
-    });
+    }
 
     // Sort top 5 categories
     const sorted = store.categories
@@ -282,8 +296,8 @@ export class DashboardView {
               <span>${escapeHtml(item.name)}</span>
             </div>
             <div class="cat-amounts-right">
-              <span class="cat-spent sensitive-data">${formatCurrency(item.spent, baseCurr)}</span>
-              <span class="cat-budget-limit">/ ${formatCurrency(budget, baseCurr)}</span>
+              <span class="cat-spent sensitive-data">${escapeHtml(formatCurrency(item.spent, baseCurr))}</span>
+              <span class="cat-budget-limit">/ ${escapeHtml(formatCurrency(budget, baseCurr))}</span>
             </div>
           </div>
           <div class="cat-bar-track">

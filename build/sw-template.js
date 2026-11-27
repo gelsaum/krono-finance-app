@@ -5,8 +5,10 @@ const CACHE_PREFIX = 'krono-app:' + self.registration.scope + ':';
 const CACHE_NAME = CACHE_PREFIX + '__VERSION__';
 const coreURLs = new Set(CORE_FILES.map(file => new URL(file, self.registration.scope).href));
 const indexURL = new URL('index.html', self.registration.scope).href;
+let cachePromise = null;
+const openCache = () => (cachePromise ||= caches.open(CACHE_NAME));
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll([...coreURLs])));
+  event.waitUntil(openCache().then(cache => cache.addAll([...coreURLs])));
 });
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
@@ -23,7 +25,7 @@ self.addEventListener('fetch', event => {
   const navigation = request.mode === 'navigate' && url.href.startsWith(self.registration.scope);
   if (!navigation && !coreURLs.has(url.href)) return;
   event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME);
+    const cache = await openCache();
     return (await cache.match(navigation ? indexURL : request)) || fetch(request);
   })());
 });

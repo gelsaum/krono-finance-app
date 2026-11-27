@@ -62,6 +62,13 @@ export function monthKey(date = new Date()) {
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
 }
 
+const PYG_FMT = new Intl.NumberFormat('es-PY');
+const BRL_FMT = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const USD_FMT = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const CRYPTO_FMT = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+const TIMELINE_DATE_FMT = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' });
+const TIME_FMT = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
 /**
  * Format an amount in the specified asset / currency
  * @param {number} amount
@@ -77,11 +84,11 @@ export function formatCurrency(amount, asset = 'BRL', showSymbol = true) {
 
   if (asset === 'PYG') {
     // Guaranis usually don't use decimals
-    formattedNum = Math.round(num).toLocaleString('es-PY');
+    formattedNum = PYG_FMT.format(Math.round(num));
   } else if (asset === 'BRL') {
-    formattedNum = num.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    formattedNum = BRL_FMT.format(num);
   } else if (asset === 'USD' || asset === 'EUR' || asset === 'USDT') {
-    formattedNum = num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    formattedNum = USD_FMT.format(num);
   } else {
     // Qualquer criptoativo (BTC, ETH, SOL, ADA, etc.)
     if (num === 0) {
@@ -93,7 +100,7 @@ export function formatCurrency(amount, asset = 'BRL', showSymbol = true) {
     } else if (Math.abs(num) < 100) {
       formattedNum = num.toFixed(4).replace(/\.?0+$/, '');
     } else {
-      formattedNum = num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+      formattedNum = CRYPTO_FMT.format(num);
     }
   }
 
@@ -117,15 +124,14 @@ export function formatTimelineDate(dateStr) {
   if (isToday) return 'Hoje';
   if (isYesterday) return 'Ontem';
 
-  return date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '');
+  return TIMELINE_DATE_FMT.format(date).replace('.', '');
 }
 
 /**
  * Format time e.g. "14:35"
  */
 export function formatTime(dateStr) {
-  const date = new Date(dateStr);
-  return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return TIME_FMT.format(new Date(dateStr));
 }
 
 /**
@@ -140,6 +146,7 @@ export function formatPercent(value) {
  * Generate a unique UUID
  */
 export function generateUUID() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
     const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8);
     return v.toString(16);

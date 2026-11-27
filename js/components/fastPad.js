@@ -17,27 +17,42 @@ function makeScrollableWithDrag(container) {
   let isDown = false;
   let startX = 0;
   let scrollLeft = 0;
+  let offsetLeft = 0;
   let hasMoved = false;
+  let pendingX = null;
+  let rafId = 0;
 
   container.addEventListener('mousedown', (e) => {
     isDown = true;
     hasMoved = false;
-    startX = e.pageX - container.offsetLeft;
+    offsetLeft = container.offsetLeft;
+    startX = e.pageX - offsetLeft;
     scrollLeft = container.scrollLeft;
   });
 
   window.addEventListener('mouseup', () => {
     isDown = false;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    pendingX = null;
   });
 
   container.addEventListener('mousemove', (e) => {
     if (!isDown) return;
-    const x = e.pageX - container.offsetLeft;
-    const walk = (x - startX) * 1.5;
-    if (Math.abs(walk) > 4) {
-      hasMoved = true;
-    }
-    container.scrollLeft = scrollLeft - walk;
+    pendingX = e.pageX;
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      if (!isDown || pendingX === null) return;
+      const x = pendingX - offsetLeft;
+      const walk = (x - startX) * 1.5;
+      if (Math.abs(walk) > 4) {
+        hasMoved = true;
+      }
+      container.scrollLeft = scrollLeft - walk;
+    });
   });
 
   // Convert vertical mouse wheel into horizontal scroll
@@ -113,7 +128,10 @@ export class FastPadController {
         const item = e.target.closest('.category-item');
         if (!item || !item.dataset.id) return;
         this.selectedCategoryId = item.dataset.id;
-        this.renderCategories();
+        catCarousel.querySelectorAll('.category-item[data-id]').forEach(el => {
+          el.classList.toggle('active', el.dataset.id === this.selectedCategoryId);
+        });
+        item.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
       });
 
       // Enable drag-to-scroll with mouse and mouse wheel

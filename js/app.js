@@ -17,6 +17,7 @@ class App {
   constructor() {
     this.currentTab = 'fastpad';
     this.isLocked = false;
+    this.isVerifyingPin = false;
     this.enteredPin = '';
     this.init();
   }
@@ -132,8 +133,8 @@ class App {
     } else if (this.currentTab === 'vaults') {
       this.vaultsView.render();
     } else if (this.currentTab === 'dashboard') {
-      this.dashboardView.render();
-      this.enhancements?.renderReports();
+      const cached = this.dashboardView.render();
+      this.enhancements?.renderReports(cached);
     } else if (this.currentTab === 'timeline') {
       this.timelineView.render();
     }
@@ -195,7 +196,7 @@ class App {
   }
 
   async handlePinInput(digit) {
-    if (!this.isLocked) return;
+    if (!this.isLocked || this.isVerifyingPin) return;
 
     const errorMsg = document.getElementById('lock-error-msg');
     if (errorMsg) errorMsg.classList.add('hide');
@@ -211,22 +212,32 @@ class App {
       this.updatePinDots();
 
       if (this.enteredPin.length === 4) {
-        const isValid = await store.verifyPin(this.enteredPin);
-        if (isValid) {
-          this.unlockApp();
-        } else {
-          if (errorMsg) errorMsg.classList.remove('hide');
-          const dotsContainer = document.getElementById('pin-dots-container');
-          if (dotsContainer) {
-            dotsContainer.style.animation = 'shakeLock 0.4s ease-in-out';
+        this.isVerifyingPin = true;
+        try {
+          const isValid = await store.verifyPin(this.enteredPin);
+          if (isValid) {
+            this.unlockApp();
+          } else {
+            if (errorMsg) errorMsg.classList.remove('hide');
+            const dotsContainer = document.getElementById('pin-dots-container');
+            if (dotsContainer) {
+              dotsContainer.style.animation = 'shakeLock 0.4s ease-in-out';
+              setTimeout(() => {
+                if (dotsContainer) dotsContainer.style.animation = '';
+              }, 450);
+            }
             setTimeout(() => {
-              if (dotsContainer) dotsContainer.style.animation = '';
-            }, 450);
+              this.enteredPin = '';
+              this.updatePinDots();
+            }, 600);
           }
-          setTimeout(() => {
-            this.enteredPin = '';
-            this.updatePinDots();
-          }, 600);
+        } catch (error) {
+          console.error('PIN verification error:', error);
+          this.enteredPin = '';
+          this.updatePinDots();
+          this.showToast('Não foi possível verificar o PIN.', 'error');
+        } finally {
+          this.isVerifyingPin = false;
         }
       }
     }

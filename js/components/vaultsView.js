@@ -74,11 +74,14 @@ export class VaultsView {
     const creditAccounts = [];
 
     store.accounts.forEach(acc => {
-      // Calculate account value in base currency
+      // Calculate account value in base currency once
       let accValueBase = 0;
+      const tokenValues = {};
       if (acc.balances) {
         Object.entries(acc.balances).forEach(([asset, bal]) => {
-          accValueBase += ratesEngine.convert(bal, asset, baseCurr);
+          const converted = ratesEngine.convert(bal, asset, baseCurr);
+          tokenValues[asset] = converted;
+          accValueBase += converted;
         });
       }
 
@@ -90,17 +93,19 @@ export class VaultsView {
         // If it's a long-term hold and liquidity switch is OFF, we still show in portfolio total, but can distinguish in daily balance
         cryptoTotal += accValueBase;
         totalPortfolioBase += accValueBase;
-        cryptoAccounts.push({ ...acc, totalBase: accValueBase });
+        cryptoAccounts.push({ ...acc, totalBase: accValueBase, tokenValues });
       } else if (acc.type === 'CREDIT_CARD') {
         const invoice = acc.invoice_amount || 0;
         const limit = acc.credit_limit || 0;
         const available = Math.max(0, limit - invoice);
         const invoiceBase = ratesEngine.convert(invoice, acc.default_currency, baseCurr);
         const availableBase = ratesEngine.convert(available, acc.default_currency, baseCurr);
+        const positiveCredit = Math.max(0, acc.balances?.[acc.default_currency] || 0);
+        const positiveCreditBase = positiveCredit > 0 ? ratesEngine.convert(positiveCredit, acc.default_currency, baseCurr) : 0;
         creditTotal += invoiceBase;
         creditAvailableTotal += availableBase;
-        // Credit cards are liabilities
-        totalPortfolioBase -= invoiceBase;
+        // Credit cards are liabilities (or positive credit if overpaid)
+        totalPortfolioBase += positiveCreditBase - invoiceBase;
         creditAccounts.push({ ...acc, invoiceBase, availableBase, available, invoice, limit });
       }
     });
@@ -112,14 +117,9 @@ export class VaultsView {
     }
 
     // Calculate Real Monthly Net Delta (%)
-    const now = new Date();
-    const currentMonth = now.getMonth();
-    const currentYear = now.getFullYear();
-
-    let monthlyIncome = 0;
-    let monthlyExpense = 0;
-
-    const monthly=store.monthSummary();monthlyIncome=monthly.income;monthlyExpense=monthly.expense;
+    const monthly = store.monthSummary();
+    const monthlyIncome = monthly.income;
+    const monthlyExpense = monthly.expense;
 
     const netFlowMonth = monthlyIncome - monthlyExpense;
     const startOfMonthNetWorth = totalPortfolioBase - netFlowMonth;
@@ -186,13 +186,13 @@ export class VaultsView {
               </div>
             </div>
             <div class="account-balance-group">
-              <div class="account-balance-val sensitive-data">${formatCurrency(acc.totalBase, baseCurr)}</div>
+              <div class="account-balance-val sensitive-data">${escapeHtml(formatCurrency(acc.totalBase, baseCurr))}</div>
               ${acc.default_currency !== baseCurr ? `
-                <div class="account-balance-sub">${balanceEntries.map(([ast, bal]) => formatCurrency(bal, ast)).join(' + ')}</div>
+                <div class="account-balance-sub">${balanceEntries.map(([ast, bal]) => escapeHtml(formatCurrency(bal, ast))).join(' + ')}</div>
               ` : ''}
             </div>
           </div>
-          <button type="button" class="btn-secondary account-action" data-reconcile="${escapeHtml(acc.id)}">Conferir saldo</button>
+          ${!acc.archived ? `<button type="button" class="btn-secondary account-action" data-reconcile="${escapeHtml(acc.id)}">Conferir saldo</button>` : ''}
         </div>
       `;
     }).join('');
@@ -221,18 +221,18 @@ export class VaultsView {
               </div>
             </div>
             <div class="account-balance-group">
-              <div class="account-balance-val sensitive-data">${formatCurrency(acc.totalBase, baseCurr)}</div>
+              <div class="account-balance-val sensitive-data">${escapeHtml(formatCurrency(acc.totalBase, baseCurr))}</div>
               <div class="account-balance-sub text-cyan">${balanceEntries.length} tokens</div>
             </div>
           </div>
           <div class="token-breakdown-row">
             ${balanceEntries.map(([token, amount]) => {
-              const fiatEquivalent = ratesEngine.convert(amount, token, baseCurr);
+              const fiatEquivalent = acc.tokenValues?.[token] ?? ratesEngine.convert(amount, token, baseCurr);
               return `
                 <div class="token-pill">
                   <span class="token-name">${escapeHtml(token)}</span>
-                  <span class="token-qty">${formatCurrency(amount, token, false)}</span>
-                  <span class="token-fiat">≈ ${formatCurrency(fiatEquivalent, baseCurr)}</span>
+                  <span class="token-qty">${escapeHtml(formatCurrency(amount, token, false))}</span>
+                  <span class="token-fiat">≈ ${escapeHtml(formatCurrency(fiatEquivalent, baseCurr))}</span>
                 </div>
               `;
             }).join('')}
@@ -246,8 +246,8 @@ export class VaultsView {
     const totalEl = document.getElementById('credit-group-total');
     if (totalEl) {
       totalEl.innerHTML = `
-        <span class="text-rose" title="Total em Faturas Abertas">${formatCurrency(totalInvoice, baseCurr)}</span>
-        <span style="font-size: 0.72rem; color: var(--emerald-neon); font-weight: 600; margin-left: 6px;">(Livre: ${formatCurrency(totalAvailable, baseCurr)})</span>
+        <span class="text-rose" title="Total em Faturas Abertas">${escapeHtml(formatCurrency(totalInvoice, baseCurr))}</span>
+        <span style="font-size: 0.72rem; color: var(--emerald-neon); font-weight: 600; margin-left: 6px;">(Livre: ${escapeHtml(formatCurrency(totalAvailable, baseCurr))})</span>
       `;
     }
 
@@ -278,7 +278,7 @@ export class VaultsView {
                   </span>
                 </div>
                 <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 3px;">
-                  Limite Total: <strong style="color: var(--text-secondary);">${formatCurrency(limit, acc.default_currency)}</strong>
+                  Limite Total: <strong style="color: var(--text-secondary);">${escapeHtml(formatCurrency(limit, acc.default_currency))}</strong>
                 </div>
               </div>
             </div>
@@ -287,10 +287,10 @@ export class VaultsView {
                 Disponível (Livre)
               </div>
               <div class="account-balance-val text-emerald sensitive-data" style="font-size: 1.18rem; font-weight: 800; color: #10b981; line-height: 1.2;">
-                ${formatCurrency(available, acc.default_currency)}
+                ${escapeHtml(formatCurrency(available, acc.default_currency))}
               </div>
               <div class="account-balance-sub text-rose sensitive-data" style="font-size: 0.74rem; font-weight: 600; margin-top: 2px;">
-                Dívida total: ${formatCurrency(invoice, acc.default_currency)}
+                Dívida total: ${escapeHtml(formatCurrency(invoice, acc.default_currency))}
               </div>
             </div>
           </div>
@@ -301,7 +301,7 @@ export class VaultsView {
           <div class="card-dates-row" style="margin-top: 6px; font-size: 0.73rem;">
             <span>
               <span style="color: var(--text-muted);">Gasto:</span> <strong style="color: ${percentUsed > 80 ? 'var(--rose-neon)' : 'var(--text-secondary)'};">${percentUsed}%</strong> 
-              • <span style="color: var(--emerald-neon); font-weight: 600;">Livre: ${formatCurrency(available, acc.default_currency)}</span>
+              • <span style="color: var(--emerald-neon); font-weight: 600;">Livre: ${escapeHtml(formatCurrency(available, acc.default_currency))}</span>
             </span>
             <span style="color: var(--text-muted); font-weight: 500;">${escapeHtml(datesDisplay)}</span>
           </div>

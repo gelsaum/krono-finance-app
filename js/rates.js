@@ -25,14 +25,22 @@ export let MARKET_TICKERS = [
   { asset: 'USD/PYG', priceUsd: 7850.00, change24h: null }
 ];
 
+const CRYPTO_TTL_MS = 60 * 1000;
+const FIAT_TTL_MS = 60 * 60 * 1000;
+const FAILURE_BACKOFF_MS = 30 * 1000;
+
 class RatesEngine {
   constructor() {
     this.rates = { ...DEFAULT_RATES };
     this.cryptoAssets = new Set(['BTC', 'ETH', 'SOL', 'USDT', 'BNB', 'ADA', 'XRP', 'DOGE', 'AVAX', 'LINK', 'DOT', 'NEAR']);
     this.customCryptoPrices = {};
     this.lastUpdated = null;
+    this.lastCryptoUpdated = 0;
+    this.lastFiatUpdated = 0;
+    this.lastFailedAt = 0;
     this.isLive = false;
     this.isFetching = false;
+    this._fetchPromise = null;
     this.listeners = [];
 
     this.loadCachedRates();
@@ -49,7 +57,12 @@ class RatesEngine {
       }
       const cachedTime = localStorage.getItem('krono_rates_updated');
       if (cachedTime) {
-        this.lastUpdated = new Date(cachedTime);
+        const parsed = new Date(cachedTime);
+        if (Number.isFinite(parsed.getTime())) {
+          this.lastUpdated = parsed;
+          this.lastCryptoUpdated = parsed.getTime();
+          this.lastFiatUpdated = parsed.getTime();
+        }
       }
       this.updateTickersFromRates();
     } catch (e) {
@@ -94,25 +107,31 @@ class RatesEngine {
     }
   }
 
-  async fetchSingleCryptoPrice(symbol) {
+  async fetchSingleCryptoPrice(symbol, options = {}) {
     const sym = symbol.toUpperCase().trim();
     if (!sym) return null;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 4500) : null;
     try {
-      const res = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${encodeURIComponent(sym + 'USDT')}`);
+      const res = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${encodeURIComponent(sym + 'USDT')}`, {
+        signal: controller?.signal
+      });
       if (res.ok) {
         const data = await res.json();
         const price = parseFloat(data.price);
-        if (price > 0) {
+        if (Number.isFinite(price) && price > 0) {
           this.rates[sym] = 1 / price;
           this.customCryptoPrices[sym] = price;
           this.cryptoAssets.add(sym);
           this.saveRates();
-          this.notify();
+          if (!options.silent) this.notify();
           return price;
         }
       }
     } catch (e) {
       console.warn(`Could not fetch price for ${sym}USDT from Binance:`, e);
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
     return null;
   }
@@ -131,7 +150,6 @@ class RatesEngine {
   initNetworkListeners() {
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
-        console.log('[KRONO Rates] Conexão detectada. Atualizando cotações...');
         this.fetchLiveRates({ force: true });
       });
     }
@@ -167,6 +185,32 @@ class RatesEngine {
     ];
   }
 
+  async _fetchCryptoChunk(chunk, signal) {
+    const symbolsParam = encodeURIComponent(`[${chunk.map(s => `"${s}USDT"`).join(',')}]`);
+    try {
+      const res = await fetch(`https://api.binance.com/api/v3/ticker/price?symbols=${symbolsParam}`, { signal });
+      if (res.ok) {
+        const data = await res.json();
+        return Array.isArray(data) ? data : [];
+      }
+      if (res.status !== 400 && res.status !== 422) return [];
+    } catch (e) {
+      if (e?.name === 'AbortError') return [];
+    }
+
+    // Fallback when a custom/unknown token breaks Binance's batch endpoint
+    const results = await Promise.allSettled(
+      chunk.map(async (sym) => {
+        const r = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${encodeURIComponent(sym + 'USDT')}`, { signal });
+        if (!r.ok) return null;
+        return r.json();
+      })
+    );
+    return results
+      .filter(r => r.status === 'fulfilled' && r.value)
+      .map(r => r.value);
+  }
+
   /**
    * Tenta buscar cotações em tempo real online (Binance + ExchangeRate API).
    */
@@ -174,86 +218,121 @@ class RatesEngine {
     const force = Boolean(options.force);
     const now = Date.now();
 
-    if (this.isFetching) {
-      return false;
-    }
-
-    if (!force && this.lastUpdated && (now - this.lastUpdated.getTime() < 15000)) {
-      return false;
+    if (this._fetchPromise) {
+      return this._fetchPromise;
     }
 
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      console.log('[KRONO Rates] Modo Offline ativo. Usando cotações em cache local.');
+      const wasLive = this.isLive;
       this.isLive = false;
-      this.notify();
+      if (wasLive) this.notify();
       return false;
     }
 
-    this.isFetching = true;
-    this.notify();
+    if (!force) {
+      if (this.lastFailedAt && (now - this.lastFailedAt < FAILURE_BACKOFF_MS)) {
+        return false;
+      }
+      const needCrypto = !this.lastCryptoUpdated || (now - this.lastCryptoUpdated >= CRYPTO_TTL_MS);
+      const needFiat = !this.lastFiatUpdated || (now - this.lastFiatUpdated >= FIAT_TTL_MS);
+      if (!needCrypto && !needFiat) {
+        return false;
+      }
+    }
 
+    this._fetchPromise = this._performFetchLiveRates(force, now);
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4500);
+      return await this._fetchPromise;
+    } finally {
+      this._fetchPromise = null;
+    }
+  }
 
-      // 1. Cotações de Cripto (Binance Public API - dinâmico para todos os símbolos registrados)
-      const symbolsToFetch = Array.from(this.cryptoAssets)
-        .filter(s => s !== 'USDT' && s !== 'USD')
-        .slice(0, 15)
-        .map(s => `"${s}USDT"`);
+  async _performFetchLiveRates(force, now) {
+    const needCrypto = force || !this.lastCryptoUpdated || (now - this.lastCryptoUpdated >= CRYPTO_TTL_MS);
+    const needFiat = force || !this.lastFiatUpdated || (now - this.lastFiatUpdated >= FIAT_TTL_MS);
 
-      const symbolsParam = encodeURIComponent(`[${symbolsToFetch.join(',')}]`);
-      const cryptoPromise = fetch(`https://api.binance.com/api/v3/ticker/price?symbols=${symbolsParam}`, {
-        signal: controller.signal
-      }).then(r => r.ok ? r.json() : null).catch(() => null);
+    this.isFetching = true;
+    let shouldNotify = false;
+    try {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 4500) : null;
 
-      // 2. Cotações Fiat (Open Exchange Rates API livre)
-      const fiatPromise = fetch('https://open.er-api.com/v6/latest/USD', {
-        signal: controller.signal
-      }).then(r => r.ok ? r.json() : null).catch(() => null);
+      let cryptoPromise = Promise.resolve([]);
+      if (needCrypto) {
+        const symbols = Array.from(this.cryptoAssets).filter(s => s !== 'USDT' && s !== 'USD');
+        const chunks = [];
+        for (let i = 0; i < symbols.length; i += 15) {
+          chunks.push(symbols.slice(i, i + 15));
+        }
+        cryptoPromise = Promise.all(chunks.map(chunk => this._fetchCryptoChunk(chunk, controller?.signal)))
+          .then(parts => parts.flat());
+      }
 
-      const [cryptoData, fiatData] = await Promise.all([cryptoPromise, fiatPromise]);
-      clearTimeout(timeoutId);
+      const fiatPromise = needFiat
+        ? fetch('https://open.er-api.com/v6/latest/USD', { signal: controller?.signal })
+            .then(r => r.ok ? r.json() : null)
+            .catch(() => null)
+        : Promise.resolve(null);
 
-      let updated = false;
+      const [cryptoItems, fiatData] = await Promise.all([cryptoPromise, fiatPromise]);
+      if (timeoutId) clearTimeout(timeoutId);
 
-      // Process Crypto Prices
-      if (Array.isArray(cryptoData)) {
-        cryptoData.forEach(item => {
-          const price = parseFloat(item.price);
-          if (price > 0 && item.symbol.endsWith('USDT')) {
-            const sym = item.symbol.replace('USDT', '');
+      let cryptoUpdated = false;
+      let fiatUpdated = false;
+
+      if (Array.isArray(cryptoItems)) {
+        for (const item of cryptoItems) {
+          const price = parseFloat(item?.price);
+          if (Number.isFinite(price) && price > 0 && item?.symbol?.endsWith('USDT')) {
+            const sym = item.symbol.slice(0, -4);
             this.rates[sym] = 1 / price;
             this.customCryptoPrices[sym] = price;
-            updated = true;
+            cryptoUpdated = true;
           }
-        });
+        }
       }
 
-      // Process Fiat Rates
       if (fiatData && fiatData.rates) {
-        if (fiatData.rates.BRL) this.rates.BRL = parseFloat(fiatData.rates.BRL);
-        if (fiatData.rates.EUR) this.rates.EUR = parseFloat(fiatData.rates.EUR);
-        if (fiatData.rates.PYG) this.rates.PYG = parseFloat(fiatData.rates.PYG);
-        updated = true;
+        for (const code of ['BRL', 'EUR', 'PYG']) {
+          const parsed = parseFloat(fiatData.rates[code]);
+          if (Number.isFinite(parsed) && parsed > 0) {
+            this.rates[code] = parsed;
+            fiatUpdated = true;
+          }
+        }
       }
 
-      if (updated) {
+      if (cryptoUpdated) this.lastCryptoUpdated = Date.now();
+      if (fiatUpdated) this.lastFiatUpdated = Date.now();
+
+      if (cryptoUpdated || fiatUpdated) {
         this.lastUpdated = new Date();
+        this.lastFailedAt = 0;
         this.isLive = true;
         this.updateTickersFromRates();
         this.saveRates();
+        shouldNotify = true;
         return true;
       }
-      this.isLive = false;
+
+      this.lastFailedAt = Date.now();
+      if (this.isLive) {
+        this.isLive = false;
+        shouldNotify = true;
+      }
       return false;
     } catch (e) {
       console.warn('[KRONO Rates] Falha ao sincronizar cotações online:', e.message);
-      this.isLive = false;
+      this.lastFailedAt = Date.now();
+      if (this.isLive) {
+        this.isLive = false;
+        shouldNotify = true;
+      }
       return false;
     } finally {
       this.isFetching = false;
-      this.notify();
+      if (shouldNotify) this.notify();
     }
   }
 
@@ -282,8 +361,9 @@ class RatesEngine {
    * @returns {number}
    */
   convert(amount, fromAsset, toAsset) {
-    if (fromAsset === toAsset) return Number(amount) || 0;
-    const num = Number(amount) || 0;
+    const num = Number(amount);
+    if (!Number.isFinite(num)) return 0;
+    if (fromAsset === toAsset) return num;
     
     // 1. Convert fromAsset to USD
     const priceUsd = this.getAssetPriceInUSD(fromAsset);

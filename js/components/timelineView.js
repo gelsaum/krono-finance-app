@@ -12,16 +12,18 @@ export class TimelineView {
     this.app = app;
     this.searchQuery = '';
     this.activeFilter = 'ALL';
+    this._searchTimer = null;
     this.bindEvents();
   }
 
   bindEvents() {
-    // 1. Search Box
+    // 1. Search Box (debounced 150ms)
     const searchInput = document.getElementById('timeline-search-input');
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
         this.searchQuery = e.target.value.toLowerCase().trim();
-        this.render();
+        clearTimeout(this._searchTimer);
+        this._searchTimer = setTimeout(() => this.render(), 150);
       });
     }
 
@@ -46,11 +48,14 @@ export class TimelineView {
           e.stopPropagation();
           const txId = deleteBtn.dataset.id;
           if (txId) {
-            const deleted=store.deleteTransaction(txId);
-            this.render();
-            if (this.app.dashboardView) this.app.dashboardView.render();
-            if (this.app.vaultsView) this.app.vaultsView.render();
-            this.app.showToast('Lançamento excluído.', 'info', {action:()=>store.restoreTransaction(deleted),label:'Desfazer'});
+            try {
+              const deleted = store.deleteTransaction(txId);
+              if (deleted) {
+                this.app.showToast('Lançamento excluído.', 'info', {action:()=>store.restoreTransaction(deleted),label:'Desfazer'});
+              }
+            } catch (error) {
+              this.app.showToast(error.message, 'error');
+            }
           }
           return;
         }
@@ -63,9 +68,6 @@ export class TimelineView {
             if(!confirm('Duplicar este lançamento com a data de hoje? O saldo será alterado novamente.'))return;
             try { store.duplicateTransaction(txId); }
             catch (error) { this.app.showToast(error.message, 'error'); return; }
-            this.render();
-            if (this.app.dashboardView) this.app.dashboardView.render();
-            if (this.app.vaultsView) this.app.vaultsView.render();
             this.app.showToast('Lançamento duplicado com sucesso!', 'success');
           }
           return;
@@ -79,33 +81,31 @@ export class TimelineView {
     if (!listEl) return;
 
     const baseCurr = store.settings.baseCurrency;
+    const catMap = new Map(store.categories.map(c => [c.id, c]));
+    const accMap = new Map(store.accounts.map(a => [a.id, a]));
+    const query = this.searchQuery;
 
-    // Filter transactions
-    const filtered = store.transactions.filter(tx => {
-      // Type filter
-      if (this.activeFilter !== 'ALL' && tx.tx_type !== this.activeFilter) {
-        return false;
+    // Filter transactions in a single pass with O(1) category/account lookups
+    const filtered = [];
+    for (const tx of store.transactions) {
+      if (this.activeFilter !== 'ALL' && tx.tx_type !== this.activeFilter) continue;
+
+      if (query) {
+        const noteMatch = (tx.note || '').toLowerCase().includes(query);
+        const tagMatch = (tx.tags || []).some(t => t.toLowerCase().includes(query));
+        const assetMatch = [tx.asset_from, tx.asset_to].some(asset => (asset || '').toLowerCase().includes(query));
+        const cat = catMap.get(tx.category_id);
+        const catMatch = cat && cat.name.toLowerCase().includes(query);
+        const accFrom = accMap.get(tx.account_from_id);
+        const accTo = accMap.get(tx.account_to_id);
+        const accMatch = (accFrom && accFrom.name.toLowerCase().includes(query))
+          || (accTo && accTo.name.toLowerCase().includes(query));
+
+        if (!noteMatch && !tagMatch && !assetMatch && !catMatch && !accMatch) continue;
       }
 
-      // Search query filter
-      if (this.searchQuery) {
-        const noteMatch = (tx.note || '').toLowerCase().includes(this.searchQuery);
-        const tagMatch = (tx.tags || []).some(t => t.toLowerCase().includes(this.searchQuery));
-        const assetMatch = [tx.asset_from, tx.asset_to].some(asset => (asset || '').toLowerCase().includes(this.searchQuery));
-        
-        const cat = store.categories.find(c => c.id === tx.category_id);
-        const catMatch = cat && cat.name.toLowerCase().includes(this.searchQuery);
-
-        const acc = store.accounts.find(a => a.id === (tx.account_from_id || tx.account_to_id));
-        const accMatch = acc && acc.name.toLowerCase().includes(this.searchQuery);
-
-        if (!noteMatch && !tagMatch && !assetMatch && !catMatch && !accMatch) {
-          return false;
-        }
-      }
-
-      return true;
-    });
+      filtered.push({ tx, ts: Date.parse(tx.tx_date) || 0 });
+    }
 
     if (filtered.length === 0) {
       listEl.innerHTML = `
@@ -117,15 +117,21 @@ export class TimelineView {
       return;
     }
 
-    // Group transactions by date string
-    const groups = {};
-    filtered.sort((a, b) => new Date(b.tx_date) - new Date(a.tx_date)).forEach(tx => {
-      const dateKey = new Date(tx.tx_date).toDateString();
-      if (!groups[dateKey]) groups[dateKey] = [];
-      groups[dateKey].push(tx);
-    });
+    // Group transactions by date string using pre-parsed timestamps
+    const groups = new Map();
+    filtered.sort((a, b) => b.ts - a.ts);
+    for (const { tx, ts } of filtered) {
+      const dateKey = new Date(ts).toDateString();
+      let list = groups.get(dateKey);
+      if (!list) {
+        list = [];
+        groups.set(dateKey, list);
+      }
+      list.push(tx);
+    }
 
-    listEl.innerHTML = Object.entries(groups).map(([dateKey, txs]) => {
+    const parts = [];
+    for (const [dateKey, txs] of groups) {
       const groupHeader = formatTimelineDate(dateKey);
 
       const itemsHtml = txs.map(tx => {
@@ -133,10 +139,10 @@ export class TimelineView {
         const isIncome = tx.tx_type === 'INCOME';
         const isSwap = tx.tx_type === 'SWAP';
 
-        const category = store.categories.find(c => c.id === tx.category_id);
+        const category = catMap.get(tx.category_id);
         const icon = isSwap ? '🔄' : (category ? category.icon : (isIncome ? '💰' : '💳'));
 
-        const account = store.accounts.find(a => a.id === (tx.account_from_id || tx.account_to_id));
+        const account = accMap.get(tx.account_from_id || tx.account_to_id);
         const accountName = account ? account.name : 'Conta Geral';
 
         const amountSign = isExpense ? '-' : (isIncome ? '+' : '');
@@ -144,13 +150,13 @@ export class TimelineView {
 
         const primaryAsset = isIncome ? tx.asset_to : tx.asset_from;
         const primaryAmount = isIncome ? tx.amount_to : tx.amount_from;
-        const formattedPrimary = `${amountSign}${formatCurrency(primaryAmount, primaryAsset)}`;
+        const formattedPrimary = `${amountSign}${escapeHtml(formatCurrency(primaryAmount, primaryAsset))}`;
 
         // Equivalent in Base Currency if different
         let baseSubText = '';
         if (primaryAsset !== baseCurr) {
           const baseVal = store.getTransactionValue(tx, baseCurr);
-          baseSubText = `≈ ${formatCurrency(baseVal, baseCurr)}`;
+          baseSubText = `≈ ${escapeHtml(formatCurrency(baseVal, baseCurr))}`;
         }
 
         const details = isSwap ? '<div class="tx-transfer-detail sensitive-data">Recebido: '+escapeHtml(formatCurrency(tx.amount_to,tx.asset_to))+' • Câmbio efetivo: 1 '+escapeHtml(tx.asset_from)+' = '+Number(tx.amount_to/tx.amount_from).toLocaleString('pt-BR',{maximumFractionDigits:8})+' '+escapeHtml(tx.asset_to)+(tx.fee_amount>0?' • Tarifa: '+escapeHtml(formatCurrency(tx.fee_amount,tx.asset_from)):'')+'</div>' : '';
@@ -166,7 +172,7 @@ export class TimelineView {
                 <div class="tx-meta-row">
                   <span class="tx-account-name">${escapeHtml(accountName)}</span>
                   <span>•</span>
-                  <span>${formatTime(tx.tx_date)}</span>
+                  <span>${escapeHtml(formatTime(tx.tx_date))}</span>
                   ${tx.exchange_rate_snapshot ? `
                     <span>•</span>
                     <span class="tx-rate-snapshot-badge" title="Cotação Histórica Gravada">⚡ ${escapeHtml(tx.exchange_rate_snapshot)}</span>
@@ -178,7 +184,7 @@ export class TimelineView {
             <div class="tx-right">
               <div class="tx-amount ${amountClass} sensitive-data">${formattedPrimary}</div>
               ${details}
-              ${tx.installment_count ? `<div class="muted">Parcela ${tx.installment_number}/${tx.installment_count}</div>` : ''}
+              ${tx.installment_count ? `<div class="muted">Parcela ${escapeHtml(tx.installment_number)}/${escapeHtml(tx.installment_count)}</div>` : ''}
               ${tx.adjustment ? '<div class="muted">Ajuste de saldo</div>' : ''}
               ${baseSubText ? `<div class="tx-base-val">${baseSubText}</div>` : ''}
               <div class="tx-actions-hover">
@@ -196,12 +202,14 @@ export class TimelineView {
         `;
       }).join('');
 
-      return `
+      parts.push(`
         <div class="timeline-group">
-          <div class="group-date-header">${groupHeader}</div>
+          <div class="group-date-header">${escapeHtml(groupHeader)}</div>
           ${itemsHtml}
         </div>
-      `;
-    }).join('');
+      `);
+    }
+
+    listEl.innerHTML = parts.join('');
   }
 }

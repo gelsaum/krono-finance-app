@@ -50,7 +50,8 @@ export const enhancedMethods = {
   },
   restoreTransaction(deleted) {
     const t=deleted.tx;if(this.transactions.some(row=>row.id===t.id))return;
-    if(!this.accounts.some(a=>a.id===(t.account_from_id||t.account_to_id)))throw new Error('A conta original não existe.');
+    if(!t)return;
+    if((t.account_from_id&&!this.accounts.some(a=>a.id===t.account_from_id))||(t.account_to_id&&!this.accounts.some(a=>a.id===t.account_to_id)))throw new Error('A conta original não existe.');
     this.validateTransactionRelations(t);
     this.applyBalanceChange(t);this.transactions.splice(Math.min(deleted.index,this.transactions.length),0,t);
     this.syncFixedExpenses();
@@ -69,26 +70,26 @@ export const enhancedMethods = {
     return this.addTransaction({tx_type:delta>0?'INCOME':'EXPENSE',account_from_id:delta<0?id:null,account_to_id:delta>0?id:null,asset_from:asset,asset_to:asset,amount_from:Math.abs(delta),amount_to:Math.abs(delta),note:'Ajuste de conciliação',adjustment:true,tags:['#ajuste']});
   },
   monthSummary(period=monthKey(),currency=this.settings.baseCurrency) {
-    const summary={income:0,expense:0,categories:{}};
+    const summary={income:0,expense:0,categories:Object.create(null)};
     for(const t of this.transactions) {
       if(monthKey(new Date(t.tx_date))!==period || t.adjustment)continue;
       const value=this.getTransactionValue(t,currency);
       if(t.tx_type==='INCOME')summary.income+=value;
-      if(t.tx_type==='EXPENSE'){summary.expense+=value;summary.categories[t.category_id||'uncategorized']=(summary.categories[t.category_id||'uncategorized']||0)+value;}
+      if(t.tx_type==='EXPENSE'){summary.expense+=value;const catKey=t.category_id||'uncategorized';summary.categories[catKey]=(summary.categories[catKey]||0)+value;}
       if(t.tx_type==='SWAP' && t.fee_amount>0)summary.expense+=(t.base_currency===currency && Number.isFinite(t.fee_base_value))?t.fee_base_value:ratesEngine.convert(t.fee_amount,t.asset_from,currency);
     }
     summary.net=summary.income-summary.expense;return summary;
   },
   getLocalBackups() {try {return JSON.parse(localStorage.getItem('krono_local_backups')||'[]');}catch{return [];}},
-  createLocalBackup(label='Cópia manual',data=this.exportJSON()) {
+  createLocalBackup(label='Cópia manual',data=(this.serializeState?this.serializeState(false):this.exportJSON())) {
     const list=this.getLocalBackups();const backup={id:generateUUID(),at:new Date().toISOString(),label,data};
     list.unshift(backup);const bounded=list.slice(0,10);
-    while(bounded.length){try{localStorage.setItem('krono_local_backups',JSON.stringify(bounded));return backup;}catch(error){if(bounded.length===1)throw error;bounded.pop();}}
+    while(bounded.length){try{const serialized=JSON.stringify(bounded);localStorage.setItem('krono_local_backups',serialized);this._lastBackupsRaw=serialized;this._lastBackupDay=new Date(backup.at).toDateString();return backup;}catch(error){if(bounded.length===1)throw error;bounded.pop();}}
     return backup;
   },
   restoreLocalBackup(id) {
     const backup=this.getLocalBackups().find(b=>b.id===id);if(!backup)throw new Error('Cópia não encontrada.');
-    this.createLocalBackup('Antes de restaurar');
+    try{this.createLocalBackup('Antes de restaurar');}catch(err){console.warn('Cópia preventiva ignorada:',err);}
     if(!this.importJSON(backup.data))throw new Error('A cópia não pôde ser restaurada.');
   }
 };

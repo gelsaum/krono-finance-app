@@ -4,6 +4,7 @@
    ========================================================================== */
 
 import { store } from './store.js';
+import { parseFlexibleNumber } from './utils/formatters.js';
 
 export class NLPParser {
   /**
@@ -30,57 +31,38 @@ export class NLPParser {
     };
 
     // 1. Detect Action / Type
-    if (lower.includes('comprei') || lower.includes('swap') || lower.includes('troquei') || lower.includes('converter')) {
+    if (/\b(comprei|swap|troquei|converter)\b/.test(lower)) {
       result.tx_type = 'SWAP';
-    } else if (lower.includes('recebi') || lower.includes('salário') || lower.includes('salario') || lower.includes('depósito') || lower.includes('pix recebido') || lower.includes('ganhei')) {
+    } else if (/\b(recebi|sal[aá]rio|dep[oó]sito|pix recebido|ganhei)\b/.test(lower)) {
       result.tx_type = 'INCOME';
     } else {
       result.tx_type = 'EXPENSE';
     }
 
-    // 2. Extract Currency / Asset
-    if (lower.includes('guarani') || lower.includes('guaranis') || lower.includes('pyg') || lower.includes('gs')) {
+    // 2. Extract Currency / Asset using word boundaries to avoid substring false positives
+    if (/\b(guaranis?|pyg|gs\.?)\b/.test(lower)) {
       result.asset_from = 'PYG';
-    } else if (lower.includes('dólar') || lower.includes('dolar') || lower.includes('dolares') || lower.includes('dólares') || lower.includes('usd') || lower.includes('dollar')) {
+    } else if (/\b(d[oó]lares?|usd|dollars?)\b/.test(lower)) {
       result.asset_from = 'USD';
-    } else if (lower.includes('euro') || lower.includes('euros') || lower.includes('eur')) {
+    } else if (/\b(euros?|eur)\b/.test(lower)) {
       result.asset_from = 'EUR';
-    } else if (lower.includes('usdt') || lower.includes('tether')) {
+    } else if (/\b(usdt|tether)\b/.test(lower)) {
       result.asset_from = 'USDT';
-    } else if (lower.includes('btc') || lower.includes('bitcoin') || lower.includes('sats')) {
+    } else if (/\b(btc|bitcoin|sats)\b/.test(lower)) {
       result.asset_from = 'BTC';
-    } else if (lower.includes('eth') || lower.includes('ethereum')) {
+    } else if (/\b(eth|ethereum)\b/.test(lower)) {
       result.asset_from = 'ETH';
-    } else if (lower.includes('sol') || lower.includes('solana')) {
+    } else if (/\b(sol|solana)\b/.test(lower)) {
       result.asset_from = 'SOL';
-    } else if (lower.includes('real') || lower.includes('reais') || lower.includes('brl') || lower.includes('r$')) {
+    } else if (/\b(reais|real|brl)\b|r\$/.test(lower)) {
       result.asset_from = 'BRL';
     }
 
-    // 3. Extract Amount (handles "45 mil", "1.500", "250,50", "45k", "0.005")
-    let amount = null;
-    const milRegex = /(\d+([.,]\d+)?)\s*(mil|k)/i;
-    const milMatch = lower.match(milRegex);
-    if (milMatch) {
-      const baseNum = parseFloat(milMatch[1].replace(',', '.'));
-      amount = baseNum * 1000;
-    } else {
-      // Look for plain numbers
-      const numMatches = lower.match(/\b\d+([.,]\d+)?\b/g);
-      if (numMatches && numMatches.length > 0) {
-        // Pick the first significant number
-        const cleaned = numMatches[0].replace(',', '.');
-        amount = parseFloat(cleaned);
-      }
-    }
-    result.amount_from = amount;
-
-    // 4. Match Account / Bank
-    const accounts = store.accounts;
-    for (const acc of accounts) {
+    // 3. Match Active Account / Bank (before parsing amount so currency context helps disambiguate)
+    for (const acc of store.accounts) {
+      if (acc.archived) continue;
       const accNameLower = acc.name.toLowerCase();
-      // Match keywords e.g. "itau", "atlas", "binance", "ledger", "nubank", "carteira", "cash"
-      const keywords = accNameLower.split(' ').concat(accNameLower);
+      const keywords = accNameLower.split(/\s+/).concat(accNameLower);
       for (const kw of keywords) {
         if (kw.length >= 3 && lower.includes(kw)) {
           result.account_from_id = acc.id;
@@ -92,6 +74,21 @@ export class NLPParser {
       }
       if (result.account_from_id) break;
     }
+
+    // 4. Extract Amount (handles "45 mil", "45.000", "1.500,50", "45k", "0.005")
+    let amount = null;
+    const milMatch = lower.match(/\b(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(mil|k)\b/i);
+    if (milMatch) {
+      const baseNum = parseFlexibleNumber(milMatch[1], result.asset_from || 'PYG');
+      amount = Number.isFinite(baseNum) ? baseNum * 1000 : null;
+    } else {
+      const numMatches = lower.match(/\b\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?\b|\b\d+(?:[.,]\d+)?\b/g);
+      if (numMatches && numMatches.length > 0) {
+        const parsed = parseFlexibleNumber(numMatches[0], result.asset_from || store.settings?.baseCurrency || 'PYG');
+        amount = Number.isFinite(parsed) ? parsed : null;
+      }
+    }
+    result.amount_from = amount;
 
     // 5. Match Category
     if (result.tx_type === 'INCOME') {

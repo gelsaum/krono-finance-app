@@ -257,9 +257,15 @@ export class ModalsController {
           return;
         }
 
+        btnFetchPrice.disabled = true;
         btnFetchPrice.textContent = 'Buscando na Binance...';
-        const price = await ratesEngine.fetchSingleCryptoPrice(sym);
-        btnFetchPrice.textContent = '🔍 Buscar Preço na Binance';
+        let price = null;
+        try {
+          price = await ratesEngine.fetchSingleCryptoPrice(sym, { silent: true });
+        } finally {
+          btnFetchPrice.disabled = false;
+          btnFetchPrice.textContent = '🔍 Buscar Preço na Binance';
+        }
 
         if (price) {
           if (priceInput) {
@@ -293,7 +299,7 @@ export class ModalsController {
       if (currency === '__NEW_CRYPTO__' || (customFields && !customFields.classList.contains('hide'))) {
         const sym = (document.getElementById('custom-crypto-symbol')?.value || '').trim().toUpperCase();
         const cryptoName = (document.getElementById('custom-crypto-name')?.value || '').trim() || sym;
-        const cryptoPrice = parseFlexibleNumber(document.getElementById('custom-crypto-price')?.value, 'CRYPTO');
+        const cryptoPrice = parseFlexibleNumber(document.getElementById('custom-crypto-price')?.value, 'USD');
 
         if (!/^[A-Z0-9]{2,20}$/.test(sym) || ['USD','BRL','PYG','EUR'].includes(sym)) {
           this.app.showToast('Informe o símbolo/ticker da nova criptomoeda (ex: ADA)!', 'error');
@@ -473,16 +479,20 @@ export class ModalsController {
     if (importInput) {
       importInput.addEventListener('change', (e) => {
         const file = e.target.files[0];
+        e.target.value = '';
         if (!file) return;
         const reader = new FileReader();
+        reader.onerror = () => {
+          this.app.showToast('Não foi possível ler o arquivo selecionado.', 'error');
+        };
         reader.onload = (evt) => {
-          try{store.createLocalBackup('Antes de importar');}catch(error){this.app.showToast('Não foi possível criar cópia preventiva. Exporte um arquivo antes de importar.','error');return;}
+          try { store.createLocalBackup('Antes de importar'); } catch (error) { console.warn('Cópia preventiva ignorada:', error); }
           const success = store.importJSON(evt.target.result);
           if (success) {
             this.app.showToast('Dados restaurados com sucesso!', 'success');
             this.closeAll();
           } else {
-            this.app.showToast('Arquivo JSON inválido!', 'error');
+            this.app.showToast('Arquivo JSON inválido ou sem espaço para importar.', 'error');
           }
         };
         reader.readAsText(file);
@@ -494,10 +504,14 @@ export class ModalsController {
       clearAllBtn.addEventListener('click', () => {
         const confirmed = confirm('ATENÇÃO: Deseja realmente ZERAR TODOS OS DADOS?\n\nIsso apagará todas as transações, despesas fixas e contas de demonstração, deixando o app 100% limpo com saldo zero para você cadastrar seus dados reais.');
         if (confirmed) {
-          store.createLocalBackup('Antes de limpar');
-          store.clearAllData();
-          this.closeAll();
-          this.app.showToast('App reiniciado do zero! Pronto para seus dados reais.', 'success');
+          try { store.createLocalBackup('Antes de limpar'); } catch (err) { console.warn('Cópia preventiva ignorada:', err); }
+          try {
+            store.clearAllData();
+            this.closeAll();
+            this.app.showToast('App reiniciado do zero! Pronto para seus dados reais.', 'success');
+          } catch (error) {
+            this.app.showToast(error.message, 'error');
+          }
         }
       });
     }
@@ -506,10 +520,14 @@ export class ModalsController {
     if (resetBtn) {
       resetBtn.addEventListener('click', () => {
         if (confirm('Atenção: Isso redefinirá todas as contas e transações para os dados iniciais de demonstração. Continuar?')) {
-          store.createLocalBackup('Antes dos dados de demonstração');
-          store.resetData();
-          this.closeAll();
-          this.app.showToast('Dados reinicializados para padrão!', 'info');
+          try { store.createLocalBackup('Antes dos dados de demonstração'); } catch (err) { console.warn('Cópia preventiva ignorada:', err); }
+          try {
+            store.resetData();
+            this.closeAll();
+            this.app.showToast('Dados reinicializados para padrão!', 'info');
+          } catch (error) {
+            this.app.showToast(error.message, 'error');
+          }
         }
       });
     }
@@ -560,22 +578,30 @@ export class ModalsController {
         return;
       }
 
-      await store.setPin(pin);
-      form.reset();
-      this.closeAll();
-      this.app.showToast('PIN de segurança ativado com sucesso!', 'success');
-      this.updateSettingsPinStatus();
+      try {
+        await store.setPin(pin);
+        form.reset();
+        this.closeAll();
+        this.app.showToast('PIN de segurança ativado com sucesso!', 'success');
+        this.updateSettingsPinStatus();
+      } catch (error) {
+        this.app.showToast(error.message || 'Erro ao configurar PIN.', 'error');
+      }
     });
 
     const removeBtn = document.getElementById('btn-remove-pin');
     if (removeBtn) {
       removeBtn.addEventListener('click', async () => {
         if (confirm('Deseja realmente remover a proteção por PIN? Qualquer pessoa com acesso ao link poderá abrir o app.')) {
-          await store.setPin(null);
-          form.reset();
-          this.closeAll();
-          this.app.showToast('Proteção por PIN desativada.', 'info');
-          this.updateSettingsPinStatus();
+          try {
+            await store.setPin(null);
+            form.reset();
+            this.closeAll();
+            this.app.showToast('Proteção por PIN desativada.', 'info');
+            this.updateSettingsPinStatus();
+          } catch (error) {
+            this.app.showToast(error.message || 'Erro ao remover PIN.', 'error');
+          }
         }
       });
     }
@@ -764,9 +790,15 @@ export class ModalsController {
           return;
         }
 
+        btnFetch.disabled = true;
         btnFetch.textContent = 'Buscando...';
-        const price = await ratesEngine.fetchSingleCryptoPrice(sym);
-        btnFetch.textContent = '🔍 Buscar Preço na Binance';
+        let price = null;
+        try {
+          price = await ratesEngine.fetchSingleCryptoPrice(sym, { silent: true });
+        } finally {
+          btnFetch.disabled = false;
+          btnFetch.textContent = '🔍 Buscar Preço na Binance';
+        }
 
         if (price) {
           if (priceInput) priceInput.value = price >= 1 ? price.toFixed(2) : price.toFixed(6);
@@ -783,7 +815,7 @@ export class ModalsController {
         e.preventDefault();
         const sym = (document.getElementById('standalone-crypto-symbol')?.value || '').trim().toUpperCase();
         const name = (document.getElementById('standalone-crypto-name')?.value || '').trim() || sym;
-        const price = parseFlexibleNumber(document.getElementById('standalone-crypto-price')?.value, 'CRYPTO');
+        const price = parseFlexibleNumber(document.getElementById('standalone-crypto-price')?.value, 'USD');
 
         if (!/^[A-Z0-9]{2,20}$/.test(sym) || ['USD','BRL','PYG','EUR'].includes(sym) || !Number.isFinite(price) || price <= 0) {
           this.app.showToast('Informe ticker e preço válidos.', 'error');
