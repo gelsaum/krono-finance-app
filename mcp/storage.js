@@ -1,0 +1,427 @@
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { validateBackup } from '../js/utils/backup.js';
+
+const DEFAULT_STALE_LOCK_MS = 10_000;
+const DEFAULT_LOCK_TIMEOUT_MS = 5_000;
+const DEFAULT_RETRY_DELAY_MS = 25;
+
+let modulesPromise = null;
+let memoryStorage = null;
+let activeOwner = null;
+let activeRevision = null;
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function canonicalize(value) {
+  if (Array.isArray(value)) {
+    return value.map(canonicalize);
+  }
+  if (value !== null && typeof value === 'object') {
+    const sorted = {};
+    for (const key of Object.keys(value).sort()) {
+      const entry = value[key];
+      if (entry !== undefined) {
+        sorted[key] = canonicalize(entry);
+      }
+    }
+    return sorted;
+  }
+  return value;
+}
+
+/**
+ * Resolves the Krono JSON state file path, expanding leading `~`.
+ */
+export function resolveDataFilePath(customPath) {
+  const raw = customPath || process.env.KRONO_DATA_FILE || path.join(os.homedir(), '.krono', 'krono-data.json');
+  const trimmed = String(raw).trim();
+  if (trimmed === '~') {
+    return os.homedir();
+  }
+  if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
+    return path.join(os.homedir(), trimmed.slice(2));
+  }
+  return path.resolve(trimmed);
+}
+
+/**
+ * Computes a deterministic SHA-256 revision hash ignoring volatile `exportedAt`.
+ */
+export function computeRevision(stateObj) {
+  if (!stateObj || typeof stateObj !== 'object') {
+    throw new Error('Estado inválido para cálculo de revisão.');
+  }
+  const { exportedAt: _ignored, ...stable } = stateObj;
+  const canonical = JSON.stringify(canonicalize(stable));
+  return createHash('sha256').update(canonical).digest('hex');
+}
+
+/**
+ * Reads and validates the Krono JSON state file from disk.
+ */
+export function readStateFile(filePath) {
+  const resolved = resolveDataFilePath(filePath);
+  let raw;
+  let stat;
+  try {
+    raw = fs.readFileSync(resolved, 'utf8');
+    stat = fs.statSync(resolved);
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      return { exists: false, state: null, revision: null, mtimeMs: 0, filePath: resolved };
+    }
+    throw err;
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(`Arquivo de dados Krono corrompido (JSON inválido) em ${resolved}: ${err.message}`);
+  }
+
+  if (!validateBackup(parsed)) {
+    throw new Error(`Arquivo de dados Krono inválido pelo schema em ${resolved}.`);
+  }
+
+  return {
+    exists: true,
+    state: parsed,
+    revision: computeRevision(parsed),
+    mtimeMs: stat.mtimeMs,
+    filePath: resolved
+  };
+}
+
+const DAILY_BACKUP_RE = /^krono-(\d{4}-\d{2}-\d{2})\.json$/;
+
+function localDateKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function resolveBackupDir(filePath) {
+  return path.join(path.dirname(resolveDataFilePath(filePath)), 'backups');
+}
+
+async function atomicWriteRaw(targetPath, payload) {
+  const dir = path.dirname(targetPath);
+  fs.mkdirSync(dir, { recursive: true });
+
+  const tmpPath = path.join(
+    dir,
+    `${path.basename(targetPath)}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}`
+  );
+
+  try {
+    fs.writeFileSync(tmpPath, payload, 'utf8');
+    let lastError = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        fs.renameSync(tmpPath, targetPath);
+        lastError = null;
+        break;
+      } catch (err) {
+        lastError = err;
+        if (err && (err.code === 'EPERM' || err.code === 'EBUSY') && attempt < 4) {
+          await sleep(20 * (attempt + 1));
+          continue;
+        }
+        throw err;
+      }
+    }
+    if (lastError) {
+      throw lastError;
+    }
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore temp cleanup failure
+    }
+    throw err;
+  }
+}
+
+/**
+ * Lists daily snapshot backup files sorted newest-first.
+ */
+export function listDailyBackups(filePath) {
+  const backupDir = resolveBackupDir(filePath);
+  if (!fs.existsSync(backupDir)) {
+    return [];
+  }
+  const rows = [];
+  for (const name of fs.readdirSync(backupDir)) {
+    const match = DAILY_BACKUP_RE.exec(name);
+    if (!match) continue;
+    const full = path.join(backupDir, name);
+    try {
+      const stat = fs.statSync(full);
+      if (!stat.isFile()) continue;
+      rows.push({
+        fileName: name,
+        dateKey: match[1],
+        size: stat.size,
+        updatedAt: stat.mtime.toISOString()
+      });
+    } catch {
+      // ignore transient stat error
+    }
+  }
+  return rows.sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+}
+
+/**
+ * Saves an atomic daily snapshot (`backups/krono-YYYY-MM-DD.json`) and prunes older snapshots.
+ */
+export async function saveDailyBackup(filePath, stateObj, { date = new Date(), maxDays = 30 } = {}) {
+  if (!validateBackup(stateObj)) {
+    throw new Error('Estado inválido para backup diário.');
+  }
+  const backupDir = resolveBackupDir(filePath);
+  const dateKey = localDateKey(date);
+  const fileName = `krono-${dateKey}.json`;
+  const targetPath = path.join(backupDir, fileName);
+  const payload = JSON.stringify(stateObj, null, 2) + '\n';
+
+  await atomicWriteRaw(targetPath, payload);
+
+  const all = listDailyBackups(filePath);
+  for (const old of all.slice(Math.max(1, maxDays))) {
+    try {
+      fs.unlinkSync(path.join(backupDir, old.fileName));
+    } catch {
+      // ignore prune error
+    }
+  }
+
+  return { fileName, filePath: targetPath, dateKey };
+}
+
+/**
+ * Atomically writes and validates a Krono JSON state file on disk.
+ */
+export async function writeStateFileAtomic(filePath, stateObj, options = {}) {
+  const resolved = resolveDataFilePath(filePath);
+  if (!validateBackup(stateObj)) {
+    throw new Error('Estado inválido: rejeitado por validateBackup antes da gravação.');
+  }
+
+  const payload = JSON.stringify(stateObj, null, 2) + '\n';
+  await atomicWriteRaw(resolved, payload);
+
+  if (options.dailyBackup !== false) {
+    try {
+      await saveDailyBackup(resolved, stateObj);
+    } catch (err) {
+      console.error('[krono-storage] Falha ao salvar backup diário:', err);
+    }
+  }
+
+  const stat = fs.statSync(resolved);
+  return {
+    state: stateObj,
+    revision: computeRevision(stateObj),
+    mtimeMs: stat.mtimeMs,
+    filePath: resolved
+  };
+}
+
+/**
+ * Executes `fn` while holding an exclusive cross-process lockfile.
+ */
+export async function withFileLock(filePath, fn, options = {}) {
+  const resolved = resolveDataFilePath(filePath);
+  const lockPath = `${resolved}.lock`;
+  const staleMs = options.staleMs ?? DEFAULT_STALE_LOCK_MS;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS;
+  const retryDelayMs = options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
+
+  fs.mkdirSync(path.dirname(resolved), { recursive: true });
+
+  const deadline = Date.now() + timeoutMs;
+  let acquired = false;
+
+  while (!acquired) {
+    try {
+      const fd = fs.openSync(lockPath, 'wx');
+      try {
+        fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }), 'utf8');
+      } finally {
+        fs.closeSync(fd);
+      }
+      acquired = true;
+    } catch (err) {
+      if (!err || err.code !== 'EEXIST') {
+        throw err;
+      }
+      try {
+        const stat = fs.statSync(lockPath);
+        if (Date.now() - stat.mtimeMs > staleMs) {
+          fs.unlinkSync(lockPath);
+          continue;
+        }
+      } catch (statErr) {
+        if (statErr && statErr.code === 'ENOENT') {
+          continue;
+        }
+      }
+      if (Date.now() >= deadline) {
+        throw new Error(`Timeout aguardando lock do arquivo ${resolved}.`);
+      }
+      await sleep(retryDelayMs);
+    }
+  }
+
+  try {
+    return await fn();
+  } finally {
+    try {
+      fs.unlinkSync(lockPath);
+    } catch {
+      // ignore lock cleanup failure
+    }
+  }
+}
+
+function installGlobalShims({ offline }) {
+  if (!memoryStorage) {
+    const map = new Map();
+    memoryStorage = {
+      _map: map,
+      getItem(key) {
+        return map.has(key) ? map.get(key) : null;
+      },
+      setItem(key, value) {
+        map.set(key, String(value));
+      },
+      removeItem(key) {
+        map.delete(key);
+      },
+      clear() {
+        map.clear();
+      }
+    };
+  }
+
+  if (typeof globalThis.localStorage === 'undefined') {
+    globalThis.localStorage = memoryStorage;
+  }
+
+  if (offline || process.env.KRONO_OFFLINE === '1') {
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { onLine: false },
+      configurable: true
+    });
+  }
+}
+
+async function loadKronoModules({ offline }) {
+  installGlobalShims({ offline });
+  if (!modulesPromise) {
+    modulesPromise = Promise.all([
+      import('../js/store.js'),
+      import('../js/rates.js'),
+      import('../js/nlp.js')
+    ]).then(([storeMod, ratesMod, nlpMod]) => ({
+      store: storeMod.store,
+      ratesEngine: ratesMod.ratesEngine,
+      NLPParser: nlpMod.NLPParser
+    }));
+  }
+  return modulesPromise;
+}
+
+/**
+ * Creates a synchronized Krono runtime bound to a single JSON file on disk.
+ */
+export async function createKronoRuntime({ dataFile, offline = false } = {}) {
+  const resolvedDataFile = resolveDataFilePath(dataFile);
+  const { store, ratesEngine, NLPParser } = await loadKronoModules({ offline });
+  const ownerToken = Symbol(resolvedDataFile);
+
+  let lastRevision = null;
+  let initializedClean = false;
+
+  async function syncFromDisk() {
+    const disk = readStateFile(resolvedDataFile);
+    if (disk.exists) {
+      const needsLoad = activeOwner !== ownerToken || disk.revision !== activeRevision || disk.revision !== lastRevision;
+      if (needsLoad) {
+        if (globalThis.localStorage === memoryStorage) {
+          memoryStorage.clear();
+        }
+        const ok = store.importJSON(JSON.stringify(disk.state));
+        if (!ok) {
+          throw new Error(`Falha ao importar estado válido de ${resolvedDataFile}.`);
+        }
+        if (!disk.state.fixedExpenses) store.fixedExpenses = [];
+        if (!disk.state.categories) store.categories = [];
+        lastRevision = disk.revision;
+        activeOwner = ownerToken;
+        activeRevision = disk.revision;
+        initializedClean = false;
+      }
+      return disk;
+    }
+
+    if (activeOwner !== ownerToken || !initializedClean) {
+      if (globalThis.localStorage === memoryStorage) {
+        memoryStorage.clear();
+      }
+      store.resetData();
+      store.clearAllData('PYG');
+      lastRevision = null;
+      activeOwner = ownerToken;
+      activeRevision = null;
+      initializedClean = true;
+    }
+    return disk;
+  }
+
+  return {
+    dataFile: resolvedDataFile,
+
+    async getRevision() {
+      const disk = readStateFile(resolvedDataFile);
+      return { exists: disk.exists, revision: disk.revision, filePath: resolvedDataFile };
+    },
+
+    async read(fn) {
+      await syncFromDisk();
+      return await fn({ store, ratesEngine, NLPParser, dataFile: resolvedDataFile });
+    },
+
+    async write(fn) {
+      return await withFileLock(resolvedDataFile, async () => {
+        await syncFromDisk();
+        const beforeJson = store.exportJSON();
+        try {
+          const result = await fn({ store, ratesEngine, NLPParser, dataFile: resolvedDataFile });
+          const nextState = JSON.parse(store.exportJSON());
+          const written = await writeStateFileAtomic(resolvedDataFile, nextState);
+          lastRevision = written.revision;
+          activeOwner = ownerToken;
+          activeRevision = written.revision;
+          initializedClean = false;
+          return result;
+        } catch (err) {
+          try {
+            store.importJSON(beforeJson);
+          } catch {
+            // best-effort rollback
+          }
+          throw err;
+        }
+      });
+    }
+  };
+}

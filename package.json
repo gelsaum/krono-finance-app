@@ -7,10 +7,17 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/*.test.js"
+    "serve": "node mcp/serve.js",
+    "mcp": "node mcp/server.js",
+    "test": "node --test tests/*.test.js",
+    "test:mcp": "node --test tests/mcp-*.test.js"
   },
   "devDependencies": {
     "vite": "^6.0.0"
   },
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^3.25.76"
+  }
 }

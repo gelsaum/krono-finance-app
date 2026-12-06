@@ -12,6 +12,7 @@ import { TimelineView } from './components/timelineView.js';
 import { ModalsController } from './components/modals.js';
 import { Enhancements } from './components/enhancements.js';
 import { Maintenance } from './components/maintenance.js';
+import { LocalSyncClient } from './sync.js';
 
 class App {
   constructor() {
@@ -58,6 +59,9 @@ class App {
 
     // 7. Initial Render
     this.refreshCurrentView();
+
+    // 8. Hybrid Local Sync (auto-enables when local sync API is available)
+    this.localSync = new LocalSyncClient(this);
   }
 
   bindNavigation() {

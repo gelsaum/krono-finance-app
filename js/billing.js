@@ -173,5 +173,88 @@ export const billingMethods={
     const account=this.accounts.find(a=>a.id===id);if(!account)throw new Error('Conta não encontrada.');
     if(archived&&!this.accounts.some(a=>a.id!==id&&!a.archived))throw new Error('Mantenha pelo menos uma conta ativa.');
     account.archived=Boolean(archived);this.save();
+  },
+  removeFixedExpense(id,{revertPayments=false}={}){
+    const idx=this.fixedExpenses.findIndex(f=>f.id===id);
+    if(idx===-1)return null;
+    const item=this.fixedExpenses[idx];
+    const snapshot={item:structuredClone(item),index:idx,detached:[],reverted:[]};
+    const linked=this.transactions.filter(t=>t.fixed_expense_id===id);
+    if(revertPayments){
+      for(let i=this.transactions.length-1;i>=0;i--){
+        const t=this.transactions[i];
+        if(t.fixed_expense_id!==id)continue;
+        this.revertBalanceChange(t);
+        snapshot.reverted.unshift({tx:structuredClone(t),index:i});
+        this.transactions.splice(i,1);
+      }
+    }else{
+      for(const t of linked){
+        snapshot.detached.push({
+          txId:t.id,
+          fixed_expense_id:t.fixed_expense_id,
+          fixed_period:t.fixed_period,
+          fixed_paid_value:t.fixed_paid_value??null,
+          fixed_paid_currency:t.fixed_paid_currency||null
+        });
+        t.fixed_expense_id=null;
+        t.fixed_period=null;
+        t.fixed_paid_value=null;
+        t.fixed_paid_currency=null;
+      }
+    }
+    this.fixedExpenses.splice(idx,1);
+    this.save();
+    return snapshot;
+  },
+  restoreFixedExpense(snapshot){
+    if(!snapshot?.item)return;
+    if(!this.fixedExpenses.some(f=>f.id===snapshot.item.id)){
+      this.fixedExpenses.splice(Math.min(snapshot.index??this.fixedExpenses.length,this.fixedExpenses.length),0,structuredClone(snapshot.item));
+    }
+    for(const d of snapshot.detached||[]){
+      const tx=this.transactions.find(t=>t.id===d.txId);
+      if(tx){
+        tx.fixed_expense_id=d.fixed_expense_id;
+        tx.fixed_period=d.fixed_period;
+        tx.fixed_paid_value=d.fixed_paid_value;
+        tx.fixed_paid_currency=d.fixed_paid_currency;
+      }
+    }
+    for(const r of snapshot.reverted||[]){
+      if(r?.tx&&!this.transactions.some(t=>t.id===r.tx.id)){
+        this.applyBalanceChange(r.tx);
+        this.transactions.splice(Math.min(r.index??0,this.transactions.length),0,structuredClone(r.tx));
+      }
+    }
+    this.syncFixedExpenses();
+    this.save();
+  },
+  quickToggleFixedOccurrence(id,period,preferredAccountId=null){
+    this.rollFixedExpenses();
+    const item=this.fixedExpenses.find(f=>f.id===id);
+    const o=item?.occurrences?.find(occ=>occ.period===period);
+    if(!o)throw new Error('Despesa fixa não encontrada.');
+    const state=this.occurrenceState(item,o);
+    if(!state.paid){
+      const candidates=this.accounts.filter(a=>!a.archived&&a.type!=='CREDIT_CARD');
+      const account=(preferredAccountId&&candidates.find(a=>a.id===preferredAccountId))
+        ||candidates.find(a=>a.default_currency===o.currency)
+        ||candidates.find(a=>a.type==='FIAT_BANK'||a.type==='CASH')
+        ||candidates[0];
+      if(!account)throw new Error('Cadastre uma conta ativa para registrar o pagamento.');
+      const transaction=this.payFixedExpense(id,period,account.id,state.remaining);
+      return {paid:true,accountName:account.name,transaction};
+    }
+    const idSet=new Set(state.paymentIds);
+    for(const txId of state.paymentIds){
+      const tx=this.transactions.find(t=>t.id===txId);
+      if(tx)this.revertBalanceChange(tx);
+    }
+    this.transactions=this.transactions.filter(t=>!idSet.has(t.id));
+    o.legacy_paid_amount=0;
+    this.syncFixedExpenses();
+    this.save();
+    return {paid:false};
   }
 };

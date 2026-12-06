@@ -1,6 +1,20 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
+import { createSyncMiddleware } from './mcp/syncServer.js';
+
+function kronoLocalSync() {
+  const middleware = createSyncMiddleware();
+  return {
+    name: 'krono-local-sync',
+    configureServer(server) {
+      server.middlewares.use(middleware);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(middleware);
+    }
+  };
+}
 
 function offlineApp() {
   return {
@@ -20,6 +34,6 @@ function offlineApp() {
 }
 export default defineConfig({
   base: './',
-  plugins: [offlineApp()],
+  plugins: [kronoLocalSync(), offlineApp()],
   server: {port: 3000, host: '0.0.0.0', open: false}
 });

@@ -431,12 +431,31 @@
 .fixed-item-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fixed-check-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: -6px 0 -6px -6px;
+  border-radius: 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition-property: background-color;
+  transition-duration: 0.15s;
+}
+
+.fixed-check-wrap:hover {
+  background: rgba(0, 242, 150, 0.08);
 }
 
 .fixed-checkbox {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   accent-color: var(--emerald-neon);
   cursor: pointer;
 }
@@ -495,5 +514,240 @@
 
 .btn-add-mini:hover {
   background: rgba(0, 242, 150, 0.2);
+}
+
+/* 6. Reorganized Monthly Summary & Upcoming Commitments */
+.report-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.month-pill-input {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-medium);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: var(--radius-full);
+  color-scheme: dark;
+}
+
+.report-sub-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--cyan-neon);
+  background: rgba(0, 210, 255, 0.1);
+  border: 1px solid rgba(0, 210, 255, 0.25);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+}
+
+.report-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.report-kpi-tile {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.report-kpi-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.report-kpi-val {
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.report-compare-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.report-compare-banner.is-down-good {
+  border-color: rgba(0, 242, 150, 0.22);
+  color: var(--emerald-neon);
+}
+
+.report-compare-banner.is-up-bad {
+  border-color: rgba(255, 184, 0, 0.25);
+  color: var(--amber-neon);
+}
+
+.report-savings-pill {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--cyan-neon);
+  background: rgba(0, 210, 255, 0.1);
+  border: 1px solid rgba(0, 210, 255, 0.25);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+}
+
+.report-top-cats {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.report-subhead {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.report-cat-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.report-cat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.report-cat-name {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.report-cat-val {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.report-cat-pct {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.upcoming-bills-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.upcoming-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.upcoming-row.is-overdue {
+  border-color: rgba(255, 51, 102, 0.3);
+}
+
+.upcoming-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.upcoming-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.upcoming-date {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.upcoming-badge-overdue {
+  color: var(--rose-neon);
+  font-weight: 700;
+}
+
+.upcoming-amount {
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.forecast-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.forecast-box-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.forecast-inputs-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.forecast-summary-pill {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--emerald-neon);
+}
+
+@media (max-width: 420px) {
+  .report-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+  .report-kpi-tile {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .forecast-inputs-row {
+    grid-template-columns: 1fr;
+  }
 }
 

@@ -22,7 +22,30 @@ export class Enhancements {
   el('open-crypto-manager-btn').insertAdjacentHTML('beforebegin','<button id="open-local-backups" class="btn-secondary">↩ Cópias de recuperação</button><button id="open-reconcile" class="btn-secondary">✓ Conferir saldo das contas</button>');
   el('fastpad-account-pill').closest('.context-row-top').insertAdjacentHTML('afterend',`<label id="installment-control" class="installment-control" hidden>Parcelas <select id="fastpad-installments" aria-label="Número de parcelas">${Array.from({length:36},(_,i)=>`<option value="${i+1}">${i+1===1?'À vista':(i+1)+'x'}</option>`).join('')}</select></label>`);
   el('swap-to-account').closest('.form-group').insertAdjacentHTML('afterend',`${field('swap-net-received','Valor líquido recebido (opcional; vazio usa a estimativa)','text','inputmode="decimal" placeholder="Valor que chegou à conta"')}${field('swap-fee','Tarifa adicional na moeda de origem','text','inputmode="decimal" value="0"')}<p class="muted">O valor enviado mais a tarifa sai da origem. O valor líquido informado entra no destino; inclua nele o spread já descontado pela corretora.</p>`);
-  el('tab-dashboard').insertAdjacentHTML('beforeend','<section class="enhance-card"><h3>Resumo do mês</h3><label class="form-label" for="report-month">Mês do relatório</label><input id="report-month" type="month" class="form-input"><div id="monthly-report"></div></section><section class="enhance-card"><h3>Próximos compromissos</h3><div id="upcoming-bills"></div><form id="income-forecast-form" class="enhance-form"><h4>Próxima receita prevista</h4>'+field('forecast-amount','Valor na moeda principal','text','inputmode="decimal"')+field('forecast-date','Data prevista','date')+'<button class="btn-secondary">Salvar previsão</button><p class="muted">Previsão informativa: só aumenta o saldo quando você registra a receita.</p></form><div id="forecast-summary"></div></section>');
+  const dashContainer = el('tab-dashboard')?.querySelector('.dashboard-container') || el('tab-dashboard');
+  dashContainer.insertAdjacentHTML('beforeend',
+   '<section class="section-card report-card">' +
+     '<div class="report-header-row">' +
+       '<div class="section-title"><span>📅 Resumo do Mês</span></div>' +
+       '<input id="report-month" type="month" class="month-pill-input" aria-label="Mês do relatório">' +
+     '</div>' +
+     '<div id="monthly-report"></div>' +
+   '</section>' +
+   '<section class="section-card report-card">' +
+     '<div class="section-header-row"><div class="section-title"><span>🗓️ Próximos Compromissos</span></div><span class="report-sub-badge">14 dias</span></div>' +
+     '<div id="upcoming-bills" class="upcoming-bills-list"></div>' +
+     '<form id="income-forecast-form" class="forecast-box">' +
+       '<div class="forecast-box-title">Próxima receita prevista</div>' +
+       '<div class="forecast-inputs-row">' +
+         field('forecast-amount','Valor ('+(store.settings.baseCurrency||'PYG')+')','text','inputmode="decimal"') +
+         field('forecast-date','Data prevista','date') +
+       '</div>' +
+       '<button class="btn-secondary">Salvar previsão</button>' +
+       '<p class="muted" style="margin:0">Previsão informativa: só aumenta o saldo quando você registra a receita.</p>' +
+     '</form>' +
+     '<div id="forecast-summary" class="forecast-summary-pill"></div>' +
+   '</section>'
+  );
   el('safe-spend-amount-val').insertAdjacentHTML('afterend','<p id="safe-spend-shortfall" class="muted sensitive-data"></p><p id="rates-freshness" class="rates-freshness" role="status"></p>');
   el('report-month').value=monthKey();
  }
@@ -89,14 +112,40 @@ export class Enhancements {
   const target=el('monthly-report');if(!target)return;const period=el('report-month').value||monthKey();const curr=store.settings.baseCurrency;
   const current=(cached&&cached.period===period&&cached.currency===curr)?cached.summary:store.monthSummary(period,curr);
   const prev=store.monthSummary(monthKey(addMonthsClamped(new Date(period+'-15T12:00:00'),-1)),curr);
-  const cats=Object.entries(current.categories).sort((a,b)=>b[1]-a[1]).slice(0,3);
-  const catMap=new Map(store.categories.map(c=>[c.id,c.name]));
-  target.innerHTML=`<div class="report-grid"><p>Entradas<strong class="sensitive-data">${h(money(current.income,curr))}</strong></p><p>Saídas<strong class="sensitive-data">${h(money(current.expense,curr))}</strong></p><p>Sobra do mês<strong class="sensitive-data">${h(money(current.net,curr))}</strong></p></div><p class="muted">${prev.expense>0?'Saídas '+(Math.abs((current.expense-prev.expense)/prev.expense)*100).toFixed(1)+'% '+(current.expense>prev.expense?'maiores':'menores')+' que no mês anterior.':'Sem despesas no mês anterior para comparar.'}</p><h4>Maiores gastos</h4>${cats.map(([id,value])=>`<p>${h(catMap.get(id)||'Sem categoria')} <strong class="sensitive-data">${h(money(value,curr))}</strong></p>`).join('')||'<p class="muted">Nenhuma despesa neste mês.</p>'}`;
+  const cats=Object.entries(current.categories).sort((a,b)=>b[1]-a[1]).slice(0,4);
+  const catMap=new Map(store.categories.map(c=>[c.id,c]));
+  const savingsPct=current.income>0?Math.max(-999,Math.min(100,Math.round(((current.income-current.expense)/current.income)*100))):0;
+  let compareText='Sem despesas no mês anterior para comparar.';
+  let compareTone='neutral';
+  if(prev.expense>0){
+    const deltaPct=Math.abs(((current.expense-prev.expense)/prev.expense)*100).toFixed(1);
+    const higher=current.expense>prev.expense;
+    compareTone=higher?'up-bad':'down-good';
+    compareText=`${higher?'↗':'↘'} Saídas ${deltaPct}% ${higher?'maiores':'menores'} que no mês anterior`;
+  }
+  const catsHtml=cats.length
+    ?cats.map(([id,value])=>{
+      const cat=catMap.get(id);
+      const pct=current.expense>0?Math.min(100,Math.round((value/current.expense)*100)):0;
+      return `<div class="report-cat-row"><div class="report-cat-top"><span class="report-cat-name">${h(cat?.icon||'🏷️')} ${h(cat?.name||'Sem categoria')}</span><span class="report-cat-val sensitive-data">${h(money(value,curr))} <span class="report-cat-pct">${pct}%</span></span></div><div class="cat-bar-track"><div class="cat-bar-fill normal" style="width:${pct}%"></div></div></div>`;
+    }).join('')
+    :'<p class="muted">Nenhuma despesa registrada neste mês.</p>';
+  target.innerHTML=
+    `<div class="report-kpi-grid">`+
+      `<div class="report-kpi-tile"><span class="report-kpi-label">Entradas</span><strong class="report-kpi-val text-emerald sensitive-data">${h(money(current.income,curr))}</strong></div>`+
+      `<div class="report-kpi-tile"><span class="report-kpi-label">Saídas</span><strong class="report-kpi-val text-rose sensitive-data">${h(money(current.expense,curr))}</strong></div>`+
+      `<div class="report-kpi-tile"><span class="report-kpi-label">Sobra do mês</span><strong class="report-kpi-val ${current.net>=0?'text-emerald':'text-rose'} sensitive-data">${h(money(current.net,curr))}</strong></div>`+
+    `</div>`+
+    `<div class="report-compare-banner is-${compareTone}"><span>${compareText}</span><span class="report-savings-pill">Poupança ${savingsPct}%</span></div>`+
+    `<div class="report-top-cats"><div class="report-subhead">Maiores gastos do mês</div>${catsHtml}</div>`;
   const now=new Date();now.setHours(0,0,0,0);const until=new Date(now);until.setDate(until.getDate()+14);
   const upcoming=store.getFixedOccurrences(now,14).filter(o=>o.remaining>0).map(o=>({name:o.name,date:o.due,amount:o.remaining,currency:o.currency}));
   for(const a of store.accounts.filter(a=>a.type==='CREDIT_CARD'))for(const i of store.getCardInvoices(a.id))if(i.amount>0)upcoming.push({name:a.name+' • fatura',date:i.due,amount:i.amount,currency:a.default_currency});
   const rows=upcoming.filter(i=>i.date<=until).sort((a,b)=>a.date-b.date);
-  el('upcoming-bills').innerHTML=rows.map(i=>`<p>${h(i.name)} <span class="muted">${i.date.toLocaleDateString('pt-BR')}${i.date<now?' • vencido':''}</span><strong class="sensitive-data"> ${h(money(i.amount,i.currency))}</strong></p>`).join('')||'<p class="muted">Nenhum compromisso pendente nos próximos 14 dias.</p>';
+  el('upcoming-bills').innerHTML=rows.map(i=>{
+    const overdue=i.date<now;
+    return `<div class="upcoming-row ${overdue?'is-overdue':''}"><div class="upcoming-info"><span class="upcoming-name">${h(i.name)}</span><span class="upcoming-date">${i.date.toLocaleDateString('pt-BR')}${overdue?' • <span class="upcoming-badge-overdue">Vencido</span>':''}</span></div><strong class="upcoming-amount sensitive-data">${h(money(i.amount,i.currency))}</strong></div>`;
+  }).join('')||'<p class="muted">Nenhum compromisso pendente nos próximos 14 dias.</p>';
   const forecast=store.settings.incomeForecast;
   if(document.activeElement!==el('forecast-amount')&&document.activeElement!==el('forecast-date')){el('forecast-amount').value=forecast?.amount?String(forecast.amount):'';el('forecast-date').value=forecast?.date||'';}
   el('forecast-summary').textContent=forecast?.amount>0?'Previsto: '+money(forecast.amount,forecast.currency)+' em '+new Date(forecast.date+'T12:00:00').toLocaleDateString('pt-BR'):'';

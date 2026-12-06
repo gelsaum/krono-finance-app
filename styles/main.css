@@ -77,10 +77,11 @@ html, body {
   background-color: var(--bg-darkest);
   color: var(--text-primary);
   font-family: var(--font-main);
-  overflow-x: hidden;
+  overflow: hidden;
   font-size: 15px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* Background Atmosphere */
@@ -102,6 +103,7 @@ body::before {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
   max-width: 520px;
   margin: 0 auto;
   position: relative;
@@ -116,6 +118,7 @@ body::before {
 @media (min-width: 521px) {
   .app-container {
     height: 94vh;
+    height: 94dvh;
     max-height: 920px;
     margin: 3vh auto;
     border-radius: var(--radius-lg);
@@ -125,13 +128,16 @@ body::before {
 
 /* Top Navigation Bar */
 .top-header {
+  position: sticky;
+  top: 0;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 20px;
-  background: rgba(11, 15, 25, 0.95);
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  background: rgba(11, 15, 25, 0.96);
   backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--border-subtle);
   z-index: 50;
 }
@@ -208,32 +214,54 @@ body::before {
   background: rgba(0, 242, 150, 0.08);
 }
 
-/* Offline status dot */
-.status-pill {
-  display: flex;
+/* Live Sync Status Pill (shown only when local sync is connected) */
+.sync-status-pill {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.75rem;
+  gap: 5px;
+  font-size: 0.7rem;
   font-weight: 600;
   color: var(--emerald-neon);
   background: rgba(0, 242, 150, 0.08);
-  border: 1px solid rgba(0, 242, 150, 0.2);
-  padding: 4px 10px;
+  border: 1px solid rgba(0, 242, 150, 0.22);
+  padding: 3px 8px;
   border-radius: var(--radius-full);
+  white-space: nowrap;
 }
 
-.status-dot {
-  width: 7px;
-  height: 7px;
+.sync-status-pill::before {
+  content: '';
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--emerald-neon);
-  box-shadow: 0 0 8px var(--emerald-neon);
-  animation: pulse-dot 2s infinite ease-in-out;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
 }
 
-@keyframes pulse-dot {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(0.85); }
+.sync-status-pill.is-syncing {
+  color: var(--cyan-neon);
+  border-color: rgba(0, 210, 255, 0.3);
+  background: rgba(0, 210, 255, 0.08);
+}
+
+.sync-status-pill.is-error {
+  color: var(--amber-neon);
+  border-color: rgba(255, 184, 0, 0.3);
+  background: rgba(255, 184, 0, 0.08);
+}
+
+/* Tabular Numerals for Financial Metrics */
+.visor-amount,
+.safe-spend-amount,
+.metric-value,
+.fixed-amount,
+.breakdown-val,
+.daily-allowance-figure,
+.tx-amount,
+.balance-value,
+.report-kpi-val,
+.cat-spent {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Privacy Blur Mode */
@@ -250,11 +278,13 @@ body.privacy-mode .tx-amount {
 /* Main Viewport Content */
 .main-content {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   position: relative;
-  padding-bottom: 20px;
+  padding-bottom: 14px;
   scrollbar-width: thin;
   scrollbar-color: var(--border-medium) transparent;
 }
@@ -262,7 +292,7 @@ body.privacy-mode .tx-amount {
 .tab-pane {
   display: none;
   animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-  padding: 16px 20px;
+  padding: 14px 16px;
 }
 
 .tab-pane.active {
@@ -276,13 +306,16 @@ body.privacy-mode .tx-amount {
 
 /* Bottom Navigation Bar - Pinned at bottom */
 .bottom-nav {
+  position: sticky;
+  bottom: 0;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-around;
-  padding: 10px 12px 14px;
+  padding: 6px 10px calc(8px + env(safe-area-inset-bottom));
   background: rgba(11, 15, 25, 0.96);
   backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
   border-top: 1px solid var(--border-subtle);
   z-index: 60;
 }
@@ -592,10 +625,9 @@ body.privacy-mode :is(.tx-base-val, .token-qty, .token-fiat, .account-balance-su
 .tx-btn-mini { min-width:34px;min-height:34px; }
 body.privacy-mode .report-grid strong, body.privacy-mode #forecast-summary { filter:blur(8px);user-select:none; }
 @media(max-width:420px){.tx-card{align-items:flex-start;gap:8px;}.tx-info{min-width:0;}.tx-title{overflow-wrap:anywhere;}.tx-right{min-width:105px;}.report-grid{grid-template-columns:1fr;}.report-grid strong{display:inline;margin-left:8px;}.enhance-row{flex-wrap:wrap;}}
-.context-row-top { flex-wrap:wrap; }
-.account-pill-btn { max-width:100%; }
+.account-pill-btn { max-width:48%; }
 #fastpad-account-name { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
-.note-input-wrapper { flex:1 1 160px;min-width:0; }
+.note-input-wrapper { flex:1 1 0;min-width:0; }
 .invoice-lines { width:100%;font-size:.78rem;border-top:1px solid var(--border-subtle);padding-top:8px; }
 .invoice-lines summary { cursor:pointer;color:var(--cyan-neon); }
 .enhance-row:has(.invoice-lines) { flex-wrap:wrap; }

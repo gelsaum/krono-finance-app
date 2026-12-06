@@ -18,26 +18,39 @@ export class DashboardView {
     const fixedList = document.getElementById('dashboard-fixed-expenses-list');
     if (fixedList) {
       fixedList.addEventListener('click', (e) => {
-        // Toggle paid status
+        // Toggle paid status in 1 click without confirmation
         const checkbox = e.target.closest('.fixed-checkbox');
         if (checkbox) {
           const id = checkbox.dataset.id;
-          checkbox.checked=!checkbox.checked;
-          this.app.maintenance.openFixedPayment(id,checkbox.dataset.period);
+          const period = checkbox.dataset.period;
+          try {
+            const res = store.quickToggleFixedOccurrence(id, period, this.app.fastPad?.selectedAccountId);
+            this.app.showToast(res.paid ? `✓ Pago via ${res.accountName}` : 'Despesa marcada como pendente.', res.paid ? 'success' : 'info');
+          } catch (err) {
+            checkbox.checked = !checkbox.checked;
+            this.app.showToast(err.message, 'error');
+          }
           return;
         }
 
         const details=e.target.closest('.fixed-details-btn');if(details){this.app.maintenance.openFixedPayment(details.dataset.id,details.dataset.period);return;}
-        // Delete fixed expense
+        // Permanently delete fixed expense with undo toast
         const deleteBtn = e.target.closest('.fixed-btn-delete');
         if (deleteBtn) {
           e.stopPropagation();
           e.preventDefault();
           const id = deleteBtn.dataset.id;
           if (id) {
-            if(!confirm('Parar a recorrência? Vencimentos e pagamentos já existentes serão preservados.'))return;
-            store.deleteFixedExpense(id);
-            this.app.showToast('Recorrência encerrada; histórico preservado.', 'info');
+            const removed = store.removeFixedExpense(id);
+            if (removed) {
+              this.app.showToast('Despesa fixa excluída.', 'info', {
+                label: 'Desfazer',
+                action: () => {
+                  store.restoreFixedExpense(removed);
+                  this.app.showToast('Despesa fixa restaurada.', 'success');
+                }
+              });
+            }
           }
           return;
         }
@@ -213,7 +226,6 @@ export class DashboardView {
       const tpl = fixedMap.get(o.template_id);
       return (!tpl?.archived && o.period === tpl?.period) || !o.paid;
     }).map(item => {
-      const tpl = fixedMap.get(item.template_id);
       const category = catMap.get(item.category_id);
       const icon = category ? category.icon : '📌';
       const baseVal = ratesEngine.convert(item.remaining, item.currency, baseCurr);
@@ -221,7 +233,9 @@ export class DashboardView {
       return `
         <div class="fixed-expense-item ${item.paid ? 'is-paid' : ''}">
           <div class="fixed-item-left">
-            <input type="checkbox" class="fixed-checkbox" data-id="${escapeHtml(item.template_id)}" data-period="${escapeHtml(item.period)}" ${item.paid ? 'checked' : ''} title="Marcar como pago">
+            <label class="fixed-check-wrap" title="Marcar ou desmarcar pagamento em 1 toque">
+              <input type="checkbox" class="fixed-checkbox" data-id="${escapeHtml(item.template_id)}" data-period="${escapeHtml(item.period)}" ${item.paid ? 'checked' : ''} aria-label="Marcar ${escapeHtml(item.name)} como pago">
+            </label>
             <div class="fixed-item-info">
               <div class="fixed-name">${escapeHtml(icon)} ${escapeHtml(item.name)}</div>
               <div class="fixed-meta">
@@ -241,8 +255,8 @@ export class DashboardView {
                 <div style="font-size: 0.68rem; color: var(--text-muted); font-family: var(--font-mono);">≈ ${escapeHtml(formatCurrency(baseVal, baseCurr))}</div>
               ` : ''}
             </div>
-            <button class="tx-btn-mini fixed-details-btn" data-id="${escapeHtml(item.template_id)}" data-period="${escapeHtml(item.period)}" title="Ver pagamentos">⋯</button>
-            ${!tpl?.archived?`<button class="tx-btn-mini fixed-btn-delete" data-id="${escapeHtml(item.template_id)}" title="Parar recorrência" aria-label="Parar recorrência">×</button>`:''}
+            <button class="tx-btn-mini fixed-details-btn" data-id="${escapeHtml(item.template_id)}" data-period="${escapeHtml(item.period)}" title="Escolher conta ou pagamento parcial">⋯</button>
+            <button class="tx-btn-mini fixed-btn-delete" data-id="${escapeHtml(item.template_id)}" title="Excluir despesa fixa" aria-label="Excluir despesa fixa">🗑️</button>
           </div>
         </div>
       `;
