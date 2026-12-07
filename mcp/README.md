@@ -45,7 +45,7 @@ npm test
     "krono-finance": {
       "command": "node",
       "args": [
-        "c:/Users/Gelsu Pika Das Galax/Documents/Projetos Pessoais/kronos/mcp/server.js"
+        "<PATH_TO_KRONO>/mcp/server.js"
       ],
       "env": {
         "KRONO_DATA_FILE": "~/.krono/krono-data.json"
@@ -63,7 +63,7 @@ npm test
     "krono-finance": {
       "command": "node",
       "args": [
-        "c:/Users/Gelsu Pika Das Galax/Documents/Projetos Pessoais/kronos/mcp/server.js"
+        "<PATH_TO_KRONO>/mcp/server.js"
       ],
       "env": {
         "KRONO_DATA_FILE": "~/.krono/krono-data.json"
@@ -78,7 +78,7 @@ npm test
 ```toml
 [mcp_servers.krono-finance]
 command = "node"
-args = ["c:/Users/Gelsu Pika Das Galax/Documents/Projetos Pessoais/kronos/mcp/server.js"]
+args = ["<PATH_TO_KRONO>/mcp/server.js"]
 
 [mcp_servers.krono-finance.env]
 KRONO_DATA_FILE = "~/.krono/krono-data.json"

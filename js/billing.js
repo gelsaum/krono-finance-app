@@ -238,7 +238,9 @@ export const billingMethods={
     const state=this.occurrenceState(item,o);
     if(!state.paid){
       const candidates=this.accounts.filter(a=>!a.archived&&a.type!=='CREDIT_CARD');
-      const account=(preferredAccountId&&candidates.find(a=>a.id===preferredAccountId))
+      const isFiatCurrency=['PYG','BRL','USD','EUR'].includes(o.currency);
+      const preferred=preferredAccountId&&candidates.find(a=>a.id===preferredAccountId&&(!isFiatCurrency||a.type==='FIAT_BANK'||a.type==='CASH'));
+      const account=preferred
         ||candidates.find(a=>a.default_currency===o.currency)
         ||candidates.find(a=>a.type==='FIAT_BANK'||a.type==='CASH')
         ||candidates[0];

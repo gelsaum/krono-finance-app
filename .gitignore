@@ -6,3 +6,5 @@ dist/
 .env.local
 .system_generated/
 graphify-out/
+qa-screenshots/
+*.pdf

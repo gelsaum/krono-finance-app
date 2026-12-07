@@ -72,11 +72,15 @@ function makeScrollableWithDrag(container) {
   }, true);
 }
 
+const DEFAULT_QUICK_TAGS = ['#almoço', '#uber', '#mercado', '#viagem', '#combustível', '#trabalho'];
+const SYSTEM_TAGS = new Set(['#ajuste', '#fatura', '#auto', '#extrato', '#gpay', '#gmail', '#swap', '#tarifa']);
+
 export class FastPadController {
   constructor(app) {
     this.app = app;
     this.txType = 'EXPENSE';
     this.rawAmountStr = '0';
+    this.pygExactOverride = false;
     this.selectedCurrency = store.settings.baseCurrency || 'PYG';
     this.selectedAccountId = null;
     this.selectedCategoryId = 'cat-food';
@@ -152,26 +156,37 @@ export class FastPadController {
       }
     }
 
-    // Enable drag & wheel scroll on tag chips as well
+    // Enable drag & wheel scroll on tag chips and delegate clicks for dynamic ordering
     const tagChipsRow = document.querySelector('.tag-chips-row');
     if (tagChipsRow) {
       makeScrollableWithDrag(tagChipsRow);
-    }
-
-    // 4. Tag Chips
-    const tagChips = document.querySelectorAll('.tag-chip');
-    tagChips.forEach(chip => {
-      chip.addEventListener('click', () => {
+      tagChipsRow.addEventListener('click', (e) => {
+        const chip = e.target.closest('.tag-chip');
+        if (!chip) return;
         const tag = chip.dataset.tag;
-        if (this.selectedTags.has(tag)) {
-          this.selectedTags.delete(tag);
+        if (!tag) return;
+        const tagLower = tag.toLowerCase();
+        const existing = [...this.selectedTags].find(t => t.toLowerCase() === tagLower);
+        if (existing) {
+          this.selectedTags.delete(existing);
           chip.classList.remove('active');
         } else {
           this.selectedTags.add(tag);
           chip.classList.add('active');
         }
       });
-    });
+    }
+
+    // Toggle exact sub-1000 PYG mode when user taps the Auto ×1.000 hint
+    const conversionEl = document.getElementById('visor-sub-conversion');
+    if (conversionEl) {
+      conversionEl.addEventListener('click', (e) => {
+        const toggleBtn = e.target.closest('.pyg-exact-toggle');
+        if (!toggleBtn) return;
+        this.pygExactOverride = !this.pygExactOverride;
+        this.renderVisor();
+      });
+    }
 
     // 5. Note Input
     const noteInput = document.getElementById('fastpad-note-input');
@@ -187,6 +202,7 @@ export class FastPadController {
       currencyBtn.addEventListener('click', () => {
         this.app.openCurrencyPicker((curr) => {
           this.selectedCurrency = curr;
+          this.pygExactOverride = false;
           this.renderVisor();
         });
       });
@@ -199,6 +215,7 @@ export class FastPadController {
         this.app.openAccountPicker((acc) => {
           this.selectedAccountId = acc.id;
           this.selectedCurrency = acc.default_currency;
+          this.pygExactOverride = false;
           this.renderContext();
           this.renderVisor();
         });
@@ -257,11 +274,13 @@ export class FastPadController {
     if (key === 'BACKSPACE') {
       if (this.rawAmountStr.length <= 1) {
         this.rawAmountStr = '0';
+        this.pygExactOverride = false;
       } else {
         this.rawAmountStr = this.rawAmountStr.slice(0, -1);
       }
     } else if (key === 'CLEAR') {
       this.rawAmountStr = '0';
+      this.pygExactOverride = false;
     } else if (key === '.') {
       if (!this.rawAmountStr.includes('.')) {
         this.rawAmountStr += '.';
@@ -272,7 +291,8 @@ export class FastPadController {
           this.rawAmountStr += '000';
         } else {
           const val = parseFloat(this.rawAmountStr) || 0;
-          this.rawAmountStr = String(Math.round(val * 1000));
+          const scaled = Number((val * 1000).toPrecision(12));
+          this.rawAmountStr = String(scaled);
         }
       }
     } else if (key === '00') {
@@ -291,8 +311,17 @@ export class FastPadController {
     this.renderVisor();
   }
 
+  isAutoPygThousands() {
+    if (this.selectedCurrency !== 'PYG' || this.pygExactOverride || this.rawAmountStr.includes('.')) {
+      return false;
+    }
+    const raw = parseFloat(this.rawAmountStr) || 0;
+    return raw > 0 && raw < 1000;
+  }
+
   getNumericAmount() {
-    return parseFloat(this.rawAmountStr) || 0;
+    const raw = parseFloat(this.rawAmountStr) || 0;
+    return this.isAutoPygThousands() ? raw * 1000 : raw;
   }
 
   renderVisor() {
@@ -302,9 +331,15 @@ export class FastPadController {
 
     if (currencyEl) currencyEl.textContent = this.selectedCurrency;
 
+    const autoPyg = this.isAutoPygThousands();
     if (visorEl) {
       // Format with thousand separator points for readability while typing!
-      visorEl.textContent = formatTypingNumber(this.rawAmountStr, this.selectedCurrency);
+      const typedFormatted = formatTypingNumber(this.rawAmountStr, this.selectedCurrency);
+      if (autoPyg) {
+        visorEl.innerHTML = `${escapeHtml(typedFormatted)}<span class="visor-ghost-zeros">.000</span>`;
+      } else {
+        visorEl.textContent = typedFormatted;
+      }
       visorEl.className = 'visor-amount sensitive-data';
       if (this.txType === 'EXPENSE') visorEl.classList.add('active-expense');
       else if (this.txType === 'INCOME') visorEl.classList.add('active-income');
@@ -313,9 +348,17 @@ export class FastPadController {
 
     if (conversionEl) {
       const num = this.getNumericAmount();
+      const raw = parseFloat(this.rawAmountStr) || 0;
       if (this.selectedCurrency !== store.settings.baseCurrency && num > 0) {
         const converted = ratesEngine.convert(num, this.selectedCurrency, store.settings.baseCurrency);
-        conversionEl.innerHTML = `≈ ${formatCurrency(converted, store.settings.baseCurrency)} <span class="badge-mini">Cotação Atual</span>`;
+        const exactBtn = autoPyg ? ' <button type="button" class="pyg-exact-toggle">Auto ×1.000 (exato)</button>' : '';
+        conversionEl.innerHTML = `≈ ${formatCurrency(converted, store.settings.baseCurrency)} <span class="badge-mini">Cotação Atual</span>${exactBtn}`;
+        conversionEl.classList.remove('hide');
+      } else if (autoPyg) {
+        conversionEl.innerHTML = `<button type="button" class="pyg-exact-toggle">Auto ×1.000 • tocar p/ exato (Gs. ${escapeHtml(String(raw))})</button>`;
+        conversionEl.classList.remove('hide');
+      } else if (this.selectedCurrency === 'PYG' && this.pygExactOverride && raw > 0 && raw < 1000) {
+        conversionEl.innerHTML = `<button type="button" class="pyg-exact-toggle">Valor exato • tocar p/ usar ×1.000</button>`;
         conversionEl.classList.remove('hide');
       } else {
         conversionEl.classList.add('hide');
@@ -340,11 +383,83 @@ export class FastPadController {
     }
   }
 
+  getCategoryUsageMap() {
+    const counts = new Map();
+    for (const tx of store.transactions) {
+      if (tx.adjustment || !tx.category_id) continue;
+      counts.set(tx.category_id, (counts.get(tx.category_id) || 0) + 1);
+    }
+    return counts;
+  }
+
+  getSortedTags() {
+    const counts = new Map();
+    const displayLabels = new Map();
+    const order = new Map();
+    let seq = 0;
+
+    for (const def of DEFAULT_QUICK_TAGS) {
+      const key = def.toLowerCase();
+      counts.set(key, 0);
+      displayLabels.set(key, def);
+      order.set(key, seq++);
+    }
+
+    for (const tx of store.transactions) {
+      if (tx.adjustment || !Array.isArray(tx.tags)) continue;
+      for (const raw of tx.tags) {
+        const clean = String(raw || '').trim();
+        if (!clean) continue;
+        const normalized = (clean.startsWith('#') ? clean : `#${clean}`).toLowerCase();
+        if (SYSTEM_TAGS.has(normalized)) continue;
+        if (!displayLabels.has(normalized)) {
+          displayLabels.set(normalized, clean.startsWith('#') ? clean : `#${clean}`);
+          order.set(normalized, seq++);
+        }
+        counts.set(normalized, (counts.get(normalized) || 0) + 1);
+      }
+    }
+
+    for (const sel of this.selectedTags) {
+      const key = sel.toLowerCase();
+      if (!displayLabels.has(key)) {
+        displayLabels.set(key, sel);
+        counts.set(key, 0);
+        order.set(key, seq++);
+      }
+    }
+
+    return [...displayLabels.keys()]
+      .sort((a, b) => (counts.get(b) - counts.get(a)) || (order.get(a) - order.get(b)))
+      .slice(0, 12)
+      .map(key => displayLabels.get(key));
+  }
+
+  renderTags() {
+    const row = document.querySelector('.tag-chips-row');
+    if (!row) return;
+    const tags = this.getSortedTags();
+    const selectedLower = new Set([...this.selectedTags].map(t => t.toLowerCase()));
+    row.innerHTML = tags.map(tag => `
+      <span class="tag-chip ${selectedLower.has(tag.toLowerCase()) ? 'active' : ''}" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</span>
+    `).join('');
+  }
+
   renderCategories() {
     const container = document.getElementById('category-carousel');
     if (!container) return;
 
-    const itemsHtml = store.categories.map(cat => `
+    if (!store.categories.some(c => c.id === this.selectedCategoryId)) {
+      this.selectedCategoryId = store.categories[0]?.id || null;
+    }
+
+    const usage = this.getCategoryUsageMap();
+    const sortedCategories = store.categories
+      .map((cat, idx) => ({ cat, idx, count: usage.get(cat.id) || 0 }))
+      .sort((a, b) => (b.count - a.count) || (a.idx - b.idx))
+      .map(entry => entry.cat);
+
+    const itemsHtml = sortedCategories.map(cat => `
       <div class="category-item ${cat.id === this.selectedCategoryId ? 'active' : ''}" data-id="${escapeHtml(cat.id)}">
         <span class="cat-icon">${escapeHtml(cat.icon)}</span>
         <span>${escapeHtml(cat.name)}</span>
@@ -357,12 +472,6 @@ export class FastPadController {
         <span>Nova Categoria</span>
       </div>
     `;
-
-    // Ensure selected category is smoothly visible
-    const activeItem = container.querySelector('.category-item.active');
-    if (activeItem) {
-      activeItem.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
-    }
   }
 
   submitTransaction() {
@@ -388,7 +497,9 @@ export class FastPadController {
       amount_from: amount,
       asset_to: this.selectedCurrency,
       amount_to: amount,
-      category_id: this.txType === 'INCOME' ? 'cat-salary' : this.selectedCategoryId,
+      category_id: this.txType === 'INCOME'
+        ? (store.categories.find(c => c.id === 'cat-salary')?.id || store.categories[0]?.id || null)
+        : (store.categories.find(c => c.id === this.selectedCategoryId)?.id || store.categories[0]?.id || null),
       tags: Array.from(this.selectedTags),
       note: this.noteText || (this.txType === 'INCOME' ? 'Receita' : 'Despesa')
     };
@@ -403,9 +514,13 @@ export class FastPadController {
 
     // Reset Fast Pad to 0 in < 3 seconds
     this.rawAmountStr = '0';
+    this.pygExactOverride = false;
     this.noteText = '';
+    this.selectedTags.clear();
     const noteInput = document.getElementById('fastpad-note-input');
     if (noteInput) noteInput.value = '';
+    this.renderCategories();
+    this.renderTags();
     this.renderVisor();
 
     // Haptic & Success Toast
@@ -419,18 +534,21 @@ export class FastPadController {
     if (!parsed) return;
 
     if (parsed.tx_type) this.setTxType(parsed.tx_type);
-    if (parsed.amount_from) {
-      this.rawAmountStr = String(parsed.amount_from);
-    }
     if (parsed.asset_from) {
       this.selectedCurrency = parsed.asset_from;
+    }
+    if (parsed.amount_from) {
+      const amtStr = parsed.amount_from < 1e-6 || String(parsed.amount_from).includes('e')
+        ? parsed.amount_from.toFixed(8).replace(/0+$/, '').replace(/\.$/, '')
+        : String(parsed.amount_from);
+      this.rawAmountStr = amtStr;
+      this.pygExactOverride = this.selectedCurrency === 'PYG' && parsed.amount_from > 0 && parsed.amount_from < 1000;
     }
     if (parsed.account_from_id) {
       this.selectedAccountId = parsed.account_from_id;
     }
     if (parsed.category_id) {
       this.selectedCategoryId = parsed.category_id;
-      this.renderCategories();
     }
     if (parsed.tags && parsed.tags.length > 0) {
       parsed.tags.forEach(t => this.selectedTags.add(t));
@@ -441,6 +559,8 @@ export class FastPadController {
       if (noteInput) noteInput.value = parsed.note;
     }
 
+    this.renderCategories();
+    this.renderTags();
     this.renderContext();
     this.renderVisor();
 
@@ -502,6 +622,7 @@ export class FastPadController {
   render() {
     if (!store.accounts.some(a => !a.archived && a.id === this.selectedAccountId)) this.initDefaultAccount();
     this.renderCategories();
+    this.renderTags();
     this.renderContext();
     this.renderVisor();
   }

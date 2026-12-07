@@ -1,9 +1,9 @@
 import { validateBackup } from '../js/utils/backup.js';
+import { constantTimeEquals, createVaultResolver } from './vaultManager.js';
 import {
   computeRevision,
   listDailyBackups,
   readStateFile,
-  resolveDataFilePath,
   saveDailyBackup,
   withFileLock,
   writeStateFileAtomic
@@ -32,10 +32,10 @@ function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
       total += chunk.length;
       if (total > maxBytes) {
         settled = true;
+        req.pause();
         const err = new Error('Payload excede o limite de 10 MB.');
         err.statusCode = 413;
         reject(err);
-        req.destroy();
         return;
       }
       chunks.push(chunk);
@@ -54,6 +54,16 @@ function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
       }
     });
 
+    req.on('close', () => {
+      if (settled) return;
+      if (!req.complete) {
+        settled = true;
+        const err = new Error('Conexão encerrada antes de concluir o envio.');
+        err.statusCode = 400;
+        reject(err);
+      }
+    });
+
     req.on('error', err => {
       if (settled) return;
       settled = true;
@@ -67,11 +77,21 @@ function normalizeEtag(headerValue) {
   return String(headerValue).trim().replace(/^W\//, '').replace(/^"|"$/g, '');
 }
 
+function isSingleAuthorized(req, authToken) {
+  if (!authToken) return true;
+  const authHeader = req.headers?.authorization || '';
+  const bearerVal = typeof authHeader === 'string' && authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : '';
+  return constantTimeEquals(bearerVal, authToken);
+}
+
 /**
- * Connect/Node HTTP middleware exposing `/api/krono/health` and `/api/krono/state`.
+ * Connect/Node HTTP middleware exposing `/api/krono/health`, `/api/krono/state`, and `/api/krono/backups`.
  */
-export function createSyncMiddleware({ dataFile, token } = {}) {
-  const resolvedFile = resolveDataFilePath(dataFile);
+export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsDir, ownerKey, vaultResolver } = {}) {
+  const resolver = vaultResolver || createVaultResolver({ mode, dataFile, vaultsDir, ownerKey });
+  const resolvedMode = resolver.mode;
   const authToken = token !== undefined ? token : process.env.KRONO_SYNC_TOKEN || null;
 
   return async function kronoSyncMiddleware(req, res, next) {
@@ -79,66 +99,75 @@ export function createSyncMiddleware({ dataFile, token } = {}) {
     const pathname = rawUrl.split('?')[0];
 
     if (!pathname.startsWith('/api/krono')) {
-      if (typeof next === 'function') return next();
-      if (pathname === '/api/krono/backups' && req.method === 'GET') {
-      try {
-        const backups = listDailyBackups(resolvedFile);
-        sendJson(res, 200, { backups });
-      } catch (err) {
-        sendJson(res, 500, { error: err.message });
-      }
-      return;
-    }
-
-    if (pathname === '/api/krono/backups' && req.method === 'POST') {
-      try {
-        const disk = readStateFile(resolvedFile);
-        if (!disk.exists || !disk.state) {
-          sendJson(res, 404, { error: 'Nenhum estado salvo em disco para gerar backup.' });
-          return;
-        }
-        const backup = await saveDailyBackup(resolvedFile, disk.state);
-        const backups = listDailyBackups(resolvedFile);
-        sendJson(res, 200, { ok: true, backup, backups });
-      } catch (err) {
-        sendJson(res, 500, { error: err.message });
-      }
-      return;
-    }
-
-    sendJson(res, 404, { error: 'Not found' });
+      if (typeof next === 'function') return await next();
+      sendJson(res, 404, { error: 'Not found' });
       return;
     }
 
     if (pathname === '/api/krono/health' && req.method === 'GET') {
       try {
-        const disk = readStateFile(resolvedFile);
-        const backups = listDailyBackups(resolvedFile);
-        sendJson(res, 200, {
+        if (resolvedMode === 'single' && !isSingleAuthorized(req, authToken)) {
+          sendJson(res, 200, {
+            ok: true,
+            mode: resolvedMode,
+            authenticated: false,
+            exists: false,
+            revision: null,
+            dailyBackupsCount: 0,
+            lastDailyBackup: null
+          });
+          return;
+        }
+        const resolved = resolver.resolveFileForRequest(req);
+        if (!resolved.ok) {
+          sendJson(res, 200, {
+            ok: true,
+            mode: resolvedMode,
+            authenticated: false,
+            exists: false,
+            revision: null,
+            dailyBackupsCount: 0,
+            lastDailyBackup: null
+          });
+          return;
+        }
+        const disk = readStateFile(resolved.filePath);
+        const backups = listDailyBackups(resolved.filePath);
+        const payload = {
           ok: true,
+          mode: resolvedMode,
+          authenticated: true,
           exists: disk.exists,
           revision: disk.revision,
-          dataFile: resolvedFile,
           dailyBackupsCount: backups.length,
           lastDailyBackup: backups[0]?.dateKey || null
-        });
+        };
+        if (resolvedMode === 'single') {
+          payload.dataFile = resolved.filePath;
+        }
+        sendJson(res, 200, payload);
       } catch (err) {
-        sendJson(res, 500, { ok: false, error: err.message });
+        console.error('[krono-sync] Erro em /api/krono/health:', err);
+        sendJson(res, 500, { ok: false, error: 'Erro interno ao consultar status.' });
       }
       return;
     }
 
-    if (authToken) {
-      const authHeader = req.headers?.authorization || '';
-      if (authHeader !== `Bearer ${authToken}`) {
-        sendJson(res, 401, { error: 'Unauthorized' });
-        return;
-      }
+    if (resolvedMode === 'single' && !isSingleAuthorized(req, authToken)) {
+      sendJson(res, 401, { error: 'Unauthorized' });
+      return;
     }
+
+    const resolved = resolver.resolveFileForRequest(req);
+    if (!resolved.ok) {
+      sendJson(res, resolved.status, { error: resolved.error });
+      return;
+    }
+    const targetFile = resolved.filePath;
 
     if (pathname === '/api/krono/state' && req.method === 'GET') {
       try {
-        const disk = readStateFile(resolvedFile);
+        const disk = readStateFile(targetFile);
         if (!disk.exists) {
           sendJson(res, 200, { exists: false, revision: null, state: null });
           return;
@@ -159,12 +188,18 @@ export function createSyncMiddleware({ dataFile, token } = {}) {
           { ETag: `"${disk.revision}"` }
         );
       } catch (err) {
-        sendJson(res, 500, { error: err.message });
+        console.error('[krono-sync] Erro ao ler estado:', err);
+        sendJson(res, 500, { error: 'Erro interno ao ler estado.' });
       }
       return;
     }
 
     if (pathname === '/api/krono/state' && req.method === 'PUT') {
+      const contentType = String(req.headers?.['content-type'] || '').toLowerCase();
+      if (resolvedMode === 'single' && !authToken && contentType && !contentType.includes('application/json')) {
+        sendJson(res, 415, { error: 'Content-Type application/json obrigatório.' });
+        return;
+      }
       let body;
       try {
         body = await readJsonBody(req);
@@ -183,8 +218,8 @@ export function createSyncMiddleware({ dataFile, token } = {}) {
       }
 
       try {
-        const result = await withFileLock(resolvedFile, async () => {
-          const current = readStateFile(resolvedFile);
+        const result = await withFileLock(targetFile, async () => {
+          const current = readStateFile(targetFile);
           const incomingRevision = computeRevision(incomingState);
 
           if (current.exists && !force && baseRevision !== current.revision) {
@@ -201,7 +236,7 @@ export function createSyncMiddleware({ dataFile, token } = {}) {
             };
           }
 
-          const written = await writeStateFileAtomic(resolvedFile, incomingState);
+          const written = await writeStateFileAtomic(targetFile, incomingState);
           return {
             status: 200,
             payload: { ok: true, revision: written.revision }
@@ -210,33 +245,38 @@ export function createSyncMiddleware({ dataFile, token } = {}) {
 
         sendJson(res, result.status, result.payload, result.payload.revision ? { ETag: `"${result.payload.revision}"` } : {});
       } catch (err) {
-        sendJson(res, 500, { error: err.message });
+        console.error('[krono-sync] Erro ao salvar estado:', err);
+        sendJson(res, 500, { error: 'Erro interno ao salvar estado.' });
       }
       return;
     }
 
     if (pathname === '/api/krono/backups' && req.method === 'GET') {
       try {
-        const backups = listDailyBackups(resolvedFile);
+        const backups = listDailyBackups(targetFile);
         sendJson(res, 200, { backups });
       } catch (err) {
-        sendJson(res, 500, { error: err.message });
+        console.error('[krono-sync] Erro ao listar backups:', err);
+        sendJson(res, 500, { error: 'Erro interno ao listar backups.' });
       }
       return;
     }
 
     if (pathname === '/api/krono/backups' && req.method === 'POST') {
       try {
-        const disk = readStateFile(resolvedFile);
-        if (!disk.exists || !disk.state) {
-          sendJson(res, 404, { error: 'Nenhum estado salvo em disco para gerar backup.' });
-          return;
-        }
-        const backup = await saveDailyBackup(resolvedFile, disk.state);
-        const backups = listDailyBackups(resolvedFile);
-        sendJson(res, 200, { ok: true, backup, backups });
+        const result = await withFileLock(targetFile, async () => {
+          const disk = readStateFile(targetFile);
+          if (!disk.exists || !disk.state) {
+            return { status: 404, payload: { error: 'Nenhum estado salvo em disco para gerar backup.' } };
+          }
+          const backup = await saveDailyBackup(targetFile, disk.state);
+          const backups = listDailyBackups(targetFile);
+          return { status: 200, payload: { ok: true, backup, backups } };
+        });
+        sendJson(res, result.status, result.payload);
       } catch (err) {
-        sendJson(res, 500, { error: err.message });
+        console.error('[krono-sync] Erro ao gerar backup diário:', err);
+        sendJson(res, 500, { error: 'Erro interno ao gerar backup diário.' });
       }
       return;
     }

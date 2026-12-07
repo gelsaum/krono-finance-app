@@ -12,21 +12,32 @@ let modulesPromise = null;
 let memoryStorage = null;
 let activeOwner = null;
 let activeRevision = null;
+let runtimeMutexChain = Promise.resolve();
+
+function withRuntimeMutex(fn) {
+  const run = runtimeMutexChain.then(fn, fn);
+  runtimeMutexChain = run.then(() => undefined, () => undefined);
+  return run;
+}
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-function canonicalize(value) {
+function canonicalize(value, depth = 0) {
+  if (depth > 32) {
+    throw new Error('Profundidade máxima de JSON excedida.');
+  }
   if (Array.isArray(value)) {
-    return value.map(canonicalize);
+    return value.map(item => canonicalize(item, depth + 1));
   }
   if (value !== null && typeof value === 'object') {
-    const sorted = {};
+    const sorted = Object.create(null);
     for (const key of Object.keys(value).sort()) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
       const entry = value[key];
       if (entry !== undefined) {
-        sorted[key] = canonicalize(entry);
+        sorted[key] = canonicalize(entry, depth + 1);
       }
     }
     return sorted;
@@ -113,7 +124,7 @@ export function resolveBackupDir(filePath) {
 
 async function atomicWriteRaw(targetPath, payload) {
   const dir = path.dirname(targetPath);
-  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 
   const tmpPath = path.join(
     dir,
@@ -121,7 +132,7 @@ async function atomicWriteRaw(targetPath, payload) {
   );
 
   try {
-    fs.writeFileSync(tmpPath, payload, 'utf8');
+    fs.writeFileSync(tmpPath, payload, { encoding: 'utf8', mode: 0o600 });
     let lastError = null;
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
@@ -245,14 +256,14 @@ export async function withFileLock(filePath, fn, options = {}) {
   const timeoutMs = options.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS;
   const retryDelayMs = options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
 
-  fs.mkdirSync(path.dirname(resolved), { recursive: true });
+  fs.mkdirSync(path.dirname(resolved), { recursive: true, mode: 0o700 });
 
   const deadline = Date.now() + timeoutMs;
   let acquired = false;
 
   while (!acquired) {
     try {
-      const fd = fs.openSync(lockPath, 'wx');
+      const fd = fs.openSync(lockPath, 'wx', 0o600);
       try {
         fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }), 'utf8');
       } finally {
@@ -351,14 +362,49 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
   let lastRevision = null;
   let initializedClean = false;
 
+  function resetSingletonsBeforeImport() {
+    if (globalThis.localStorage === memoryStorage) {
+      memoryStorage.clear();
+    }
+    store.accounts = [];
+    store.transactions = [];
+    store.fixedExpenses = [];
+    store.categories = [];
+    store.customCurrencies = [];
+    store.settings = {
+      baseCurrency: 'PYG',
+      includeCryptoHold: false,
+      privacyMode: false,
+      authEnabled: false,
+      pinHash: null,
+      bankProfiles: []
+    };
+    ratesEngine.customCryptoPrices = {};
+  }
+
+  function resetSingletonsForEmptyVault() {
+    if (globalThis.localStorage === memoryStorage) {
+      memoryStorage.clear();
+    }
+    store.resetData();
+    store.clearAllData('PYG');
+    store.settings = {
+      baseCurrency: 'PYG',
+      includeCryptoHold: false,
+      privacyMode: false,
+      authEnabled: false,
+      pinHash: null,
+      bankProfiles: []
+    };
+    ratesEngine.customCryptoPrices = {};
+  }
+
   async function syncFromDisk() {
     const disk = readStateFile(resolvedDataFile);
     if (disk.exists) {
       const needsLoad = activeOwner !== ownerToken || disk.revision !== activeRevision || disk.revision !== lastRevision;
       if (needsLoad) {
-        if (globalThis.localStorage === memoryStorage) {
-          memoryStorage.clear();
-        }
+        resetSingletonsBeforeImport();
         const ok = store.importJSON(JSON.stringify(disk.state));
         if (!ok) {
           throw new Error(`Falha ao importar estado válido de ${resolvedDataFile}.`);
@@ -374,11 +420,7 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
     }
 
     if (activeOwner !== ownerToken || !initializedClean) {
-      if (globalThis.localStorage === memoryStorage) {
-        memoryStorage.clear();
-      }
-      store.resetData();
-      store.clearAllData('PYG');
+      resetSingletonsForEmptyVault();
       lastRevision = null;
       activeOwner = ownerToken;
       activeRevision = null;
@@ -396,32 +438,36 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
     },
 
     async read(fn) {
-      await syncFromDisk();
-      return await fn({ store, ratesEngine, NLPParser, dataFile: resolvedDataFile });
+      return await withRuntimeMutex(async () => {
+        await syncFromDisk();
+        return await fn({ store, ratesEngine, NLPParser, dataFile: resolvedDataFile });
+      });
     },
 
     async write(fn) {
-      return await withFileLock(resolvedDataFile, async () => {
-        await syncFromDisk();
-        const beforeJson = store.exportJSON();
-        try {
-          const result = await fn({ store, ratesEngine, NLPParser, dataFile: resolvedDataFile });
-          const nextState = JSON.parse(store.exportJSON());
-          const written = await writeStateFileAtomic(resolvedDataFile, nextState);
-          lastRevision = written.revision;
-          activeOwner = ownerToken;
-          activeRevision = written.revision;
-          initializedClean = false;
-          return result;
-        } catch (err) {
+      return await withRuntimeMutex(() =>
+        withFileLock(resolvedDataFile, async () => {
+          await syncFromDisk();
+          const beforeJson = store.exportJSON();
           try {
-            store.importJSON(beforeJson);
-          } catch {
-            // best-effort rollback
+            const result = await fn({ store, ratesEngine, NLPParser, dataFile: resolvedDataFile });
+            const nextState = JSON.parse(store.exportJSON());
+            const written = await writeStateFileAtomic(resolvedDataFile, nextState);
+            lastRevision = written.revision;
+            activeOwner = ownerToken;
+            activeRevision = written.revision;
+            initializedClean = false;
+            return result;
+          } catch (err) {
+            try {
+              store.importJSON(beforeJson);
+            } catch {
+              // best-effort rollback
+            }
+            throw err;
           }
-          throw err;
-        }
-      });
+        })
+      );
     }
   };
 }

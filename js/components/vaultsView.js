@@ -187,7 +187,7 @@ export class VaultsView {
             </div>
             <div class="account-balance-group">
               <div class="account-balance-val sensitive-data">${escapeHtml(formatCurrency(acc.totalBase, baseCurr))}</div>
-              ${acc.default_currency !== baseCurr ? `
+              ${(acc.default_currency !== baseCurr || balanceEntries.length > 1) ? `
                 <div class="account-balance-sub">${balanceEntries.map(([ast, bal]) => escapeHtml(formatCurrency(bal, ast))).join(' + ')}</div>
               ` : ''}
             </div>
@@ -237,6 +237,7 @@ export class VaultsView {
               `;
             }).join('')}
           </div>
+          ${!acc.archived ? `<button type="button" class="btn-secondary account-action" data-reconcile="${escapeHtml(acc.id)}">Conferir saldo</button>` : ''}
         </div>
       `;
     }).join('');
@@ -271,7 +272,7 @@ export class VaultsView {
             <div class="account-brand-info">
               <div class="account-icon-wrapper" style="background: rgba(244, 63, 94, 0.12); color: var(--rose-neon);">💳</div>
               <div class="account-name-group">
-                <div style="display: flex; align-items: center; gap: 8px;">
+                <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px;">
                   <h3 style="margin: 0;">${escapeHtml(acc.name)}</h3>
                   <span class="account-type-tag" style="background: rgba(16, 185, 129, 0.12); color: var(--emerald-neon); border: 1px solid rgba(16, 185, 129, 0.25); font-weight: 700; padding: 2px 7px; border-radius: 6px; font-size: 0.68rem;">
                     ${percentFree}% Livre

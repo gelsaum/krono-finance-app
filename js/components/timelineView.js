@@ -5,15 +5,33 @@
 
 import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
-import { escapeHtml, formatCurrency, formatTimelineDate, formatTime } from '../utils/formatters.js';
+import { addMonthsClamped } from '../finance.js';
+import { escapeHtml, formatCurrency, formatTimelineDate, formatTime, monthKey } from '../utils/formatters.js';
 
 export class TimelineView {
   constructor(app) {
     this.app = app;
     this.searchQuery = '';
     this.activeFilter = 'ALL';
+    this.selectedMonth = '';
     this._searchTimer = null;
     this.bindEvents();
+  }
+
+  setMonthFilter(period) {
+    const clean = typeof period === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(period) ? period : '';
+    this.selectedMonth = clean;
+    const monthInput = document.getElementById('timeline-month-input');
+    const allBtn = document.getElementById('timeline-all-dates-btn');
+    if (monthInput) monthInput.value = this.selectedMonth;
+    if (allBtn) allBtn.classList.toggle('active', !this.selectedMonth);
+    this.render();
+  }
+
+  stepMonth(delta) {
+    const base = this.selectedMonth || monthKey();
+    const nextDate = addMonthsClamped(new Date(`${base}-15T12:00:00`), delta);
+    this.setMonthFilter(monthKey(nextDate));
   }
 
   bindEvents() {
@@ -27,8 +45,22 @@ export class TimelineView {
       });
     }
 
+    // 1b. Month / History Jump Bar
+    const monthInput = document.getElementById('timeline-month-input');
+    const prevBtn = document.getElementById('timeline-prev-month');
+    const nextBtn = document.getElementById('timeline-next-month');
+    const allDatesBtn = document.getElementById('timeline-all-dates-btn');
+    if (monthInput) {
+      monthInput.addEventListener('change', (e) => {
+        this.setMonthFilter(e.target.value);
+      });
+    }
+    if (prevBtn) prevBtn.addEventListener('click', () => this.stepMonth(-1));
+    if (nextBtn) nextBtn.addEventListener('click', () => this.stepMonth(1));
+    if (allDatesBtn) allDatesBtn.addEventListener('click', () => this.setMonthFilter(''));
+
     // 2. Filter Chips (ALL, EXPENSE, INCOME, SWAP)
-    const chips = document.querySelectorAll('.filter-chip');
+    const chips = document.querySelectorAll('.filter-tabs-row .filter-chip[data-filter]');
     chips.forEach(chip => {
       chip.addEventListener('click', () => {
         chips.forEach(c => c.classList.remove('active'));
@@ -84,16 +116,32 @@ export class TimelineView {
     const catMap = new Map(store.categories.map(c => [c.id, c]));
     const accMap = new Map(store.accounts.map(a => [a.id, a]));
     const query = this.searchQuery;
+    const selectedMonth = this.selectedMonth || '';
+    const summaryEl = document.getElementById('timeline-period-summary');
 
     // Filter transactions in a single pass with O(1) category/account lookups
     const filtered = [];
+    let periodIncome = 0;
+    let periodExpense = 0;
     for (const tx of store.transactions) {
+      const parsedTs = Date.parse(tx.tx_date);
+      const ts = Number.isFinite(parsedTs) ? parsedTs : 0;
+      const txDate = new Date(ts);
+      if (selectedMonth && (!Number.isFinite(parsedTs) || monthKey(txDate) !== selectedMonth)) continue;
       if (this.activeFilter !== 'ALL' && tx.tx_type !== this.activeFilter) continue;
 
       if (query) {
         const noteMatch = (tx.note || '').toLowerCase().includes(query);
         const tagMatch = (tx.tags || []).some(t => t.toLowerCase().includes(query));
         const assetMatch = [tx.asset_from, tx.asset_to].some(asset => (asset || '').toLowerCase().includes(query));
+        const amountMatch = [tx.amount_from, tx.amount_to].some(val => val != null && String(val).toLowerCase().includes(query));
+        const dayStr = String(txDate.getDate()).padStart(2, '0');
+        const monStr = String(txDate.getMonth() + 1).padStart(2, '0');
+        const yearStr = String(txDate.getFullYear());
+        const dateMatch = Number.isFinite(ts) && (
+          `${dayStr}/${monStr}/${yearStr}`.includes(query)
+          || `${yearStr}-${monStr}-${dayStr}`.includes(query)
+        );
         const cat = catMap.get(tx.category_id);
         const catMatch = cat && cat.name.toLowerCase().includes(query);
         const accFrom = accMap.get(tx.account_from_id);
@@ -101,17 +149,41 @@ export class TimelineView {
         const accMatch = (accFrom && accFrom.name.toLowerCase().includes(query))
           || (accTo && accTo.name.toLowerCase().includes(query));
 
-        if (!noteMatch && !tagMatch && !assetMatch && !catMatch && !accMatch) continue;
+        if (!noteMatch && !tagMatch && !assetMatch && !amountMatch && !dateMatch && !catMatch && !accMatch) continue;
       }
 
-      filtered.push({ tx, ts: Date.parse(tx.tx_date) || 0 });
+      if (selectedMonth && !tx.adjustment) {
+        const val = store.getTransactionValue(tx, baseCurr);
+        if (tx.tx_type === 'INCOME') periodIncome += val;
+        else if (tx.tx_type === 'EXPENSE') periodExpense += val;
+        else if (tx.tx_type === 'SWAP' && tx.fee_amount > 0) {
+          periodExpense += (tx.base_currency === baseCurr && Number.isFinite(tx.fee_base_value))
+            ? tx.fee_base_value
+            : ratesEngine.convert(tx.fee_amount, tx.asset_from, baseCurr);
+        }
+      }
+
+      filtered.push({ tx, ts });
+    }
+
+    if (summaryEl) {
+      summaryEl.classList.toggle('hide', !selectedMonth);
+      if (selectedMonth) {
+        const label = new Date(`${selectedMonth}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
+        summaryEl.innerHTML =
+          `<span class="period-summary-title">${escapeHtml(label)} • ${filtered.length} lanç.</span>` +
+          `<span class="period-summary-vals">` +
+            `<span class="text-emerald sensitive-data">+${escapeHtml(formatCurrency(periodIncome, baseCurr))}</span>` +
+            `<span class="text-rose sensitive-data">-${escapeHtml(formatCurrency(periodExpense, baseCurr))}</span>` +
+          `</span>`;
+      }
     }
 
     if (filtered.length === 0) {
       listEl.innerHTML = `
         <div class="empty-state">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></svg>
-          <p>Nenhuma transação encontrada.</p>
+          <p>${selectedMonth ? 'Nenhum lançamento neste mês.' : 'Nenhuma transação encontrada.'}</p>
         </div>
       `;
       return;
@@ -131,8 +203,13 @@ export class TimelineView {
     }
 
     const parts = [];
+    const currentYear = new Date().getFullYear();
     for (const [dateKey, txs] of groups) {
-      const groupHeader = formatTimelineDate(dateKey);
+      const baseHeader = formatTimelineDate(dateKey);
+      const groupYear = new Date(dateKey).getFullYear();
+      const groupHeader = (groupYear !== currentYear && baseHeader !== 'Hoje' && baseHeader !== 'Ontem')
+        ? `${baseHeader} ${groupYear}`
+        : baseHeader;
 
       const itemsHtml = txs.map(tx => {
         const isExpense = tx.tx_type === 'EXPENSE';
@@ -142,8 +219,11 @@ export class TimelineView {
         const category = catMap.get(tx.category_id);
         const icon = isSwap ? '🔄' : (category ? category.icon : (isIncome ? '💰' : '💳'));
 
-        const account = accMap.get(tx.account_from_id || tx.account_to_id);
-        const accountName = account ? account.name : 'Conta Geral';
+        const accFrom = accMap.get(tx.account_from_id);
+        const accTo = accMap.get(tx.account_to_id);
+        const accountName = isSwap && accFrom && accTo
+          ? `${accFrom.name} → ${accTo.name}`
+          : (accFrom || accTo)?.name || 'Conta Geral';
 
         const amountSign = isExpense ? '-' : (isIncome ? '+' : '');
         const amountClass = isExpense ? 'is-expense' : (isIncome ? 'is-income' : 'is-swap');
@@ -160,33 +240,36 @@ export class TimelineView {
         }
 
         const details = isSwap ? '<div class="tx-transfer-detail sensitive-data">Recebido: '+escapeHtml(formatCurrency(tx.amount_to,tx.asset_to))+' • Câmbio efetivo: 1 '+escapeHtml(tx.asset_from)+' = '+Number(tx.amount_to/tx.amount_from).toLocaleString('pt-BR',{maximumFractionDigits:8})+' '+escapeHtml(tx.asset_to)+(tx.fee_amount>0?' • Tarifa: '+escapeHtml(formatCurrency(tx.fee_amount,tx.asset_from)):'')+'</div>' : '';
+        const tagsHtml = (tx.tags || []).map(t => `<span class="tx-tag-badge">${escapeHtml(t)}</span>`).join('');
+        const extraBadges = [
+          details,
+          tx.exchange_rate_snapshot ? `<span class="tx-rate-snapshot-badge" title="Cotação Histórica Gravada">⚡ ${escapeHtml(tx.exchange_rate_snapshot)}</span>` : ''
+        ].filter(Boolean).join('');
+
         return `
           <div class="tx-card" data-type="${escapeHtml(tx.tx_type)}">
-            <div class="tx-left">
-              <div class="tx-icon-box">${escapeHtml(icon)}</div>
-              <div class="tx-info">
-                <div class="tx-title-row">
-                  <span class="tx-title">${escapeHtml(tx.note || (category ? category.name : 'Lançamento'))}</span>
-                  ${(tx.tags || []).map(t => `<span class="tx-tag-badge">${escapeHtml(t)}</span>`).join('')}
-                </div>
-                <div class="tx-meta-row">
-                  <span class="tx-account-name">${escapeHtml(accountName)}</span>
-                  <span>•</span>
-                  <span>${escapeHtml(formatTime(tx.tx_date))}</span>
-                  ${tx.exchange_rate_snapshot ? `
+            <div class="tx-row-main">
+              <div class="tx-left">
+                <div class="tx-icon-box">${escapeHtml(icon)}</div>
+                <div class="tx-main-info">
+                  <div class="tx-title">${escapeHtml(tx.note || (category ? category.name : 'Lançamento'))}</div>
+                  <div class="tx-submeta">
+                    <span class="tx-account-name">${escapeHtml(accountName)}</span>
                     <span>•</span>
-                    <span class="tx-rate-snapshot-badge" title="Cotação Histórica Gravada">⚡ ${escapeHtml(tx.exchange_rate_snapshot)}</span>
-                  ` : ''}
+                    <span>${escapeHtml(formatTime(tx.tx_date))}</span>
+                    ${tx.installment_count ? `<span>• Parcela ${escapeHtml(tx.installment_number)}/${escapeHtml(tx.installment_count)}</span>` : ''}
+                    ${tx.adjustment ? '<span>• Ajuste de saldo</span>' : ''}
+                  </div>
                 </div>
               </div>
+              <div class="tx-amount-col">
+                <div class="tx-amount ${amountClass} sensitive-data">${formattedPrimary}</div>
+                ${baseSubText ? `<div class="tx-base-val">${baseSubText}</div>` : ''}
+              </div>
             </div>
-
-            <div class="tx-right">
-              <div class="tx-amount ${amountClass} sensitive-data">${formattedPrimary}</div>
-              ${details}
-              ${tx.installment_count ? `<div class="muted">Parcela ${escapeHtml(tx.installment_number)}/${escapeHtml(tx.installment_count)}</div>` : ''}
-              ${tx.adjustment ? '<div class="muted">Ajuste de saldo</div>' : ''}
-              ${baseSubText ? `<div class="tx-base-val">${baseSubText}</div>` : ''}
+            ${extraBadges ? `<div class="tx-extra-row">${extraBadges}</div>` : ''}
+            <div class="tx-row-footer">
+              <div class="tx-tags-row">${tagsHtml}</div>
               <div class="tx-actions-hover">
                 ${tx.installment_group?`<button type="button" class="tx-btn-mini" data-manage-purchase="${escapeHtml(tx.installment_group)}" title="Gerenciar compra parcelada" aria-label="Gerenciar parcelas">☷</button>`:''}
                 <button type="button" class="tx-btn-mini edit" data-id="${escapeHtml(tx.id)}" title="Editar lançamento" aria-label="Editar">✎</button>

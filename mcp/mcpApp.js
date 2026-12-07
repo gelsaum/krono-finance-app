@@ -9,6 +9,8 @@ import {
   getFinancialSummary,
   getRates,
   handleBackup,
+  importStatementBatch,
+  ingestNotification,
   listAccounts,
   listFixedExpenses,
   listTransactions,
@@ -68,7 +70,7 @@ const MUTATE_DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempot
 export function createKronoMcpServer(runtime) {
   const server = new McpServer({
     name: 'krono-finance',
-    version: '1.5.0'
+    version: '1.8.4'
   });
 
   // 1. Read-only query tools
@@ -361,6 +363,54 @@ export function createKronoMcpServer(runtime) {
     handler: (ctx, args) => handleBackup(ctx, args)
   });
 
+  registerJsonTool(server, runtime, {
+    name: 'krono_ingest_notification',
+    title: 'Ingerir Notificação ou E-mail Financeiro',
+    description: 'Processa uma notificação (Google Pay / MacroDroid) ou alerta de e-mail bancário (Gmail), extrai valor/moeda/estabelecimento, evita duplicadas e registra no KRONO.',
+    mode: args => (args?.dry_run ? 'read' : 'write'),
+    inputSchema: {
+      text: z.string().min(1).describe('Texto completo da notificação ou resumo do e-mail bancário.'),
+      title: z.string().optional().describe('Título da notificação ou assunto do e-mail.'),
+      app: z.string().optional().describe('App de origem (ex: Google Wallet, Itaú, Atlas).'),
+      source: z.enum(['macrodroid', 'gmail', 'statement', 'manual']).optional().describe('Canal de origem para anti-duplicação.'),
+      external_id: z.string().optional().describe('ID único externo (ex: message_id do Gmail) para evitar reprocessamento.'),
+      account_id: z.string().optional().describe('ID da conta/cartão alvo (opcional; detectado automaticamente se omitido).'),
+      default_currency: z.string().optional().describe('Moeda padrão caso não esteja explícita no texto.'),
+      date: z.string().optional().describe('Data/hora ISO-8601 do evento.'),
+      window_hours: z.number().min(1).max(720).optional().describe('Janela em horas para detectar duplicadas (padrão 48h).'),
+      dry_run: z.boolean().optional().describe('Se true, apenas simula o parsing e deduplicação sem gravar.')
+    },
+    annotations: MUTATE_ADD,
+    handler: (ctx, args) => ingestNotification(ctx, args)
+  });
+
+  registerJsonTool(server, runtime, {
+    name: 'krono_import_statement',
+    title: 'Conciliar e Importar Extrato em Lote',
+    description: 'Importa extrato CSV, OFX ou lista estruturada (de PDF/print) em uma conta/cartão, destacando tarifas ocultas (manutenção, anuidade, IOF) e ignorando itens já lançados pelo Google Pay/Gmail.',
+    mode: args => (args?.dry_run ? 'read' : 'write'),
+    inputSchema: {
+      account_id: z.string().describe('ID da conta ou cartão de crédito correspondente ao extrato.'),
+      format: z.enum(['auto', 'csv', 'ofx', 'items']).optional().describe('Formato do extrato (padrão auto).'),
+      content: z.string().optional().describe('Conteúdo bruto CSV ou OFX.'),
+      items: z.array(z.object({
+        tx_type: z.enum(['EXPENSE', 'INCOME']).optional(),
+        amount: z.number().positive(),
+        currency: z.string().optional(),
+        note: z.string(),
+        tx_date: z.string().optional(),
+        category_id: z.string().optional(),
+        external_id: z.string().optional()
+      })).optional().describe('Itens pré-extraídos pela IA (ex: de fatura PDF ou screenshot).'),
+      default_currency: z.string().optional(),
+      source: z.string().optional(),
+      window_hours: z.number().min(1).max(720).optional().describe('Janela em horas para detectar duplicadas (padrão 72h).'),
+      dry_run: z.boolean().optional().describe('Se true, retorna prévia (novos, duplicados e tarifas) sem gravar.')
+    },
+    annotations: MUTATE_ADD,
+    handler: (ctx, args) => importStatementBatch(ctx, args)
+  });
+
   // 3. Resources
   const resources = [
     {
@@ -464,6 +514,34 @@ export function createKronoMcpServer(runtime) {
               '1. Use `krono_parse_text` e `krono_list_accounts` para identificar conta, moeda, valor, tipo e categoria.',
               '2. Se faltar conta de origem ou houver ambiguidade crítica, pergunte antes de gravar.',
               '3. Caso esteja claro, registre com `krono_add_transaction` e informe o novo saldo livre com `krono_get_summary`.'
+            ].join('\n')
+          }
+        }
+      ]
+    })
+  );
+
+  server.registerPrompt(
+    'krono-sync-gmail',
+    {
+      title: 'Sincronizar Alertas Bancários do Gmail',
+      description: 'Busca e-mails recentes de compras/transferências/faturas no Gmail e lança no KRONO sem duplicar o que já veio do Google Pay.',
+      argsSchema: {
+        days: z.string().optional().describe('Quantos dias atrás buscar (padrão 7).')
+      }
+    },
+    ({ days = '7' }) => ({
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: [
+              `Sincronize alertas financeiros recebidos no Gmail nos últimos ${days} dias com o KRONO:`,
+              '1. Liste contas no KRONO (`krono_list_accounts`) para conhecer bancos e cartões ativos.',
+              '2. Busque no Gmail e-mails transacionais recentes (compras aprovadas, Pix, transferências, cobranças, Uber/iFood/assinaturas).',
+              '3. Para cada e-mail transacional, chame `krono_ingest_notification` passando `source: "gmail"`, `external_id: <message_id>`, `title: <assunto>`, `text: <resumo com valor, moeda e estabelecimento>`, `date: <data ISO>`.',
+              '4. A própria tool vai ignorar o que já foi lançado pelo Google Pay/MacroDroid ou em execuções anteriores. No final, resuma quantos foram lançados, quantos duplicados ignorados e o Safe-to-Spend atualizado.'
             ].join('\n')
           }
         }

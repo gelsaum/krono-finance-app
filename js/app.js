@@ -37,6 +37,7 @@ class App {
     this.maintenance = new Maintenance(this);
 
     // 3. Bind Global Navigation, Top Bar & Lock Screen
+    this.bindViewportLock();
     this.bindNavigation();
     this.bindTopBar();
     this.bindLockScreen();
@@ -62,6 +63,49 @@ class App {
 
     // 8. Hybrid Local Sync (auto-enables when local sync API is available)
     this.localSync = new LocalSyncClient(this);
+  }
+
+  bindViewportLock() {
+    if ('scrollRestoration' in history) {
+      history.scrollRestoration = 'manual';
+    }
+    const syncViewport = () => {
+      if (window.innerWidth > 520) {
+        document.documentElement.style.removeProperty('--app-height');
+        return;
+      }
+      const innerH = Math.round(window.innerHeight || 0);
+      const vvH = window.visualViewport ? Math.round(window.visualViewport.height) : innerH;
+      const el = document.activeElement;
+      const isInput = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+      const keyboardOpen = Boolean(isInput && vvH > 0 && innerH > 0 && (innerH - vvH) > 140);
+      if (keyboardOpen) return;
+      if (window.scrollY !== 0 || document.documentElement.scrollTop !== 0) {
+        window.scrollTo(0, 0);
+      }
+      const targetH = Math.min(innerH || vvH, vvH || innerH);
+      if (targetH > 200) {
+        document.documentElement.style.setProperty('--app-height', `${targetH}px`);
+      }
+    };
+    syncViewport();
+    requestAnimationFrame(syncViewport);
+    setTimeout(syncViewport, 150);
+    setTimeout(syncViewport, 450);
+    setTimeout(syncViewport, 1000);
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
+    window.addEventListener('pageshow', syncViewport);
+    window.addEventListener('load', syncViewport);
+    window.addEventListener('focus', syncViewport);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) syncViewport();
+    });
+    document.addEventListener('focusout', () => setTimeout(syncViewport, 120));
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncViewport);
+      window.visualViewport.addEventListener('scroll', syncViewport);
+    }
   }
 
   bindNavigation() {
@@ -212,6 +256,7 @@ class App {
     }
 
     if (this.enteredPin.length < 4 && /^\d$/.test(digit)) {
+      clearTimeout(this._pinClearTimer);
       this.enteredPin += digit;
       this.updatePinDots();
 
@@ -230,7 +275,8 @@ class App {
                 if (dotsContainer) dotsContainer.style.animation = '';
               }, 450);
             }
-            setTimeout(() => {
+            clearTimeout(this._pinClearTimer);
+            this._pinClearTimer = setTimeout(() => {
               this.enteredPin = '';
               this.updatePinDots();
             }, 600);
@@ -280,8 +326,9 @@ class App {
 
       if (document.getElementById('modal-backdrop')?.classList.contains('active')) return;
 
-      // If active tab is Fast Pad and not typing inside an input
-      if (this.currentTab === 'fastpad' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+      const active = document.activeElement;
+      const isEditing = active && (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) || active.isContentEditable);
+      if (this.currentTab === 'fastpad' && !isEditing) {
         if (/^[0-9]$/.test(e.key)) {
           e.preventDefault();
           this.fastPad.handleKeyPress(e.key);

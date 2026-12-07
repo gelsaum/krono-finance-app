@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="pt-BR"><head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="theme-color" content="#07090e">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
@@ -57,6 +57,25 @@
       </div>
 
       <div id="lock-error-msg" class="lock-error-msg hide">PIN incorreto. Tente novamente.</div>
+    </div>
+  </div>
+
+  <!-- Centered Mobile App Install Overlay -->
+  <div id="install-prompt-overlay" class="install-overlay hide" role="dialog" aria-modal="true" aria-labelledby="install-overlay-title">
+    <div class="install-overlay-card">
+      <div class="install-overlay-badge">PWA • ACESSO RÁPIDO NO CELULAR</div>
+      <div class="install-overlay-icon">⚡</div>
+      <h2 id="install-overlay-title" class="install-overlay-title">Instale o KRONO no seu celular</h2>
+      <p id="install-overlay-desc" class="install-overlay-desc">
+        Abra direto da tela inicial em tela cheia, funcione mesmo sem internet e mantenha seus dados privados neste aparelho.
+      </p>
+      <div id="install-overlay-steps" class="install-overlay-steps hide"></div>
+      <button type="button" id="install-overlay-cta" class="install-overlay-cta">
+        📲 Instalar aplicativo agora
+      </button>
+      <button type="button" id="install-overlay-dismiss" class="install-overlay-dismiss">
+        Continuar no navegador por enquanto
+      </button>
     </div>
   </div>
 
@@ -412,7 +431,15 @@
           <!-- Search Box -->
           <div class="timeline-search-box">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="text" id="timeline-search-input" class="timeline-search-input" placeholder="Buscar por descrição, conta, categoria ou #tag...">
+            <input type="text" id="timeline-search-input" class="timeline-search-input" placeholder="Buscar descrição, valor, conta, #tag ou data (ex: 04/12)...">
+          </div>
+
+          <!-- Month / History Jump Bar -->
+          <div class="timeline-period-bar">
+            <button type="button" id="timeline-prev-month" class="period-nav-btn" aria-label="Mês anterior" title="Mês anterior">‹</button>
+            <input type="month" id="timeline-month-input" class="timeline-month-input" aria-label="Filtrar histórico por mês">
+            <button type="button" id="timeline-next-month" class="period-nav-btn" aria-label="Próximo mês" title="Próximo mês">›</button>
+            <button type="button" id="timeline-all-dates-btn" class="filter-chip active" title="Mostrar todo o histórico">Todos</button>
           </div>
 
           <!-- Filter Chips -->
@@ -421,7 +448,10 @@
             <button class="filter-chip" data-filter="EXPENSE">Despesas</button>
             <button class="filter-chip" data-filter="INCOME">Receitas</button>
             <button class="filter-chip" data-filter="SWAP">Swaps</button>
+            <button type="button" id="open-statement-import-timeline" class="filter-chip stmt-import-chip" title="Importar extrato CSV ou OFX">📄 Importar</button>
           </div>
+
+          <div id="timeline-period-summary" class="timeline-period-summary hide"></div>
 
           <!-- Grouped Transactions List -->
           <div id="timeline-groups-list" class="timeline-list">

@@ -245,7 +245,31 @@
   margin-top: 3px;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
+}
+
+.visor-ghost-zeros {
+  color: var(--text-muted);
+  opacity: 0.48;
+  font-weight: 600;
+}
+
+.pyg-exact-toggle {
+  background: rgba(0, 210, 255, 0.1);
+  border: 1px solid rgba(0, 210, 255, 0.28);
+  color: var(--cyan-neon);
+  font-family: var(--font-main);
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+}
+
+.pyg-exact-toggle:hover {
+  background: rgba(0, 210, 255, 0.18);
 }
 
 /* 4. Quick Context Bar (Account, Note, Tags, Categories) */

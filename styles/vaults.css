@@ -128,6 +128,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .liquidity-icon {
@@ -139,6 +141,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+}
+
+.liquidity-text {
+  min-width: 0;
 }
 
 .liquidity-text h4 {
@@ -158,6 +165,7 @@
   display: inline-block;
   width: 44px;
   height: 24px;
+  flex-shrink: 0;
 }
 
 .switch input {
@@ -210,13 +218,16 @@ input:checked + .slider:before {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 0 4px;
 }
 
 .group-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
   font-size: 0.88rem;
   font-weight: 700;
   color: var(--text-secondary);
@@ -259,12 +270,16 @@ input:checked + .slider:before {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .account-brand-info {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  flex: 1 1 195px;
+  min-width: min(195px, 100%);
 }
 
 .account-icon-wrapper {
@@ -279,12 +294,19 @@ input:checked + .slider:before {
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.account-name-group {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .account-name-group h3 {
   font-size: 0.95rem;
   font-weight: 700;
   color: var(--text-primary);
+  overflow-wrap: break-word;
 }
 
 .account-type-tag {
@@ -295,13 +317,16 @@ input:checked + .slider:before {
 
 .account-balance-group {
   text-align: right;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .account-balance-val {
   font-family: var(--font-mono);
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   font-weight: 700;
   color: var(--text-primary);
+  white-space: nowrap;
 }
 
 .account-balance-sub {

@@ -1,4 +1,10 @@
 import { monthKey } from '../js/utils/formatters.js';
+import {
+  findDuplicateTransaction,
+  parseNotificationPayload,
+  parseStatementText,
+  reconcileBatch
+} from '../js/utils/statementParser.js';
 
 function normalizeAsset(asset) {
   return asset ? String(asset).toUpperCase().trim() : undefined;
@@ -529,4 +535,95 @@ export function handleBackup(ctx, { action, data }) {
     };
   }
   throw new Error(`Ação de backup desconhecida: ${action}`);
+}
+
+export function ingestNotification(ctx, input = {}) {
+  const { store } = ctx;
+  const parsed = parseNotificationPayload({
+    app: input.app,
+    title: input.title,
+    text: input.text,
+    date: input.date,
+    account_id: input.account_id,
+    default_currency: normalizeAsset(input.default_currency) || store.settings.baseCurrency || 'PYG',
+    accounts: store.accounts,
+    categories: store.categories,
+    source: input.source || 'macrodroid',
+    external_id: input.external_id || null
+  });
+
+  const duplicate = findDuplicateTransaction(store.transactions, parsed, {
+    windowHours: input.window_hours ?? 48
+  });
+
+  if (duplicate) {
+    return {
+      status: 'duplicate',
+      parsed,
+      duplicateOf: {
+        id: duplicate.id,
+        note: duplicate.note,
+        tx_date: duplicate.tx_date,
+        source: duplicate.source || 'manual'
+      },
+      transaction: null
+    };
+  }
+
+  if (input.dry_run) {
+    return {
+      status: 'preview',
+      parsed,
+      duplicateOf: null,
+      transaction: null
+    };
+  }
+
+  if (!parsed.account_id) {
+    throw new Error('Nenhuma conta ativa disponível para registrar a notificação.');
+  }
+
+  const transaction = store.addTransaction({
+    tx_type: parsed.tx_type,
+    account_from_id: parsed.tx_type === 'INCOME' ? null : parsed.account_id,
+    account_to_id: parsed.tx_type === 'INCOME' ? parsed.account_id : null,
+    asset_from: parsed.currency,
+    amount_from: parsed.amount,
+    asset_to: parsed.currency,
+    amount_to: parsed.amount,
+    category_id: parsed.category_id,
+    tags: parsed.tags,
+    note: parsed.note,
+    tx_date: parsed.tx_date,
+    source: parsed.source,
+    external_id: parsed.external_id
+  });
+
+  return {
+    status: 'created',
+    parsed,
+    duplicateOf: null,
+    transaction
+  };
+}
+
+export function importStatementBatch(ctx, input = {}) {
+  const { store } = ctx;
+  let items = Array.isArray(input.items) ? input.items : null;
+  if (!items) {
+    items = parseStatementText(input.content, {
+      format: input.format || 'auto',
+      defaultCurrency: normalizeAsset(input.default_currency) || store.settings.baseCurrency || 'PYG',
+      customProfiles: typeof store.getBankProfiles === 'function' ? store.getBankProfiles() : [],
+      accounts: store.accounts
+    });
+  }
+
+  return reconcileBatch(store, items, {
+    accountId: input.account_id,
+    defaultCurrency: normalizeAsset(input.default_currency),
+    source: input.source || 'statement',
+    windowHours: input.window_hours ?? 72,
+    dryRun: Boolean(input.dry_run)
+  });
 }

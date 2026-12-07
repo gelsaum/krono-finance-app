@@ -9,6 +9,7 @@ import { validateBackup } from './utils/backup.js';
 import { enhancedMethods } from './financialStore.js';
 import { billingMethods } from './billing.js';
 import { invoicePeriod } from './finance.js';
+import { normalizeBankProfile } from './utils/bankProfiles.js';
 
 // Predefined Categories
 export const DEFAULT_CATEGORIES = [
@@ -483,6 +484,8 @@ class Store {
       installment_number: txData.installment_number || null,
       installment_count: txData.installment_count || null,
       adjustment: Boolean(txData.adjustment),
+      source: txData.source || null,
+      external_id: txData.external_id || null,
       base_currency: this.settings.baseCurrency,
       base_currency_value: ratesEngine.convert(
         primaryAmount,
@@ -531,7 +534,7 @@ class Store {
     const orig = this.transactions.find(t => t.id === id);
     if (!orig) return null;
     if(orig.card_payment_period)throw new Error('Registre o pagamento pela tela da fatura para conferir seu saldo pendente.');
-    return this.addTransaction({ ...orig, fixed_expense_id: null, fixed_period: null, fixed_paid_value: null, fixed_paid_currency: null, installment_group: null, installment_number: null, installment_count: null, card_payment_period: null, tx_date: new Date().toISOString() });
+    return this.addTransaction({ ...orig, source: null, external_id: null, fixed_expense_id: null, fixed_period: null, fixed_paid_value: null, fixed_paid_currency: null, installment_group: null, installment_number: null, installment_count: null, card_payment_period: null, tx_date: new Date().toISOString() });
   }
 
   reconcileCreditCards() {
@@ -557,7 +560,7 @@ class Store {
   }
 
   applyBalanceChange(tx) {
-    if(tx.tx_type==='SWAP' && tx.fee_amount>0) { const acc=this.accounts.find(a=>a.id===tx.account_from_id); if(acc)acc.balances[tx.asset_from]=(acc.balances[tx.asset_from]||0)-tx.fee_amount; }
+    if(tx.tx_type==='SWAP' && tx.fee_amount>0) { const acc=this.accounts.find(a=>a.id===tx.account_from_id); if(acc?.balances)acc.balances[tx.asset_from]=(acc.balances[tx.asset_from]||0)-tx.fee_amount; }
     if (tx.tx_type === 'EXPENSE' && tx.account_from_id) {
       const acc = this.accounts.find(a => a.id === tx.account_from_id);
       if (acc && acc.balances) {
@@ -597,7 +600,7 @@ class Store {
   }
 
   revertBalanceChange(tx) {
-    if(tx.tx_type==='SWAP' && tx.fee_amount>0) { const acc=this.accounts.find(a=>a.id===tx.account_from_id); if(acc)acc.balances[tx.asset_from]=(acc.balances[tx.asset_from]||0)+tx.fee_amount; }
+    if(tx.tx_type==='SWAP' && tx.fee_amount>0) { const acc=this.accounts.find(a=>a.id===tx.account_from_id); if(acc?.balances)acc.balances[tx.asset_from]=(acc.balances[tx.asset_from]||0)+tx.fee_amount; }
     if (tx.tx_type === 'EXPENSE' && tx.account_from_id) {
       const acc = this.accounts.find(a => a.id === tx.account_from_id);
       if (acc && acc.balances) {
@@ -790,6 +793,7 @@ class Store {
   resetData() {
     const authEnabled = Boolean(this.settings?.authEnabled);
     const pinHash = this.settings?.pinHash || null;
+    const bankProfiles = this.getBankProfiles();
     this.accounts = structuredClone(SEED_ACCOUNTS);
     this.transactions = structuredClone(SEED_TRANSACTIONS);
     this.fixedExpenses = structuredClone(SEED_FIXED_EXPENSES);
@@ -799,11 +803,29 @@ class Store {
       includeCryptoHold: false,
       privacyMode: false,
       authEnabled,
-      pinHash
+      pinHash,
+      bankProfiles
     };
     this.reconcileCreditCards();
     this.initCardCycles();
     this.rollFixedExpenses();
+    this.save();
+  }
+
+  getBankProfiles() {
+    return Array.isArray(this.settings?.bankProfiles) ? this.settings.bankProfiles : [];
+  }
+
+  saveBankProfile(profileInput) {
+    const normalized = normalizeBankProfile(profileInput);
+    const current = this.getBankProfiles().filter(p => p.id !== normalized.id);
+    this.settings.bankProfiles = [normalized, ...current];
+    this.save();
+    return normalized;
+  }
+
+  deleteBankProfile(id) {
+    this.settings.bankProfiles = this.getBankProfiles().filter(p => p.id !== id);
     this.save();
   }
 
@@ -887,9 +909,19 @@ class Store {
       if (validateBackup(data)) {
         this.accounts = data.accounts;
         this.transactions = data.transactions;
-        if (data.fixedExpenses) this.fixedExpenses = data.fixedExpenses;
-        if (data.categories) this.categories = data.categories;
-        if (data.settings) this.settings = { ...this.settings, ...data.settings };
+        this.fixedExpenses = data.fixedExpenses ? data.fixedExpenses : [];
+        this.categories = data.categories ? data.categories : structuredClone(DEFAULT_CATEGORIES);
+        this.customCurrencies = [];
+        ratesEngine.customCryptoPrices = {};
+        const defaultImportedSettings = {
+          baseCurrency: 'PYG',
+          includeCryptoHold: false,
+          privacyMode: false,
+          authEnabled: false,
+          pinHash: null,
+          bankProfiles: []
+        };
+        this.settings = { ...defaultImportedSettings, ...(data.settings || {}) };
         if (data.customCurrencies) {
           this.customCurrencies = data.customCurrencies;
           for (const c of this.customCurrencies) {
@@ -908,6 +940,7 @@ class Store {
         }
         return true;
       }
+      console.warn('KRONO importJSON: backup rejeitado por validateBackup');
     } catch (e) {
       ratesEngine.rates = prevRates;
       ratesEngine.customCryptoPrices = prevCustom;

@@ -1,6 +1,10 @@
+import { APP_VERSION, APP_RELEASE_NOTES } from '../version.js';
 import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
 import { escapeHtml as h, formatCurrency as money, parseFlexibleNumber as num } from '../utils/formatters.js';
+import { BUILTIN_BANK_PROFILES, getAllBankProfiles } from '../utils/bankProfiles.js';
+import { extractPdfStatement } from '../utils/pdfExtractor.js';
+import { guessCategoryId, parseStatementWithProfile, reconcileBatch } from '../utils/statementParser.js';
 const el=id=>document.getElementById(id);
 const options=rows=>rows.map(([id,name])=>`<option value="${h(id)}">${h(name)}</option>`).join('');
 const field=(id,title,type='text',extra='')=>`<label class="form-group"><span class="form-label">${title}</span><input class="form-input" id="${id}" type="${type}" ${extra}></label>`;
@@ -12,44 +16,353 @@ export class Maintenance {
    sheet('fixed-payment-sheet','Pagamento de despesa',`<p id="fixed-payment-caption"></p><form id="fixed-payment-form" class="enhance-form"><label class="form-group"><span class="form-label">Conta de origem</span><select id="fixed-payment-account" class="form-select"></select></label>${field('fixed-payment-amount','Valor deste pagamento (na moeda da despesa)','text','inputmode="decimal" required')}<button id="fixed-payment-submit" class="btn-primary">Registrar pagamento</button></form><h4 style="margin:18px 0 10px">Pagamentos registrados</h4><div id="fixed-payments-list"></div>`),
    sheet('accounts-manager-sheet','Contas e cartões', '<p class="muted">Arquivar tira a conta dos novos lançamentos. Saldos, dívidas e histórico continuam nos cálculos. Você pode reativá-la.</p><div id="accounts-manager-list" class="enhance-list"></div>'),
    sheet('account-edit-sheet','Editar conta',`<form id="account-edit-form" class="enhance-form">${field('account-edit-name','Nome da conta','text','required maxlength="100"')}${field('account-edit-limit','Limite total do cartão','text','inputmode="decimal"')}<p class="muted">Moeda, tipo e datas de fechamento são preservados para não alterar o histórico.</p><button class="btn-primary">Salvar conta</button></form>`),
-   sheet('purchase-manager-sheet','Compra parcelada',`<p id="purchase-caption"></p><p class="muted">Altera ou cancela somente parcelas com data de hoje ou futura. Parcelas anteriores permanecem no histórico. Cancele apenas parcelas que realmente deixaram de ser cobradas.</p><form id="purchase-form" class="enhance-form">${field('purchase-note','Descrição')}${field('purchase-amount','Novo valor de cada parcela (vazio mantém os valores atuais)','text','inputmode="decimal"')}${field('purchase-date','Nova data da primeira parcela restante (opcional)','date')}<button class="btn-primary">Salvar parcelas restantes</button></form><button id="purchase-cancel" class="btn-secondary" style="margin-top:14px">Cancelar parcelas restantes</button><div id="purchase-lines" class="enhance-list"></div>`)
+   sheet('purchase-manager-sheet','Compra parcelada',`<p id="purchase-caption"></p><p class="muted">Altera ou cancela somente parcelas com data de hoje ou futura. Parcelas anteriores permanecem no histórico. Cancele apenas parcelas que realmente deixaram de ser cobradas.</p><form id="purchase-form" class="enhance-form">${field('purchase-note','Descrição')}${field('purchase-amount','Novo valor de cada parcela (vazio mantém os valores atuais)','text','inputmode="decimal"')}${field('purchase-date','Nova data da primeira parcela restante (opcional)','date')}<button class="btn-primary">Salvar parcelas restantes</button></form><button id="purchase-cancel" class="btn-secondary" style="margin-top:14px">Cancelar parcelas restantes</button><div id="purchase-lines" class="enhance-list"></div>`),
+   sheet('import-statement-sheet','Importar Extrato / Fatura (PDF, CSV, OFX)',`<div class="enhance-form"><p class="muted">Envie o extrato PDF (Banco Atlas, GNB, Itaú, etc.), CSV ou OFX. O app identifica o banco automaticamente, evita duplicados e permite criar perfis personalizados.</p><label class="form-group"><span class="form-label">Perfil do Banco</span><div class="stmt-profile-row"><select id="stmt-profile" class="form-select"></select><button type="button" id="open-bank-profiles-btn" class="btn-secondary">⚙️ Perfis</button></div></label><div id="stmt-detected-banner" class="stmt-detected-banner" hidden></div><label class="form-group"><span class="form-label">Conta ou Cartão de destino</span><select id="stmt-account" class="form-select"></select></label><label class="form-group"><span class="form-label">Arquivo PDF, CSV ou OFX</span><input id="stmt-file" type="file" accept=".pdf,.csv,.ofx,.qfx,.txt,application/pdf" class="form-input"></label><label id="stmt-pdf-password-wrap" class="form-group" hidden><span class="form-label">🔒 Senha do PDF protegido</span><input id="stmt-pdf-password" type="password" class="form-input" placeholder="Digite a senha do extrato PDF e clique em Analisar"></label><label class="form-group"><span class="form-label">Texto extraído ou cole CSV / OFX</span><textarea id="stmt-raw" class="form-input" rows="4" placeholder="Selecione um PDF/CSV/OFX acima ou cole o texto do extrato..."></textarea></label><button type="button" id="stmt-analyze-btn" class="btn-secondary">Analisar extrato</button><div id="stmt-preview-summary" class="muted"></div><div id="stmt-preview-list" class="enhance-list"></div><button type="button" id="stmt-commit-btn" class="btn-primary" hidden>Importar selecionados</button></div>`),
+   sheet('bank-profiles-sheet','Perfis de Banco (PDF/Extrato)',`<div class="enhance-form"><p class="muted">Crie ou ajuste regras para cada banco ou cartão (Atlas, GNB, Itaú, Ueno, etc.). Ao enviar um arquivo, o KRONO detecta o perfil pelas palavras-chave.</p><form id="bank-profile-form" class="enhance-form"><input type="hidden" id="bp-id">${field('bp-name','Nome do perfil *','text','required placeholder="Ex: Banco GNB — Cartão Mastercard"')}${field('bp-keywords','Palavras-chave para detectar o banco (vírgula)','text','placeholder="Ex: banco atlas, 4043 84, visa clasica sol"')}<label class="form-group"><span class="form-label">Tipo de extrato</span><select id="bp-kind" class="form-select"><option value="BANK_ACCOUNT">Conta bancária (Extrato / Débito e Crédito)</option><option value="CREDIT_CARD">Cartão de crédito (Fatura / Compras)</option></select></label><label class="form-group"><span class="form-label">Formato do extrato</span><select id="bp-parser-format" class="form-select"><option value="AUTO">Automático</option><option value="BANCARD_CARD">Fatura Bancard (Atlas, GNB, etc.)</option><option value="STANDARD">Extrato / Tabela padrão</option></select></label><label class="form-group"><span class="form-label">Conta / Cartão padrão no KRONO</span><select id="bp-account" class="form-select"></select></label><label class="form-group"><span class="form-label">Moeda padrão</span><select id="bp-currency" class="form-select"></select></label><label class="form-group"><span class="form-label">Leitura das colunas de valor</span><select id="bp-amount-mode" class="form-select"><option value="AUTO">Automático (detecta Saldo e Débito/Crédito)</option><option value="LAST_BEFORE_BALANCE">Penúltimo número (último é Saldo)</option><option value="LAST_NUMBER">Último número da linha</option></select></label>${field('bp-expense-kw','Palavras extras de Despesa (vírgula)','text','placeholder="compra, debito, mantenim, seg.de canc"')}${field('bp-income-kw','Palavras extras de Receita (vírgula)','text','placeholder="credito, deposito, reint, reembolso"')}${field('bp-ignore','Linhas a ignorar (vírgula)','text','placeholder="su pago, saldo anterior, saldo final"')}<div class="stmt-profile-row"><button type="submit" class="btn-primary" style="flex:1">Salvar perfil</button><button type="button" id="bp-reset-btn" class="btn-secondary">Limpar</button></div></form><h4 class="bp-section-title">Seus perfis salvos</h4><div id="bp-custom-list" class="enhance-list"></div><h4 class="bp-section-title">Modelos prontos (clique para personalizar)</h4><div id="bp-builtin-list" class="enhance-list"></div></div>`),
+   sheet('changelog-sheet','Novidades do KRONO',`<p class="muted">Resumo das melhorias entregues em cada atualização do app.</p><div id="changelog-list" class="enhance-list"></div>`)
   ].join(''));
   document.querySelectorAll('.maintenance-sheet .sheet-close-btn').forEach(b=>b.onclick=()=>this.app.modals.closeAll());
-  el('open-local-backups').insertAdjacentHTML('beforebegin','<button id="manage-accounts" class="btn-secondary">Gerenciar contas e cartões</button><p id="sync-backup-status" class="muted" role="status"></p><button id="trigger-daily-pc-backup" class="btn-secondary" hidden>Salvar backup diário no PC</button><p id="backup-export-reminder" class="muted" role="status"></p><section class="update-card"><strong id="app-version">KRONO 1.5.0</strong><p id="app-update-status" class="muted" role="status">Verificando atualizações…</p><button id="check-app-update" class="btn-secondary">Verificar atualização</button><button id="apply-app-update" class="btn-primary" hidden>Atualizar agora</button></section>');
+  el('open-local-backups').insertAdjacentHTML('beforebegin','<button id="open-statement-import" class="btn-secondary">📄 Importar Extrato (PDF/CSV/OFX)</button><button id="open-bank-profiles-settings" type="button" class="btn-secondary">🏦 Perfis de Banco (PDF/Extrato)</button><button id="manage-accounts" class="btn-secondary">Gerenciar contas e cartões</button><section class="sync-vault-card"><strong>☁️ Sincronização & Isolamento</strong><p id="sync-backup-status" class="muted" role="status"></p><div id="sync-multi-disconnected" class="sync-vault-controls" hidden><input id="sync-vault-key-input" class="form-input" type="text" placeholder="Cole sua chave pessoal (ex: krono_...)" autocomplete="off"><button type="button" id="sync-generate-key-btn" class="btn-primary">🔑 Criar minha chave pessoal (Nuvem)</button><button type="button" id="sync-connect-key-btn" class="btn-secondary">🔗 Conectar com chave existente</button></div><div id="sync-multi-connected" class="sync-vault-controls" hidden><p id="sync-vault-key-mask" class="muted"></p><button type="button" id="sync-copy-key-btn" class="btn-secondary">📋 Copiar minha chave pessoal</button><button type="button" id="sync-copy-mcp-url-btn" class="btn-secondary">🤖 Copiar link MCP (Claude celular)</button><button type="button" id="sync-disconnect-key-btn" class="btn-secondary">🚪 Desconectar da nuvem</button></div><button id="trigger-daily-pc-backup" class="btn-secondary" hidden>Salvar backup diário no servidor</button></section><p id="backup-export-reminder" class="muted" role="status"></p><section class="update-card"><strong id="app-version">KRONO '+h(APP_VERSION)+'</strong><p id="app-update-status" class="muted" role="status">Verificando atualizações…</p><button id="check-app-update" class="btn-secondary">Verificar atualização</button><button id="open-changelog-btn" type="button" class="btn-secondary">✨ Ver novidades da versão</button><button id="open-install-overlay-btn" type="button" class="btn-secondary" hidden>📲 Instalar app no celular</button><button id="apply-app-update" class="btn-primary" hidden>Atualizar agora</button></section>');
  }
  bind(){
   const submit=(id,fn)=>el(id).onsubmit=e=>{e.preventDefault();try{fn()}catch(error){this.app.showToast(error.message,'error')}};
   el('manage-accounts').onclick=()=>this.openAccounts();
-  el('accounts-manager-list').onclick=e=>{const edit=e.target.closest('[data-edit-account]'),archive=e.target.closest('[data-archive-account]');try{if(edit)this.openAccountEdit(edit.dataset.editAccount);if(archive){const a=store.accounts.find(a=>a.id===archive.dataset.archiveAccount);if(confirm((a.archived?'Reativar ':'Arquivar ')+a.name+'?')){store.archiveAccount(a.id,!a.archived);this.openAccounts();}}}catch(error){this.app.showToast(error.message,'error')}};
-  submit('account-edit-form',()=>{store.updateAccount(this.accountId,{name:el('account-edit-name').value,credit_limit:num(el('account-edit-limit').value,store.accounts.find(a=>a.id===this.accountId)?.default_currency)});this.openAccounts();this.app.showToast('Conta atualizada.','success')});
-  submit('fixed-payment-form',()=>{const item=store.fixedExpenses.find(f=>f.id===this.fixedId),o=item?.occurrences.find(o=>o.period===this.fixedPeriod);store.payFixedExpense(this.fixedId,this.fixedPeriod,el('fixed-payment-account').value,num(el('fixed-payment-amount').value,o?.currency));this.openFixedPayment(this.fixedId,this.fixedPeriod);this.app.showToast('Pagamento registrado.','success')});
-  el('fixed-payments-list').onclick=e=>{const btn=e.target.closest('[data-delete-fixed-payment]');if(!btn)return;if(!confirm('Excluir este pagamento e devolver o valor ao saldo da conta?'))return;try{const deleted=store.deleteTransaction(btn.dataset.deleteFixedPayment);this.openFixedPayment(this.fixedId,this.fixedPeriod);this.app.showToast('Pagamento excluído.','info',{label:'Desfazer',action:()=>{store.restoreTransaction(deleted);this.openFixedPayment(this.fixedId,this.fixedPeriod)}})}catch(error){this.app.showToast(error.message,'error')}};
-  document.getElementById('timeline-groups-list').addEventListener('click',e=>{const btn=e.target.closest('[data-manage-purchase]');if(btn)this.openPurchase(btn.dataset.managePurchase)});
-  submit('purchase-form',()=>{const row=store.transactions.find(t=>t.installment_group===this.purchaseId);const raw=el('purchase-amount').value.trim();if(!confirm('Aplicar a alteração às parcelas de hoje e futuras desta compra?'))return;store.editInstallmentGroup(this.purchaseId,{note:el('purchase-note').value,amount:raw?num(raw,row.asset_from):null,firstDate:el('purchase-date').value?new Date(el('purchase-date').value+'T12:00:00'):null});this.openPurchase(this.purchaseId);this.app.showToast('Parcelas atualizadas.','success')});
-  el('purchase-cancel').onclick=()=>{if(!confirm('Cancelar todas as parcelas de hoje e futuras desta compra? O histórico anterior será mantido.'))return;try{try{store.createLocalBackup('Antes de cancelar parcelas');}catch(err){console.warn('Backup preventivo ignorado:',err);}store.cancelInstallmentGroup(this.purchaseId);this.app.modals.closeAll();this.app.showToast('Parcelas restantes canceladas.','success')}catch(error){this.app.showToast(error.message,'error')}};
-  window.addEventListener('krono-exported',()=>this.renderReminder());
-  window.addEventListener('krono-sync-status',()=>this.renderReminder());
-  el('trigger-daily-pc-backup').onclick=async()=>{try{const res=await this.app.localSync?.triggerDailyBackup();this.renderReminder();this.app.showToast('Backup diário salvo: '+(res?.backup?.fileName||'ok'),'success')}catch(error){this.app.showToast(error.message,'error')}};
+   el('accounts-manager-list').onclick=e=>{const edit=e.target.closest('[data-edit-account]'),archive=e.target.closest('[data-archive-account]');try{if(edit)this.openAccountEdit(edit.dataset.editAccount);if(archive){const a=store.accounts.find(a=>a.id===archive.dataset.archiveAccount);if(!a)return;if(confirm((a.archived?'Reativar ':'Arquivar ')+a.name+'?')){store.archiveAccount(a.id,!a.archived);this.openAccounts();}}}catch(error){this.app.showToast(error.message,'error')}};
+   submit('account-edit-form',()=>{const a=store.accounts.find(x=>x.id===this.accountId);if(!a)throw new Error('Conta não encontrada.');store.updateAccount(this.accountId,{name:el('account-edit-name').value,credit_limit:num(el('account-edit-limit').value,a.default_currency)});this.openAccounts();this.app.showToast('Conta atualizada.','success')});
+   submit('fixed-payment-form',()=>{const item=store.fixedExpenses.find(f=>f.id===this.fixedId),o=item?.occurrences.find(o=>o.period===this.fixedPeriod);store.payFixedExpense(this.fixedId,this.fixedPeriod,el('fixed-payment-account').value,num(el('fixed-payment-amount').value,o?.currency));this.openFixedPayment(this.fixedId,this.fixedPeriod);this.app.showToast('Pagamento registrado.','success')});
+   el('fixed-payments-list').onclick=e=>{const btn=e.target.closest('[data-delete-fixed-payment]');if(!btn)return;if(!confirm('Excluir este pagamento e devolver o valor ao saldo da conta?'))return;try{const deleted=store.deleteTransaction(btn.dataset.deleteFixedPayment);this.openFixedPayment(this.fixedId,this.fixedPeriod);this.app.showToast('Pagamento excluído.','info',{label:'Desfazer',action:()=>{store.restoreTransaction(deleted);this.openFixedPayment(this.fixedId,this.fixedPeriod)}})}catch(error){this.app.showToast(error.message,'error')}};
+   document.getElementById('timeline-groups-list').addEventListener('click',e=>{const btn=e.target.closest('[data-manage-purchase]');if(btn)this.openPurchase(btn.dataset.managePurchase)});
+   submit('purchase-form',()=>{const row=store.transactions.find(t=>t.installment_group===this.purchaseId);if(!row)throw new Error('Compra parcelada não encontrada.');const raw=el('purchase-amount').value.trim();if(!confirm('Aplicar a alteração às parcelas de hoje e futuras desta compra?'))return;store.editInstallmentGroup(this.purchaseId,{note:el('purchase-note').value,amount:raw?num(raw,row.asset_from):null,firstDate:el('purchase-date').value?new Date(el('purchase-date').value+'T12:00:00'):null});this.openPurchase(this.purchaseId);this.app.showToast('Parcelas atualizadas.','success')});
+   el('purchase-cancel').onclick=()=>{if(!confirm('Cancelar todas as parcelas de hoje e futuras desta compra? O histórico anterior será mantido.'))return;try{try{store.createLocalBackup('Antes de cancelar parcelas');}catch(err){console.warn('Backup preventivo ignorado:',err);}store.cancelInstallmentGroup(this.purchaseId);this.app.modals.closeAll();this.app.showToast('Parcelas restantes canceladas.','success')}catch(error){this.app.showToast(error.message,'error')}};
+   window.addEventListener('krono-exported',()=>this.renderReminder());
+   window.addEventListener('krono-sync-status',()=>this.renderReminder());
+   el('trigger-daily-pc-backup').onclick=async()=>{try{const res=await this.app.localSync?.triggerDailyBackup();this.renderReminder();this.app.showToast('Backup diário salvo: '+(res?.backup?.fileName||'ok'),'success')}catch(error){this.app.showToast(error.message,'error')}};
+   el('sync-generate-key-btn').onclick=async()=>{const btn=el('sync-generate-key-btn');const sync=this.app?.localSync;if(!sync||btn.disabled)return;btn.disabled=true;const key=sync.generateVaultKey();el('sync-vault-key-input').value=key;try{const res=await sync.connectVaultKey(key);this.renderReminder();if(res.enabled){this.app.showToast('Chave pessoal criada e cofre isolado na nuvem ativado!','success');try{await navigator.clipboard?.writeText?.(key);}catch{}}else{this.app.showToast('Não foi possível conectar ao servidor agora.','error');}}catch(error){this.app.showToast(error.message,'error');}finally{btn.disabled=false;}};
+   el('sync-connect-key-btn').onclick=async()=>{const btn=el('sync-connect-key-btn');const sync=this.app?.localSync;if(!sync||btn.disabled)return;btn.disabled=true;const key=el('sync-vault-key-input').value.trim();try{const res=await sync.connectVaultKey(key);this.renderReminder();if(res.enabled){this.app.showToast('Conectado ao seu cofre pessoal na nuvem!','success');}else{this.app.showToast('Servidor indisponível para sincronizar agora.','error');}}catch(error){this.app.showToast(error.message,'error');}finally{btn.disabled=false;}};
+   el('sync-copy-key-btn').onclick=async()=>{const key=this.app?.localSync?.vaultKey;if(!key)return;try{await navigator.clipboard.writeText(key);this.app.showToast('Chave pessoal copiada! Guarde em local seguro para usar em outro aparelho.','success');}catch{prompt('Copie sua chave pessoal do KRONO:',key);}};
+   el('sync-copy-mcp-url-btn').onclick=async()=>{const key=this.app?.localSync?.vaultKey;if(!key)return;const url=`${window.location.origin}/mcp/${key}`;try{await navigator.clipboard.writeText(url);this.app.showToast('Link MCP copiado! Cole em Claude.ai → Connectors → Add custom connector.','success');}catch{prompt('Copie seu link MCP privado para o Claude:',url);}};
+   el('sync-disconnect-key-btn').onclick=()=>{if(!confirm('Desconectar a sincronização na nuvem neste dispositivo? Seus dados atuais continuam salvos localmente.'))return;this.app?.localSync?.disconnectVaultKey();this.renderReminder();this.app.showToast('Sincronização na nuvem desconectada.','info');};
+   el('open-statement-import').onclick=()=>this.openStatementImport();
+   el('open-bank-profiles-settings').onclick=()=>this.openBankProfiles();
+   el('open-bank-profiles-btn').onclick=()=>this.openBankProfiles();
+   const tlStmtBtn=el('open-statement-import-timeline');if(tlStmtBtn)tlStmtBtn.onclick=()=>this.openStatementImport();
+   el('stmt-account').onchange=()=>{this._stmtAccountTouched=true;if(el('stmt-raw').value.trim())this.analyzeStatement();};
+   el('stmt-profile').onchange=()=>{if(el('stmt-raw').value.trim())this.analyzeStatement();};
+   el('stmt-raw').oninput=()=>{this._stmtPdfFile=null;this._stmtStructuredLines=null;this._stmtFileName='';};
+   el('stmt-file').onchange=async e=>{
+    const f=e.target.files?.[0];if(!f)return;
+    this._stmtFileName=f.name||'';
+    this._stmtAccountTouched=false;
+    this._stmtStructuredLines=null;
+    this._stmtPdfFile=null;
+    const isPdf=/\.pdf$/i.test(f.name)||f.type==='application/pdf';
+    if(isPdf){
+     this._stmtPdfFile=f;
+     el('stmt-raw').value='';
+     el('stmt-pdf-password-wrap').hidden=true;
+     el('stmt-pdf-password').value='';
+     await this.loadPdfFile(f,'');
+    }else{
+     el('stmt-pdf-password-wrap').hidden=true;
+     try{
+      el('stmt-raw').value=await f.text();
+      this.analyzeStatement();
+     }catch(error){
+      this.app.showToast('Não foi possível ler o arquivo: '+(error?.message||'erro'),'error');
+     }
+    }
+   };
+   el('stmt-analyze-btn').onclick=async()=>{
+    if(this._stmtPdfFile&&!el('stmt-raw').value.trim()){
+     await this.loadPdfFile(this._stmtPdfFile,el('stmt-pdf-password').value);
+    }else{
+     this.analyzeStatement();
+    }
+   };
+   el('stmt-preview-list').onchange=e=>{
+    const cb=e.target.closest('.stmt-row-check');
+    if(!cb||!this._stmtPlan)return;
+    const item=this._stmtPlan.toImport[Number(cb.dataset.idx)];
+    if(item)item.checked=cb.checked;
+   };
+   el('stmt-preview-list').onclick=e=>{
+    const flip=e.target.closest('[data-stmt-flip]');
+    if(!flip||!this._stmtPlan)return;
+    e.preventDefault();e.stopPropagation();
+    const idx=Number(flip.dataset.stmtFlip);
+    const item=this._stmtPlan.toImport[idx];
+    if(!item)return;
+    item.tx_type=item.tx_type==='INCOME'?'EXPENSE':'INCOME';
+    item.category_id=guessCategoryId(item.note,item.tx_type,store.categories);
+    this.renderStatementPreview();
+   };
+   el('stmt-commit-btn').onclick=()=>this.commitStatementImport();
+   submit('bank-profile-form',()=>{
+    const saved=store.saveBankProfile({
+     id:el('bp-id').value.trim(),
+     name:el('bp-name').value.trim(),
+     matchKeywords:el('bp-keywords').value,
+     statementKind:el('bp-kind').value,
+     parserFormat:el('bp-parser-format').value,
+     defaultAccountId:el('bp-account').value,
+     defaultCurrency:el('bp-currency').value,
+     amountMode:el('bp-amount-mode').value,
+     expenseKeywords:el('bp-expense-kw').value,
+     incomeKeywords:el('bp-income-kw').value,
+     ignoreLines:el('bp-ignore').value
+    });
+    this.clearBankProfileForm();
+    this.renderBankProfiles();
+    this.refreshProfileSelect();
+    this.app.showToast(`Perfil "${saved.name}" salvo!`,'success');
+   });
+   el('bp-reset-btn').onclick=()=>this.clearBankProfileForm();
+   el('bp-custom-list').onclick=e=>{
+    const editBtn=e.target.closest('[data-bp-edit]');
+    const delBtn=e.target.closest('[data-bp-delete]');
+    if(editBtn){
+     const p=store.getBankProfiles().find(x=>x.id===editBtn.dataset.bpEdit);
+     if(p)this.fillBankProfileForm(p);
+    }else if(delBtn){
+     if(!confirm('Excluir este perfil personalizado?'))return;
+     try{
+      store.deleteBankProfile(delBtn.dataset.bpDelete);
+      this.renderBankProfiles();
+      this.refreshProfileSelect();
+      this.app.showToast('Perfil excluído.','info');
+     }catch(error){
+      this.app.showToast(error.message,'error');
+     }
+    }
+   };
+  el('bp-builtin-list').onclick=e=>{
+   const cloneBtn=e.target.closest('[data-bp-clone]');
+   if(!cloneBtn)return;
+   const p=BUILTIN_BANK_PROFILES.find(x=>x.id===cloneBtn.dataset.bpClone);
+   if(p){
+    this.fillBankProfileForm({...p,custom:true});
+    this.app.showToast(`Editando modelo "${p.name}". Ajuste os campos e salve.`,'info');
+   }
+  };
   el('settings-btn').addEventListener('click',()=>this.renderReminder());
+  el('open-changelog-btn').onclick=()=>this.openChangelog();
+  el('open-install-overlay-btn').onclick=()=>{this.app.modals.closeAll();window.dispatchEvent(new Event('krono-open-install-prompt'));};
   this.renderReminder();
+  this.checkNewVersionNotice();
+ }
+ openChangelog(){
+  const list=el('changelog-list');
+  if(!list)return;
+  list.innerHTML=APP_RELEASE_NOTES.map((rel,idx)=>`<article class="changelog-release"><div class="changelog-release-head"><strong>v${h(rel.version)}${idx===0?' <span class="changelog-badge">Atual</span>':''}</strong><span class="muted">${h(rel.date)}</span></div><div style="font-weight:600">${h(rel.title)}</div><ul class="changelog-list">${rel.items.map(item=>`<li>${h(item)}</li>`).join('')}</ul></article>`).join('');
+  this.app.modals.openSheet('changelog-sheet');
+ }
+ checkNewVersionNotice(){
+  try{
+   const key='krono_seen_version';
+   const prev=localStorage.getItem(key);
+   localStorage.setItem(key,APP_VERSION);
+   if(prev&&prev!==APP_VERSION){
+    setTimeout(()=>this.app.showToast(`KRONO atualizado para v${APP_VERSION}!`,'info',{label:'Ver novidades',action:()=>this.openChangelog()}),700);
+   }
+  }catch{}
+ }
+ refreshProfileSelect(selectedId='auto'){
+  const select=el('stmt-profile');if(!select)return;
+  const all=getAllBankProfiles(store.getBankProfiles());
+  select.innerHTML=`<option value="auto">🤖 Auto-detectar banco</option>`+all.map(p=>`<option value="${h(p.id)}">${p.custom?'⭐ ':''}${h(p.name)}</option>`).join('');
+  if([...select.options].some(o=>o.value===selectedId))select.value=selectedId;
+ }
+ openStatementImport(){
+  const active=store.accounts.filter(a=>!a.archived);
+  el('stmt-account').innerHTML=options(active.map(a=>[a.id,`${a.name} (${a.default_currency})`]));
+  this.refreshProfileSelect('auto');
+  el('stmt-file').value='';
+  el('stmt-raw').value='';
+  el('stmt-pdf-password').value='';
+  el('stmt-pdf-password-wrap').hidden=true;
+  el('stmt-detected-banner').hidden=true;
+  el('stmt-detected-banner').textContent='';
+  el('stmt-preview-summary').textContent='';
+  el('stmt-preview-list').innerHTML='';
+  el('stmt-commit-btn').hidden=true;
+  this._stmtPlan=null;
+  this._stmtPdfFile=null;
+  this._stmtStructuredLines=null;
+  this._stmtFileName='';
+  this._stmtAccountTouched=false;
+  this.app.modals.openSheet('import-statement-sheet');
+ }
+ async loadPdfFile(file,password=''){
+  const seq=(this._pdfLoadSeq=(this._pdfLoadSeq||0)+1);
+  el('stmt-preview-summary').textContent='Lendo páginas do PDF…';
+  try{
+   const extracted=await extractPdfStatement(file,{password});
+   if(seq!==this._pdfLoadSeq)return;
+   el('stmt-pdf-password-wrap').hidden=true;
+   this._stmtStructuredLines=extracted.lines;
+   el('stmt-raw').value=extracted.text;
+   if(!extracted.text){
+    el('stmt-preview-summary').textContent='PDF sem texto selecionável (imagem escaneada). Cole o texto manualmente ou use CSV/OFX.';
+    return;
+   }
+   this.analyzeStatement();
+  }catch(error){
+   if(seq!==this._pdfLoadSeq)return;
+   if(error?.code==='PDF_PASSWORD_REQUIRED'){
+    el('stmt-pdf-password-wrap').hidden=false;
+    el('stmt-preview-summary').textContent=error.message;
+    this.app.showToast(error.message,'info');
+    el('stmt-pdf-password').focus();
+    return;
+   }
+   el('stmt-preview-summary').textContent='';
+   this.app.showToast(error.message,'error');
+  }
+ }
+ analyzeStatement(){
+  try{
+   const profileId=el('stmt-profile').value||'auto';
+   const raw=el('stmt-raw').value;
+   const customProfiles=store.getBankProfiles();
+   const parsed=parseStatementWithProfile(raw,{
+    format:'auto',
+    profileId,
+    customProfiles,
+    accounts:store.accounts,
+    structuredLines:this._stmtStructuredLines,
+    fileName:this._stmtFileName||'',
+    defaultCurrency:store.accounts.find(a=>a.id===el('stmt-account').value)?.default_currency||store.settings.baseCurrency
+   });
+   if(profileId==='auto'&&parsed.suggestedAccountId&&!this._stmtAccountTouched){
+    const accEl=el('stmt-account');
+    if([...accEl.options].some(o=>o.value===parsed.suggestedAccountId))accEl.value=parsed.suggestedAccountId;
+   }
+   const accountId=el('stmt-account').value;
+   const acc=store.accounts.find(a=>a.id===accountId);
+   const banner=el('stmt-detected-banner');
+   if(parsed.detectedProfile){
+    banner.hidden=false;
+    const modeLabel=parsed.detectedProfile.statementKind==='CREDIT_CARD'?'Cartão/Fatura':'Conta';
+    banner.textContent=`🏦 Banco: ${parsed.detectedProfile.name} (${modeLabel}) • Destino: ${acc?.name||'Selecione'}`;
+   }else{
+    banner.hidden=true;
+   }
+   const plan=reconcileBatch(store,parsed.items,{accountId,defaultCurrency:parsed.detectedProfile?.defaultCurrency||acc?.default_currency,dryRun:true});
+   plan.toImport.forEach(item=>{item.checked=true;});
+   this._stmtPlan=plan;
+   this.renderStatementPreview();
+  }catch(error){
+   this.app.showToast(error.message,'error');
+  }
+ }
+ renderStatementPreview(){
+  const plan=this._stmtPlan;if(!plan)return;
+  el('stmt-preview-summary').textContent=`Encontrados: ${plan.totalParsed} • Novos: ${plan.newCount} • Já lançados: ${plan.duplicateCount} • Tarifas/taxas: ${plan.feeCount}`;
+  const newHtml=plan.toImport.map((item,idx)=>`<div class="enhance-row"><label style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;cursor:pointer"><input type="checkbox" class="stmt-row-check" data-idx="${idx}" ${item.checked!==false?'checked':''}><div style="min-width:0"><strong>${h(item.note)}${item.isFee?'<span class="stmt-fee-badge">Tarifa</span>':''}</strong><p class="muted">${new Date(item.tx_date).toLocaleDateString('pt-BR')} • ${item.tx_type==='INCOME'?'Receita':'Despesa'}</p></div></label><div style="display:flex;align-items:center;gap:6px"><button type="button" class="stmt-flip-btn ${item.tx_type==='INCOME'?'is-income':''}" data-stmt-flip="${idx}" title="Inverter Despesa/Receita">${item.tx_type==='INCOME'?'+Rec':'-Desp'}</button><strong class="${item.tx_type==='INCOME'?'text-emerald':'text-rose'} sensitive-data">${item.tx_type==='INCOME'?'+':'-'}${h(money(item.amount,item.currency))}</strong></div></div>`).join('');
+  const dupHtml=plan.duplicates.map(d=>`<article class="enhance-row" style="opacity:0.55"><div><strong>${h(d.candidate.note)}</strong><p class="muted">Ignorado (já existe: ${h(d.duplicateOf.note)})</p></div><strong>${h(money(d.candidate.amount,d.candidate.currency))}</strong></article>`).join('');
+  el('stmt-preview-list').innerHTML=newHtml+dupHtml||'<p class="muted">Nenhuma linha válida encontrada. Ajuste o perfil do banco ou confira o texto acima.</p>';
+  el('stmt-commit-btn').hidden=plan.newCount===0;
+ }
+ openBankProfiles(){
+  const active=store.accounts.filter(a=>!a.archived);
+  el('bp-account').innerHTML=`<option value="">Selecionar automaticamente</option>`+options(active.map(a=>[a.id,`${a.name} (${a.default_currency})`]));
+  const baseCurrs=['PYG','BRL','USD','USDT','EUR'];
+  const customCurrs=(store.customCurrencies||[]).map(c=>c.symbol);
+  const allCurrs=[...new Set([...baseCurrs,...customCurrs])];
+  el('bp-currency').innerHTML=allCurrs.map(c=>`<option value="${h(c)}">${h(c)}</option>`).join('');
+  this.clearBankProfileForm();
+  this.renderBankProfiles();
+  this.app.modals.openSheet('bank-profiles-sheet');
+ }
+ clearBankProfileForm(){
+  el('bp-id').value='';
+  el('bp-name').value='';
+  el('bp-keywords').value='';
+  el('bp-kind').value='BANK_ACCOUNT';
+  el('bp-parser-format').value='AUTO';
+  el('bp-account').value='';
+  el('bp-currency').value=store.settings.baseCurrency||'PYG';
+  el('bp-amount-mode').value='AUTO';
+  el('bp-expense-kw').value='';
+  el('bp-income-kw').value='';
+  el('bp-ignore').value='';
+ }
+ fillBankProfileForm(p){
+  el('bp-id').value=p.id||'';
+  el('bp-name').value=p.name||'';
+  el('bp-keywords').value=(p.matchKeywords||[]).join(', ');
+  el('bp-kind').value=p.statementKind||'BANK_ACCOUNT';
+  el('bp-parser-format').value=p.parserFormat||'AUTO';
+  el('bp-account').value=p.defaultAccountId||'';
+  el('bp-currency').value=p.defaultCurrency||'PYG';
+  el('bp-amount-mode').value=p.amountMode||'AUTO';
+  el('bp-expense-kw').value=(p.expenseKeywords||[]).join(', ');
+  el('bp-income-kw').value=(p.incomeKeywords||[]).join(', ');
+  el('bp-ignore').value=(p.ignoreLines||[]).join(', ');
+ }
+ renderBankProfiles(){
+  const custom=store.getBankProfiles();
+  const cEl=el('bp-custom-list');
+  const bEl=el('bp-builtin-list');
+  if(cEl){
+   cEl.innerHTML=custom.length
+    ? custom.map(p=>`<article class="enhance-row"><div style="min-width:0"><strong>⭐ ${h(p.name)}</strong><p class="muted">${p.statementKind==='CREDIT_CARD'?'Cartão':'Conta'} • ${h(p.defaultCurrency)} • ${(p.matchKeywords||[]).slice(0,3).map(h).join(', ')}</p></div><div style="display:flex;gap:6px"><button type="button" class="btn-secondary" data-bp-edit="${h(p.id)}">Editar</button><button type="button" class="btn-secondary" data-bp-delete="${h(p.id)}">Excluir</button></div></article>`).join('')
+    : '<p class="muted">Nenhum perfil personalizado ainda. Você pode criar um acima ou personalizar um modelo abaixo.</p>';
+  }
+  if(bEl){
+   bEl.innerHTML=BUILTIN_BANK_PROFILES.filter(p=>p.id!=='generic-auto').map(p=>`<article class="enhance-row"><div style="min-width:0"><strong>${h(p.name)}</strong><p class="muted">${p.statementKind==='CREDIT_CARD'?'Cartão':'Conta'} • ${h(p.defaultCurrency)}</p></div><button type="button" class="btn-secondary" data-bp-clone="${h(p.id)}">Personalizar</button></article>`).join('');
+  }
+ }
+ commitStatementImport(){
+  if(!this._stmtPlan)return;
+  const btn=el('stmt-commit-btn');
+  if(btn?.disabled)return;
+  const checks=[...document.querySelectorAll('.stmt-row-check')];
+  const selected=checks.filter(c=>c.checked).map(c=>this._stmtPlan.toImport[Number(c.dataset.idx)]).filter(Boolean);
+  if(!selected.length){this.app.showToast('Selecione ao menos um item para importar.','info');return;}
+  const dupCount=this._stmtPlan.duplicateCount;
+  if(btn)btn.disabled=true;
+  try{
+   const res=reconcileBatch(store,selected,{accountId:this._stmtPlan.account.id,dryRun:false});
+   this._stmtPlan=null;
+   this.app.modals.closeAll();
+   this.app.showToast(`Importados ${res.created.length} lançamentos (${dupCount} duplicados ignorados).`,'success');
+  }catch(error){
+   this.app.showToast(error.message,'error');
+  }finally{
+   if(btn)btn.disabled=false;
+  }
  }
  renderReminder(){
   let last=null;try{last=localStorage.getItem('krono_last_export')}catch{}const days=last?Math.floor((Date.now()-Date.parse(last))/86400000):null;el('backup-export-reminder').textContent=days===null?'Você ainda não exportou um backup neste dispositivo.':days>=7?`Faz ${days} dias desde a última exportação. Exporte um arquivo para guardar fora do app.`:'Última exportação iniciada: '+new Date(last).toLocaleDateString('pt-BR')+'. Confira se o arquivo foi salvo.';
   const sync=this.app?.localSync;const syncEl=el('sync-backup-status');const syncBtn=el('trigger-daily-pc-backup');
+  const discBox=el('sync-multi-disconnected');const connBox=el('sync-multi-connected');const keyMask=el('sync-vault-key-mask');
   if(syncEl&&syncBtn){
+   const isMulti=sync?.serverMode==='multi';
+   if(discBox)discBox.hidden=!(isMulti&&!sync?.enabled);
+   if(connBox)connBox.hidden=!(isMulti&&sync?.enabled);
+   if(keyMask&&sync?.vaultKey){
+    const tail=sync.vaultKey.slice(-6);
+    keyMask.textContent=`Chave ativa: krono_••••${tail} (isolada neste servidor)`;
+   }
    if(sync?.enabled){
     const when=sync.lastSyncAt?new Date(sync.lastSyncAt).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'agora';
-    const bkp=sync.lastDailyBackup?`Backup diário no PC: ${sync.lastDailyBackup} (${sync.dailyBackupsCount} salvos)`:'Backup diário automático ativo no PC';
-    syncEl.textContent=`Sincronizado com o PC (${when}) • ${bkp}.`;
+    const bkp=sync.lastDailyBackup?`Backup diário: ${sync.lastDailyBackup} (${sync.dailyBackupsCount} salvos)`:'Backup diário automático ativo';
+    syncEl.textContent=isMulti
+     ? `Cofre pessoal sincronizado na nuvem (${when}) • ${bkp}.`
+     : `Sincronizado com o servidor local (${when}) • ${bkp}.`;
     syncBtn.hidden=false;
+   }else if(isMulti){
+    syncEl.textContent='Modo privado neste aparelho: seus dados não são enviados ao servidor até você criar ou conectar uma chave pessoal.';
+    syncBtn.hidden=true;
    }else{
-    syncEl.textContent='Modo offline no navegador (sem servidor local conectado).';
+    syncEl.textContent='Modo offline no navegador (sem servidor conectado).';
     syncBtn.hidden=true;
    }
   }
  }
  openAccounts(){el('accounts-manager-list').innerHTML=store.accounts.map(a=>`<article class="enhance-row"><div><strong>${h(a.name)}</strong><p class="muted">${h(a.default_currency)} • ${a.archived?'Arquivada':'Ativa'}</p></div><button class="btn-secondary" data-edit-account="${h(a.id)}">Editar</button><button class="btn-secondary" data-archive-account="${h(a.id)}">${a.archived?'Reativar':'Arquivar'}</button></article>`).join('');this.app.modals.openSheet('accounts-manager-sheet')}
- openAccountEdit(id){this.accountId=id;const a=store.accounts.find(a=>a.id===id);el('account-edit-name').value=a.name;el('account-edit-limit').value=String(a.credit_limit||0);el('account-edit-limit').closest('label').hidden=a.type!=='CREDIT_CARD';this.app.modals.openSheet('account-edit-sheet')}
- openFixedPayment(id,period){store.rollFixedExpenses();this.fixedId=id;this.fixedPeriod=period;const item=store.fixedExpenses.find(f=>f.id===id),o=item?.occurrences.find(o=>o.period===period);if(!o)return;const state=store.occurrenceState(item,o);el('fixed-payment-caption').textContent=item.name+' • '+period+' • Restante: '+money(state.remaining,o.currency);el('fixed-payment-account').innerHTML=options(store.accounts.filter(a=>!a.archived&&a.type!=='CREDIT_CARD').map(a=>[a.id,a.name]));el('fixed-payment-amount').value=String(state.remaining);el('fixed-payment-form').hidden=state.paid;el('fixed-payments-list').innerHTML=state.paymentIds.map(id=>{const tx=store.transactions.find(t=>t.id===id);return `<article class="enhance-row"><div>${h(money(store.fixedPaymentValue(tx,o),o.currency))}<p class="muted">${new Date(tx.tx_date).toLocaleDateString('pt-BR')}</p></div><button class="btn-secondary" data-delete-fixed-payment="${h(id)}">Excluir pagamento</button></article>`}).join('')+(o.legacy_paid_amount>0?'<p class="muted">Pagamento legado sem lançamento vinculado: '+h(money(o.legacy_paid_amount,o.currency))+'</p>':'');this.app.modals.openSheet('fixed-payment-sheet')}
+ openAccountEdit(id){this.accountId=id;const a=store.accounts.find(a=>a.id===id);if(!a)return;el('account-edit-name').value=a.name;el('account-edit-limit').value=String(a.credit_limit||0);el('account-edit-limit').closest('label').hidden=a.type!=='CREDIT_CARD';this.app.modals.openSheet('account-edit-sheet')}
+ openFixedPayment(id,period){store.rollFixedExpenses();this.fixedId=id;this.fixedPeriod=period;const item=store.fixedExpenses.find(f=>f.id===id),o=item?.occurrences.find(o=>o.period===period);if(!o)return;const state=store.occurrenceState(item,o);el('fixed-payment-caption').textContent=item.name+' • '+period+' • Restante: '+money(state.remaining,o.currency);el('fixed-payment-account').innerHTML=options(store.accounts.filter(a=>!a.archived&&a.type!=='CREDIT_CARD').map(a=>[a.id,a.name]));el('fixed-payment-amount').value=String(state.remaining);el('fixed-payment-form').hidden=state.paid;el('fixed-payments-list').innerHTML=state.paymentIds.map(pid=>{const tx=store.transactions.find(t=>t.id===pid);if(!tx)return '';return `<article class="enhance-row"><div>${h(money(store.fixedPaymentValue(tx,o),o.currency))}<p class="muted">${new Date(tx.tx_date).toLocaleDateString('pt-BR')}</p></div><button class="btn-secondary" data-delete-fixed-payment="${h(pid)}">Excluir pagamento</button></article>`}).join('')+(o.legacy_paid_amount>0?'<p class="muted">Pagamento legado sem lançamento vinculado: '+h(money(o.legacy_paid_amount,o.currency))+'</p>':'');this.app.modals.openSheet('fixed-payment-sheet')}
  openPurchase(group){this.purchaseId=group;const rows=store.transactions.filter(t=>t.installment_group===group).sort((a,b)=>new Date(a.tx_date)-new Date(b.tx_date));if(!rows.length)return;el('purchase-caption').textContent=rows[0].note||'Compra parcelada';el('purchase-note').value=rows[0].note||'';el('purchase-amount').value='';el('purchase-date').value='';const today=new Date();today.setHours(0,0,0,0);const future=rows.filter(t=>new Date(t.tx_date)>=today);el('purchase-form').hidden=!future.length;el('purchase-cancel').hidden=!future.length;el('purchase-lines').innerHTML=rows.map(t=>`<p>${t.installment_number}/${t.installment_count} • ${new Date(t.tx_date).toLocaleDateString('pt-BR')} • <strong class="sensitive-data">${money(t.amount_from,t.asset_from)}</strong> ${new Date(t.tx_date)<today?'• histórico preservado':''}</p>`).join('');this.app.modals.openSheet('purchase-manager-sheet')}
 }
