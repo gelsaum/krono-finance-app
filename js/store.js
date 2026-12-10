@@ -10,6 +10,7 @@ import { enhancedMethods } from './financialStore.js';
 import { billingMethods } from './billing.js';
 import { invoicePeriod } from './finance.js';
 import { normalizeBankProfile } from './utils/bankProfiles.js';
+import { getLanguage, normalizeLanguage, setLanguage as setI18nLanguage } from './utils/i18n.js';
 
 // Predefined Categories
 export const DEFAULT_CATEGORIES = [
@@ -291,6 +292,7 @@ class Store {
   loadState() {
     const defaultSettings = {
       baseCurrency: 'PYG',
+      language: getLanguage(),
       includeCryptoHold: false,
       privacyMode: false,
       authEnabled: false,
@@ -351,6 +353,9 @@ class Store {
     this.reconcileCreditCards();
     this.rollFixedExpenses();
     this.initCardCycles();
+    if (this.settings?.language) {
+      setI18nLanguage(this.settings.language);
+    }
     for (const c of this.customCurrencies) {
       if (!ratesEngine.rates[c.symbol] && c.priceUsd > 0) {
         ratesEngine.rates[c.symbol] = 1 / c.priceUsd;
@@ -729,6 +734,14 @@ class Store {
     this.save();
   }
 
+  setLanguage(lang) {
+    const normalized = normalizeLanguage(lang);
+    this.settings.language = normalized;
+    setI18nLanguage(normalized);
+    this.save();
+    return normalized;
+  }
+
   // --- Fixed Expenses API ---
   addFixedExpense(item) {
     const rawDay = parseInt(item.due_day, 10);
@@ -915,6 +928,7 @@ class Store {
         ratesEngine.customCryptoPrices = {};
         const defaultImportedSettings = {
           baseCurrency: 'PYG',
+          language: getLanguage(),
           includeCryptoHold: false,
           privacyMode: false,
           authEnabled: false,
@@ -922,6 +936,7 @@ class Store {
           bankProfiles: []
         };
         this.settings = { ...defaultImportedSettings, ...(data.settings || {}) };
+        setI18nLanguage(this.settings.language);
         if (data.customCurrencies) {
           this.customCurrencies = data.customCurrencies;
           for (const c of this.customCurrencies) {

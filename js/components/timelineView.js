@@ -7,6 +7,7 @@ import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
 import { addMonthsClamped } from '../finance.js';
 import { escapeHtml, formatCurrency, formatTimelineDate, formatTime, monthKey } from '../utils/formatters.js';
+import { getLocale, t } from '../utils/i18n.js';
 
 export class TimelineView {
   constructor(app) {
@@ -169,9 +170,9 @@ export class TimelineView {
     if (summaryEl) {
       summaryEl.classList.toggle('hide', !selectedMonth);
       if (selectedMonth) {
-        const label = new Date(`${selectedMonth}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
+        const label = new Date(`${selectedMonth}-15T12:00:00`).toLocaleDateString(getLocale(), { month: 'short', year: 'numeric' });
         summaryEl.innerHTML =
-          `<span class="period-summary-title">${escapeHtml(label)} • ${filtered.length} lanç.</span>` +
+          `<span class="period-summary-title">${escapeHtml(label)} • ${filtered.length} ${escapeHtml(t('timeline.entries_short'))}</span>` +
           `<span class="period-summary-vals">` +
             `<span class="text-emerald sensitive-data">+${escapeHtml(formatCurrency(periodIncome, baseCurr))}</span>` +
             `<span class="text-rose sensitive-data">-${escapeHtml(formatCurrency(periodExpense, baseCurr))}</span>` +
@@ -183,7 +184,7 @@ export class TimelineView {
       listEl.innerHTML = `
         <div class="empty-state">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></svg>
-          <p>${selectedMonth ? 'Nenhum lançamento neste mês.' : 'Nenhuma transação encontrada.'}</p>
+          <p>${escapeHtml(selectedMonth ? t('timeline.empty_month') : t('timeline.empty'))}</p>
         </div>
       `;
       return;
@@ -207,7 +208,7 @@ export class TimelineView {
     for (const [dateKey, txs] of groups) {
       const baseHeader = formatTimelineDate(dateKey);
       const groupYear = new Date(dateKey).getFullYear();
-      const groupHeader = (groupYear !== currentYear && baseHeader !== 'Hoje' && baseHeader !== 'Ontem')
+      const groupHeader = (groupYear !== currentYear && baseHeader !== t('date.today') && baseHeader !== t('date.yesterday'))
         ? `${baseHeader} ${groupYear}`
         : baseHeader;
 
@@ -223,7 +224,7 @@ export class TimelineView {
         const accTo = accMap.get(tx.account_to_id);
         const accountName = isSwap && accFrom && accTo
           ? `${accFrom.name} → ${accTo.name}`
-          : (accFrom || accTo)?.name || 'Conta Geral';
+          : (accFrom || accTo)?.name || t('timeline.general_account');
 
         const amountSign = isExpense ? '-' : (isIncome ? '+' : '');
         const amountClass = isExpense ? 'is-expense' : (isIncome ? 'is-income' : 'is-swap');
@@ -239,7 +240,7 @@ export class TimelineView {
           baseSubText = `≈ ${escapeHtml(formatCurrency(baseVal, baseCurr))}`;
         }
 
-        const details = isSwap ? '<div class="tx-transfer-detail sensitive-data">Recebido: '+escapeHtml(formatCurrency(tx.amount_to,tx.asset_to))+' • Câmbio efetivo: 1 '+escapeHtml(tx.asset_from)+' = '+Number(tx.amount_to/tx.amount_from).toLocaleString('pt-BR',{maximumFractionDigits:8})+' '+escapeHtml(tx.asset_to)+(tx.fee_amount>0?' • Tarifa: '+escapeHtml(formatCurrency(tx.fee_amount,tx.asset_from)):'')+'</div>' : '';
+        const details = isSwap ? `<div class="tx-transfer-detail sensitive-data">${escapeHtml(t('timeline.received'))} `+escapeHtml(formatCurrency(tx.amount_to,tx.asset_to))+` • ${escapeHtml(t('timeline.fx_effective'))} 1 `+escapeHtml(tx.asset_from)+' = '+Number(tx.amount_to/tx.amount_from).toLocaleString(getLocale(),{maximumFractionDigits:8})+' '+escapeHtml(tx.asset_to)+(tx.fee_amount>0?` • ${escapeHtml(t('timeline.fee'))} `+escapeHtml(formatCurrency(tx.fee_amount,tx.asset_from)):'')+'</div>' : '';
         const tagsHtml = (tx.tags || []).map(t => `<span class="tx-tag-badge">${escapeHtml(t)}</span>`).join('');
         const extraBadges = [
           details,

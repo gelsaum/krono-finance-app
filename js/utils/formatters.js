@@ -2,6 +2,8 @@
    FORMATTERS & UTILS (FORMATTERS.JS)
    ========================================================================== */
 
+import { getLocale, t } from './i18n.js';
+
 export const CURRENCY_SYMBOLS = {
   BRL: 'R$',
   USD: '$',
@@ -66,8 +68,6 @@ const PYG_FMT = new Intl.NumberFormat('es-PY');
 const BRL_FMT = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const USD_FMT = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const CRYPTO_FMT = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
-const TIMELINE_DATE_FMT = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' });
-const TIME_FMT = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
 /**
  * Format an amount in the specified asset / currency
@@ -121,17 +121,17 @@ export function formatTimelineDate(dateStr) {
   yesterday.setDate(now.getDate() - 1);
   const isYesterday = date.toDateString() === yesterday.toDateString();
 
-  if (isToday) return 'Hoje';
-  if (isYesterday) return 'Ontem';
+  if (isToday) return t('date.today');
+  if (isYesterday) return t('date.yesterday');
 
-  return TIMELINE_DATE_FMT.format(date).replace('.', '');
+  return new Intl.DateTimeFormat(getLocale(), { day: '2-digit', month: 'short' }).format(date).replace('.', '');
 }
 
 /**
  * Format time e.g. "14:35"
  */
 export function formatTime(dateStr) {
-  return TIME_FMT.format(new Date(dateStr));
+  return new Intl.DateTimeFormat(getLocale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(dateStr));
 }
 
 /**

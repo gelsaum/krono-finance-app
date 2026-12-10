@@ -70,7 +70,7 @@ const MUTATE_DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempot
 export function createKronoMcpServer(runtime) {
   const server = new McpServer({
     name: 'krono-finance',
-    version: '1.8.4'
+    version: '1.8.7'
   });
 
   // 1. Read-only query tools
@@ -315,11 +315,11 @@ export function createKronoMcpServer(runtime) {
   registerJsonTool(server, runtime, {
     name: 'krono_manage_account',
     title: 'Gerenciar Contas e Cartões',
-    description: 'Cria, edita (nome/limite), arquiva ou reativa contas bancárias, carteiras cripto e cartões.',
+    description: 'Cria, edita (nome, tipo, moeda quando sem lançamentos, limite e fechamento/vencimento), arquiva, reativa ou exclui contas bancárias, carteiras cripto e cartões.',
     mode: 'write',
     inputSchema: {
-      action: z.enum(['create', 'update', 'archive', 'unarchive']),
-      id: z.string().optional().describe('ID da conta (obrigatório em update/archive/unarchive).'),
+      action: z.enum(['create', 'update', 'archive', 'unarchive', 'delete']),
+      id: z.string().optional().describe('ID da conta (obrigatório em update/archive/unarchive/delete).'),
       name: z.string().optional().describe('Nome da conta.'),
       type: z.enum(['FIAT_BANK', 'CASH', 'CRYPTO_WALLET', 'CREDIT_CARD']).optional(),
       default_currency: z.string().optional(),
@@ -327,7 +327,9 @@ export function createKronoMcpServer(runtime) {
       include_in_daily_balance: z.boolean().optional(),
       credit_limit: z.number().positive().optional(),
       due_day: z.number().int().min(1).max(31).optional(),
-      closing_day: z.number().int().min(1).max(31).optional()
+      closing_day: z.number().int().min(1).max(31).optional(),
+      invert_balance_to_debt: z.boolean().optional().describe('Ao converter conta com saldo positivo em cartão, converte o saldo em fatura em aberto.'),
+      delete_transactions: z.boolean().optional().describe('Em action=delete, confirma exclusão dos lançamentos vinculados à conta.')
     },
     annotations: MUTATE_ADD,
     handler: (ctx, args) => manageAccount(ctx, args)

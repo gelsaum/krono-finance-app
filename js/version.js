@@ -1,6 +1,33 @@
-export const APP_VERSION = '1.8.4';
+export const APP_VERSION = '1.8.7';
 
 export const APP_RELEASE_NOTES = [
+ {
+  version: '1.8.7',
+  date: '2026-12-10',
+  title: 'Merge automático em conflitos de sincronização (2+ aparelhos)',
+  items: [
+   'Quando dois celulares conectados à mesma chave lançam ao mesmo tempo (ou voltam do modo offline), o KRONO mescla automaticamente os novos lançamentos e contas no conflito 409 sem perder dados de nenhum aparelho.'
+  ]
+ },
+ {
+  version: '1.8.6',
+  date: '2026-12-09',
+  title: 'Seletor de idioma: Português, Español e English',
+  items: [
+   'Novo seletor rápido de idioma em Configurações (🇧🇷 PT / 🇪🇸 ES / 🇺🇸 EN) com troca instantânea na tela sem recarregar o app.',
+   'Tradução completa da navegação, Fast Pad, Carteiras, Safe-Spend, Extrato, Configurações e formatação de datas.'
+  ]
+ },
+ {
+  version: '1.8.5',
+  date: '2026-12-09',
+  title: 'Edição completa e exclusão segura de contas e cartões',
+  items: [
+   'Novo botão ✏️ Editar direto em cada card da aba Carteiras (bancos, cripto e cartões).',
+   'Agora é possível corrigir o tipo de custódia (ex.: Conta para Cartão de Crédito) e a moeda sempre que a conta ainda não tiver movimentos (travados automaticamente após o primeiro lançamento para proteger o histórico).',
+   'Exclusão permanente de conta ou cartão com proteção de backup automático, estorno em transferências e desvinculação segura de perfis bancários.'
+  ]
+ },
  {
   version: '1.8.4',
   date: '2026-12-06',

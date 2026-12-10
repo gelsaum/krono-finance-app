@@ -6,6 +6,7 @@
 import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
 import { escapeHtml, formatCurrency } from '../utils/formatters.js';
+import { t } from '../utils/i18n.js';
 
 export class VaultsView {
   constructor(app) {
@@ -139,22 +140,22 @@ export class VaultsView {
     if (deltaBadgeEl) {
       deltaBadgeEl.classList.remove('negative', 'neutral');
       if (deltaPercent > 0.05) {
-        deltaBadgeEl.textContent = `▲ +${deltaPercent.toFixed(2)}% este mês`;
+        deltaBadgeEl.textContent = `▲ ${t('vaults.this_month', { sign: '+', pct: deltaPercent.toFixed(2) })}`;
       } else if (deltaPercent < -0.05) {
         deltaBadgeEl.classList.add('negative');
-        deltaBadgeEl.textContent = `▼ ${deltaPercent.toFixed(2)}% este mês`;
+        deltaBadgeEl.textContent = `▼ ${t('vaults.this_month', { sign: '', pct: deltaPercent.toFixed(2) })}`;
       } else {
         deltaBadgeEl.classList.add('neutral');
-        deltaBadgeEl.textContent = `● 0.00% este mês`;
+        deltaBadgeEl.textContent = t('vaults.zero_month');
       }
     }
 
     if (deltaCaptionEl) {
       if (netFlowMonth !== 0) {
         const sign = netFlowMonth > 0 ? '+' : '';
-        deltaCaptionEl.textContent = `Fluxo líquido: ${sign}${formatCurrency(netFlowMonth, baseCurr)}`;
+        deltaCaptionEl.textContent = t('vaults.net_flow', { sign, val: formatCurrency(netFlowMonth, baseCurr) });
       } else {
-        deltaCaptionEl.textContent = 'Sem movimentação no mês';
+        deltaCaptionEl.textContent = t('vaults.no_movement');
       }
     }
 
@@ -175,14 +176,15 @@ export class VaultsView {
       const icon = acc.type === 'CASH' ? '💵' : '🏦';
       const balanceEntries = Object.entries(acc.balances || {});
 
+      const typeLabel = acc.type === 'CASH' ? t('vaults.type_cash') : t('vaults.type_bank');
       return `
-        <div class="account-card" data-id="${escapeHtml(acc.id)}">
+        <div class="account-card${acc.archived ? ' is-archived' : ''}" data-id="${escapeHtml(acc.id)}">
           <div class="card-main-row">
             <div class="account-brand-info">
               <div class="account-icon-wrapper">${escapeHtml(icon)}</div>
               <div class="account-name-group">
                 <h3>${escapeHtml(acc.name)}</h3>
-                <span class="account-type-tag">${acc.type === 'CASH' ? 'Espécie / Físico' : 'Banco Fiduciário'}</span>
+                <span class="account-type-tag">${escapeHtml(typeLabel)}${acc.archived ? ` • ${escapeHtml(t('vaults.archived'))}` : ''}</span>
               </div>
             </div>
             <div class="account-balance-group">
@@ -192,7 +194,10 @@ export class VaultsView {
               ` : ''}
             </div>
           </div>
-          ${!acc.archived ? `<button type="button" class="btn-secondary account-action" data-reconcile="${escapeHtml(acc.id)}">Conferir saldo</button>` : ''}
+          <div class="account-card-actions">
+            ${!acc.archived ? `<button type="button" class="btn-secondary account-action" data-reconcile="${escapeHtml(acc.id)}">${escapeHtml(t('vaults.reconcile'))}</button>` : ''}
+            <button type="button" class="btn-secondary account-edit-btn" data-edit-account="${escapeHtml(acc.id)}" aria-label="${escapeHtml(t('vaults.edit'))} ${escapeHtml(acc.name)}">${escapeHtml(t('vaults.edit'))}</button>
+          </div>
         </div>
       `;
     }).join('');
@@ -210,19 +215,20 @@ export class VaultsView {
       const icon = isCold ? '🔒' : '🪙';
       const balanceEntries = Object.entries(acc.balances || {});
 
+      const cryptoLabel = isCold ? t('vaults.type_cold') : t('vaults.type_hot');
       return `
-        <div class="account-card" data-id="${escapeHtml(acc.id)}">
+        <div class="account-card${acc.archived ? ' is-archived' : ''}" data-id="${escapeHtml(acc.id)}">
           <div class="card-main-row">
             <div class="account-brand-info">
               <div class="account-icon-wrapper">${escapeHtml(icon)}</div>
               <div class="account-name-group">
                 <h3>${escapeHtml(acc.name)}</h3>
-                <span class="account-type-tag">${isCold ? 'Cold Storage (Hold)' : 'Hot Wallet / Cripto Giro'}</span>
+                <span class="account-type-tag">${escapeHtml(cryptoLabel)}${acc.archived ? ` • ${escapeHtml(t('vaults.archived'))}` : ''}</span>
               </div>
             </div>
             <div class="account-balance-group">
               <div class="account-balance-val sensitive-data">${escapeHtml(formatCurrency(acc.totalBase, baseCurr))}</div>
-              <div class="account-balance-sub text-cyan">${balanceEntries.length} tokens</div>
+              <div class="account-balance-sub text-cyan">${escapeHtml(t('vaults.tokens', { count: balanceEntries.length }))}</div>
             </div>
           </div>
           <div class="token-breakdown-row">
@@ -237,7 +243,10 @@ export class VaultsView {
               `;
             }).join('')}
           </div>
-          ${!acc.archived ? `<button type="button" class="btn-secondary account-action" data-reconcile="${escapeHtml(acc.id)}">Conferir saldo</button>` : ''}
+          <div class="account-card-actions">
+            ${!acc.archived ? `<button type="button" class="btn-secondary account-action" data-reconcile="${escapeHtml(acc.id)}">${escapeHtml(t('vaults.reconcile'))}</button>` : ''}
+            <button type="button" class="btn-secondary account-edit-btn" data-edit-account="${escapeHtml(acc.id)}" aria-label="${escapeHtml(t('vaults.edit'))} ${escapeHtml(acc.name)}">${escapeHtml(t('vaults.edit'))}</button>
+          </div>
         </div>
       `;
     }).join('');
@@ -247,8 +256,8 @@ export class VaultsView {
     const totalEl = document.getElementById('credit-group-total');
     if (totalEl) {
       totalEl.innerHTML = `
-        <span class="text-rose" title="Total em Faturas Abertas">${escapeHtml(formatCurrency(totalInvoice, baseCurr))}</span>
-        <span style="font-size: 0.72rem; color: var(--emerald-neon); font-weight: 600; margin-left: 6px;">(Livre: ${escapeHtml(formatCurrency(totalAvailable, baseCurr))})</span>
+        <span class="text-rose">${escapeHtml(formatCurrency(totalInvoice, baseCurr))}</span>
+        <span style="font-size: 0.72rem; color: var(--emerald-neon); font-weight: 600; margin-left: 6px;">(${escapeHtml(t('vaults.free'))} ${escapeHtml(formatCurrency(totalAvailable, baseCurr))})</span>
       `;
     }
 
@@ -262,12 +271,12 @@ export class VaultsView {
       const percentUsed = limit > 0 ? Math.min(100, Math.round((invoice / limit) * 100)) : 0;
       const percentFree = 100 - percentUsed;
 
-      const closingText = acc.closing_day ? `Fecha dia ${acc.closing_day}` : null;
-      const dueText = acc.due_day ? `Vence dia ${acc.due_day}` : (acc.due_date ? `Vencimento: ${acc.due_date}` : 'Vence dia 15');
+      const closingText = acc.closing_day ? t('vaults.closes_day', { day: acc.closing_day }) : null;
+      const dueText = acc.due_day ? t('vaults.due_day', { day: acc.due_day }) : (acc.due_date ? t('vaults.due_label', { date: acc.due_date }) : t('vaults.due_day', { day: 15 }));
       const datesDisplay = closingText ? `${closingText} • ${dueText}` : dueText;
 
       return `
-        <div class="account-card" data-id="${escapeHtml(acc.id)}">
+        <div class="account-card${acc.archived ? ' is-archived' : ''}" data-id="${escapeHtml(acc.id)}">
           <div class="card-main-row">
             <div class="account-brand-info">
               <div class="account-icon-wrapper" style="background: rgba(244, 63, 94, 0.12); color: var(--rose-neon);">💳</div>
@@ -275,34 +284,37 @@ export class VaultsView {
                 <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px;">
                   <h3 style="margin: 0;">${escapeHtml(acc.name)}</h3>
                   <span class="account-type-tag" style="background: rgba(16, 185, 129, 0.12); color: var(--emerald-neon); border: 1px solid rgba(16, 185, 129, 0.25); font-weight: 700; padding: 2px 7px; border-radius: 6px; font-size: 0.68rem;">
-                    ${percentFree}% Livre
+                    ${escapeHtml(t('vaults.free_pct', { pct: percentFree }))}${acc.archived ? ` • ${escapeHtml(t('vaults.archived'))}` : ''}
                   </span>
                 </div>
                 <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 3px;">
-                  Limite Total: <strong style="color: var(--text-secondary);">${escapeHtml(formatCurrency(limit, acc.default_currency))}</strong>
+                  ${escapeHtml(t('vaults.total_limit'))} <strong style="color: var(--text-secondary);">${escapeHtml(formatCurrency(limit, acc.default_currency))}</strong>
                 </div>
               </div>
             </div>
             <div class="account-balance-group" style="text-align: right;">
               <div style="font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.6px; color: var(--emerald-neon); font-weight: 700;">
-                Disponível (Livre)
+                ${escapeHtml(t('vaults.available_free'))}
               </div>
               <div class="account-balance-val text-emerald sensitive-data" style="font-size: 1.18rem; font-weight: 800; color: #10b981; line-height: 1.2;">
                 ${escapeHtml(formatCurrency(available, acc.default_currency))}
               </div>
               <div class="account-balance-sub text-rose sensitive-data" style="font-size: 0.74rem; font-weight: 600; margin-top: 2px;">
-                Dívida total: ${escapeHtml(formatCurrency(invoice, acc.default_currency))}
+                ${escapeHtml(t('vaults.total_debt'))} ${escapeHtml(formatCurrency(invoice, acc.default_currency))}
               </div>
             </div>
           </div>
-          <button type="button" class="btn-secondary account-action" data-open-invoices="${escapeHtml(acc.id)}">Ver faturas e registrar pagamento</button>
+          <div class="account-card-actions">
+            ${!acc.archived ? `<button type="button" class="btn-secondary account-action" data-open-invoices="${escapeHtml(acc.id)}">${escapeHtml(t('vaults.view_invoices'))}</button>` : ''}
+            <button type="button" class="btn-secondary account-edit-btn" data-edit-account="${escapeHtml(acc.id)}" aria-label="${escapeHtml(t('vaults.edit'))} ${escapeHtml(acc.name)}">${escapeHtml(t('vaults.edit'))}</button>
+          </div>
           <div class="card-limit-progress-bar" style="height: 7px; background: rgba(16, 185, 129, 0.18); border-radius: 999px; overflow: hidden; margin-top: 8px; border: 1px solid rgba(255,255,255,0.06);">
             <div class="card-limit-fill" style="width: ${percentUsed}%; background: linear-gradient(90deg, #f43f5e, #fb7185); height: 100%; border-radius: 999px;"></div>
           </div>
           <div class="card-dates-row" style="margin-top: 6px; font-size: 0.73rem;">
             <span>
-              <span style="color: var(--text-muted);">Gasto:</span> <strong style="color: ${percentUsed > 80 ? 'var(--rose-neon)' : 'var(--text-secondary)'};">${percentUsed}%</strong> 
-              • <span style="color: var(--emerald-neon); font-weight: 600;">Livre: ${escapeHtml(formatCurrency(available, acc.default_currency))}</span>
+              <span style="color: var(--text-muted);">${escapeHtml(t('vaults.spent'))}</span> <strong style="color: ${percentUsed > 80 ? 'var(--rose-neon)' : 'var(--text-secondary)'};">${percentUsed}%</strong> 
+              • <span style="color: var(--emerald-neon); font-weight: 600;">${escapeHtml(t('vaults.free'))} ${escapeHtml(formatCurrency(available, acc.default_currency))}</span>
             </span>
             <span style="color: var(--text-muted); font-weight: 500;">${escapeHtml(datesDisplay)}</span>
           </div>

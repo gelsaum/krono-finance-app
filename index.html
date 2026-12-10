@@ -30,7 +30,7 @@
     <div class="lock-card">
       <div class="lock-brand-icon">⚡</div>
       <h2 class="lock-title">KRONO Finance</h2>
-      <p id="lock-subtitle" class="lock-subtitle">Digite seu PIN de 4 dígitos para desbloquear</p>
+      <p id="lock-subtitle" class="lock-subtitle" data-i18n="lock.subtitle">Digite seu PIN de 4 dígitos para desbloquear</p>
 
       <!-- PIN Indicator Dots -->
       <div id="pin-dots-container" class="pin-dots-container">
@@ -56,24 +56,24 @@
         <button type="button" class="pin-key-btn pin-key-backspace" data-key="BACKSPACE" title="Apagar">⌫</button>
       </div>
 
-      <div id="lock-error-msg" class="lock-error-msg hide">PIN incorreto. Tente novamente.</div>
+      <div id="lock-error-msg" class="lock-error-msg hide" data-i18n="lock.error">PIN incorreto. Tente novamente.</div>
     </div>
   </div>
 
   <!-- Centered Mobile App Install Overlay -->
   <div id="install-prompt-overlay" class="install-overlay hide" role="dialog" aria-modal="true" aria-labelledby="install-overlay-title">
     <div class="install-overlay-card">
-      <div class="install-overlay-badge">PWA • ACESSO RÁPIDO NO CELULAR</div>
+      <div class="install-overlay-badge" data-i18n="install.badge">PWA • ACESSO RÁPIDO NO CELULAR</div>
       <div class="install-overlay-icon">⚡</div>
-      <h2 id="install-overlay-title" class="install-overlay-title">Instale o KRONO no seu celular</h2>
-      <p id="install-overlay-desc" class="install-overlay-desc">
+      <h2 id="install-overlay-title" class="install-overlay-title" data-i18n="install.title">Instale o KRONO no seu celular</h2>
+      <p id="install-overlay-desc" class="install-overlay-desc" data-i18n="install.desc">
         Abra direto da tela inicial em tela cheia, funcione mesmo sem internet e mantenha seus dados privados neste aparelho.
       </p>
       <div id="install-overlay-steps" class="install-overlay-steps hide"></div>
-      <button type="button" id="install-overlay-cta" class="install-overlay-cta">
+      <button type="button" id="install-overlay-cta" class="install-overlay-cta" data-i18n="install.cta">
         📲 Instalar aplicativo agora
       </button>
-      <button type="button" id="install-overlay-dismiss" class="install-overlay-dismiss">
+      <button type="button" id="install-overlay-dismiss" class="install-overlay-dismiss" data-i18n="install.dismiss">
         Continuar no navegador por enquanto
       </button>
     </div>
@@ -97,15 +97,15 @@
 
       <div class="header-actions">
         <!-- Live Rates Refresh Trigger -->
-        <button id="refresh-rates-header-btn" class="icon-button" title="Atualizar Cotações Cripto & Moedas" aria-label="Atualizar Cotações">
+        <button id="refresh-rates-header-btn" class="icon-button" title="Atualizar Cotações Cripto & Moedas" data-i18n-title="header.refresh_title" aria-label="Atualizar Cotações">
           <svg class="refresh-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
         </button>
         <!-- Privacy Blur Mode Toggle -->
-        <button id="privacy-toggle-btn" class="icon-button" title="Modo Privacidade (Ocultar Saldos)" aria-label="Modo Privacidade">
+        <button id="privacy-toggle-btn" class="icon-button" title="Modo Privacidade (Ocultar Saldos)" data-i18n-title="header.privacy_title" aria-label="Modo Privacidade">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
         </button>
         <!-- Settings & Backup Trigger -->
-        <button id="settings-btn" class="icon-button" title="Backup & Configurações" aria-label="Configurações">
+        <button id="settings-btn" class="icon-button" title="Backup & Configurações" data-i18n-title="header.settings_title" aria-label="Configurações">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
       </div>
@@ -122,16 +122,16 @@
           
           <!-- Transaction Type Switcher -->
           <div class="tx-type-selector">
-            <button class="tx-type-btn active" data-type="EXPENSE">Despesa</button>
-            <button class="tx-type-btn" data-type="INCOME">Receita</button>
-            <button class="tx-type-btn" data-type="SWAP">Troca</button>
+            <button class="tx-type-btn active" data-type="EXPENSE" data-i18n="fastpad.type_expense">Despesa</button>
+            <button class="tx-type-btn" data-type="INCOME" data-i18n="fastpad.type_income">Receita</button>
+            <button class="tx-type-btn" data-type="SWAP" data-i18n="fastpad.type_swap">Troca</button>
           </div>
 
           <!-- Smart Voice & NLP Command Input -->
           <div class="ai-nlp-bar">
             <div class="ai-icon-badge">IA</div>
-            <input type="text" id="ai-nlp-input" class="ai-nlp-input" placeholder="Digite ou fale: 'Almoço 45 mil guaranis banco Atlas'...">
-            <button id="mic-voice-btn" class="mic-voice-btn" title="Falar comando de voz">
+            <input type="text" id="ai-nlp-input" class="ai-nlp-input" placeholder="Digite ou fale: 'Almoço 45 mil guaranis banco Atlas'..." data-i18n-placeholder="fastpad.nlp_placeholder">
+            <button id="mic-voice-btn" class="mic-voice-btn" title="Falar comando de voz" data-i18n-title="fastpad.voice_title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
             </button>
           </div>
@@ -158,7 +158,7 @@
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
               </button>
               <div class="note-input-wrapper">
-                <input type="text" id="fastpad-note-input" class="note-input" placeholder="Nota rápida ou descrição...">
+                <input type="text" id="fastpad-note-input" class="note-input" placeholder="Nota rápida ou descrição..." data-i18n-placeholder="fastpad.note_placeholder">
               </div>
             </div>
 
@@ -201,7 +201,7 @@
 
           <!-- Instant Submit Action -->
           <button id="fastpad-submit-btn" class="submit-action-btn btn-expense">
-            <span>Registrar Lançamento</span>
+            <span id="fastpad-submit-label" data-i18n="fastpad.submit_default">Registrar Lançamento</span>
             <span class="speed-tag">&lt; 3s</span>
           </button>
 
@@ -217,7 +217,7 @@
           <!-- Hero Portfolio Card with 1-Click Base Currency Toggle -->
           <div class="vaults-hero-card">
             <div class="vaults-hero-top">
-              <span class="hero-label">Patrimônio Líquido Total</span>
+              <span class="hero-label" data-i18n="vaults.hero_label">Patrimônio Líquido Total</span>
               <div class="base-currency-toggle">
                 <button class="curr-toggle-btn active" data-curr="PYG">PYG</button>
                 <button class="curr-toggle-btn" data-curr="USD">USD</button>
@@ -239,8 +239,8 @@
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
               </div>
               <div class="liquidity-text">
-                <h4>Switch de Liquidez</h4>
-                <p>Incluir stablecoins de carteiras Hold no saldo livre</p>
+                <h4 data-i18n="vaults.liquidity_title">Switch de Liquidez</h4>
+                <p data-i18n="vaults.liquidity_desc">Incluir stablecoins de carteiras Hold no saldo livre</p>
               </div>
             </div>
             <label class="switch">
@@ -253,9 +253,9 @@
           <div class="vault-group-section">
             <div class="vault-group-header">
               <div class="group-title">
-                <span>🏦 Contas Tradicionais</span>
+                <span data-i18n="vaults.fiat_group">🏦 Contas Tradicionais</span>
                 <span class="group-badge">Fiat</span>
-                <button id="btn-quick-add-bank" class="btn-add-mini" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 6px;">＋ Novo Banco</button>
+                <button id="btn-quick-add-bank" class="btn-add-mini" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 6px;" data-i18n="vaults.quick_add_bank">＋ Novo Banco</button>
               </div>
               <span id="fiat-group-total" class="group-total sensitive-data">R$ 0,00</span>
             </div>
@@ -268,7 +268,7 @@
           <div class="vault-group-section">
             <div class="vault-group-header">
               <div class="group-title">
-                <span>🪙 Cripto Wallets & Custódia</span>
+                <span data-i18n="vaults.crypto_group">🪙 Cripto Wallets & Custódia</span>
                 <span class="group-badge">Web3</span>
               </div>
               <span id="crypto-group-total" class="group-total sensitive-data">R$ 0,00</span>
@@ -282,8 +282,8 @@
           <div class="vault-group-section">
             <div class="vault-group-header">
               <div class="group-title">
-                <span>💳 Cartões de Crédito</span>
-                <span class="group-badge">Faturas</span>
+                <span data-i18n="vaults.credit_group">💳 Cartões de Crédito</span>
+                <span class="group-badge" data-i18n="vaults.credit_badge">Faturas</span>
               </div>
               <span id="credit-group-total" class="group-total sensitive-data text-rose">R$ 0,00</span>
             </div>
@@ -295,7 +295,7 @@
           <!-- Add Account Action -->
           <button id="add-account-btn" class="add-account-btn">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            <span>Nova Conta, Carteira ou Cartão</span>
+            <span data-i18n="vaults.add_account">Nova Conta, Carteira ou Cartão</span>
           </button>
 
         </div>
@@ -310,40 +310,40 @@
           <!-- Card Principal: Safe-to-Spend -->
           <div class="safe-spend-hero">
             <div class="safe-spend-top-row">
-              <div class="safe-spend-badge">🛡️ Safe-to-Spend (Saldo Livre Real)</div>
+              <div class="safe-spend-badge" data-i18n="dash.safe_badge">🛡️ Safe-to-Spend (Saldo Livre Real)</div>
               <button id="refresh-rates-hero-btn" class="refresh-rates-pill-btn" title="Atualizar cotações ao vivo" type="button">
                 <svg class="refresh-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-                <span id="refresh-rates-label" class="refresh-label">Atualizar</span>
+                <span id="refresh-rates-label" class="refresh-label" data-i18n="dash.refresh">Atualizar</span>
               </button>
             </div>
             <div id="safe-spend-amount-val" class="safe-spend-amount sensitive-data">R$ 0,00</div>
             <div class="safe-spend-formula-caption">
-              <span>(Fiat + Stablecoins) − Fixos Pendentes − Faturas</span>
+              <span data-i18n="dash.formula">(Fiat + Stablecoins) − Fixos Pendentes − Faturas</span>
             </div>
 
             <!-- Formula Breakdown -->
             <div class="safe-spend-breakdown-row">
               <div class="breakdown-item">
-                <span class="breakdown-label">Saldo Fiat</span>
+                <span class="breakdown-label" data-i18n="dash.fiat_balance">Saldo Fiat</span>
                 <span id="safe-spend-breakdown-fiat" class="breakdown-val sensitive-data">R$ 0,00</span>
               </div>
               <div class="breakdown-item">
-                <span class="breakdown-label">Stablecoins Giro</span>
+                <span class="breakdown-label" data-i18n="dash.stable_balance">Stablecoins Giro</span>
                 <span id="safe-spend-breakdown-stable" class="breakdown-val sensitive-data">R$ 0,00</span>
               </div>
               <div class="breakdown-item" id="manage-fixed-hero-btn" style="cursor: pointer;" title="Clique para gerenciar despesas fixas">
-                <span class="breakdown-label">Fixos do Mês ⚙️</span>
+                <span class="breakdown-label" data-i18n="dash.fixed_month">Fixos do Mês ⚙️</span>
                 <span id="safe-spend-breakdown-fixed" class="breakdown-val val-minus sensitive-data">-Gs. 0</span>
               </div>
             </div>
 
             <div class="breakdown-item" style="margin-bottom: 16px;">
-              <span class="breakdown-label">Faturas de cartões</span>
+              <span class="breakdown-label" data-i18n="dash.card_invoices">Faturas de cartões</span>
               <span id="safe-spend-breakdown-cards" class="breakdown-val sensitive-data">0</span>
             </div>
             <!-- Daily Safe Allowance -->
             <div class="daily-allowance-bar">
-              <span class="daily-allowance-title">Limite seguro sugerido:</span>
+              <span class="daily-allowance-title" data-i18n="dash.daily_limit">Limite seguro sugerido:</span>
               <span id="daily-allowance-val" class="daily-allowance-figure sensitive-data">R$ 0,00/dia</span>
             </div>
           </div>
@@ -352,7 +352,7 @@
           <div class="metrics-grid">
             <div class="metric-card">
               <div class="metric-header">
-                <span class="metric-label">Entradas Mês</span>
+                <span class="metric-label" data-i18n="dash.income_month">Entradas Mês</span>
                 <div class="metric-icon income">▲</div>
               </div>
               <div id="metric-income-val" class="metric-value text-emerald sensitive-data">Gs. 0</div>
@@ -360,7 +360,7 @@
 
             <div class="metric-card">
               <div class="metric-header">
-                <span class="metric-label">Saídas Mês</span>
+                <span class="metric-label" data-i18n="dash.expense_month">Saídas Mês</span>
                 <div class="metric-icon expense">▼</div>
               </div>
               <div id="metric-expense-val" class="metric-value text-rose sensitive-data">Gs. 0</div>
@@ -368,12 +368,12 @@
 
             <div class="metric-card" style="grid-column: span 2;">
               <div class="metric-header">
-                <span class="metric-label">Taxa de Poupança (Savings Rate)</span>
+                <span class="metric-label" data-i18n="dash.savings_rate">Taxa de Poupança (Savings Rate)</span>
                 <div class="metric-icon rate">⚡</div>
               </div>
               <div style="display: flex; align-items: baseline; justify-content: space-between;">
                 <div id="metric-savings-val" class="metric-value text-cyan">0%</div>
-                <span class="savings-rate-badge">Meta saudável: &gt; 25%</span>
+                <span class="savings-rate-badge" data-i18n="dash.savings_goal">Meta saudável: &gt; 25%</span>
               </div>
             </div>
           </div>
@@ -382,11 +382,11 @@
           <div class="section-card">
             <div class="fixed-expenses-header-row">
               <div class="section-title">
-                <span>📌 Despesas Fixas do Mês</span>
+                <span data-i18n="dash.fixed_title">📌 Despesas Fixas do Mês</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
                 <span id="fixed-expenses-summary-pill" class="fixed-expenses-summary-pill">Pendente: Gs. 0</span>
-                <button id="btn-add-fixed-expense" class="btn-add-mini">＋ Nova Fixa</button>
+                <button id="btn-add-fixed-expense" class="btn-add-mini" data-i18n="dash.add_fixed">＋ Nova Fixa</button>
               </div>
             </div>
             <div id="dashboard-fixed-expenses-list" class="fixed-expenses-list">
@@ -398,10 +398,10 @@
           <div class="section-card">
             <div class="section-header-row">
               <div class="section-title">
-                <span>📊 Top 5 Categorias de Gasto</span>
+                <span data-i18n="dash.top_categories">📊 Top 5 Categorias de Gasto</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px;">
-                <button id="manage-categories-btn" class="btn-add-mini">📂 Gerenciar Categorias</button>
+                <button id="manage-categories-btn" class="btn-add-mini" data-i18n="dash.manage_categories">📂 Gerenciar Categorias</button>
               </div>
             </div>
             <div id="dashboard-categories-list" class="categories-progress-list">
@@ -411,7 +411,7 @@
 
           <!-- Live Market Rates Ticker -->
           <div class="market-ticker-section">
-            <div style="font-size: 0.75rem; font-weight: 700; color: var(--text-muted); padding-left: 2px;">
+            <div style="font-size: 0.75rem; font-weight: 700; color: var(--text-muted); padding-left: 2px;" data-i18n="dash.market_ticker">
               Cotações de Mercado Disponíveis
             </div>
             <div id="market-ticker-row" class="ticker-scroll-row">
@@ -431,24 +431,24 @@
           <!-- Search Box -->
           <div class="timeline-search-box">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="text" id="timeline-search-input" class="timeline-search-input" placeholder="Buscar descrição, valor, conta, #tag ou data (ex: 04/12)...">
+            <input type="text" id="timeline-search-input" class="timeline-search-input" placeholder="Buscar descrição, valor, conta, #tag ou data (ex: 04/12)..." data-i18n-placeholder="timeline.search_placeholder">
           </div>
 
           <!-- Month / History Jump Bar -->
           <div class="timeline-period-bar">
-            <button type="button" id="timeline-prev-month" class="period-nav-btn" aria-label="Mês anterior" title="Mês anterior">‹</button>
+            <button type="button" id="timeline-prev-month" class="period-nav-btn" aria-label="Mês anterior" title="Mês anterior" data-i18n-title="timeline.prev_month" data-i18n-aria="timeline.prev_month">‹</button>
             <input type="month" id="timeline-month-input" class="timeline-month-input" aria-label="Filtrar histórico por mês">
-            <button type="button" id="timeline-next-month" class="period-nav-btn" aria-label="Próximo mês" title="Próximo mês">›</button>
-            <button type="button" id="timeline-all-dates-btn" class="filter-chip active" title="Mostrar todo o histórico">Todos</button>
+            <button type="button" id="timeline-next-month" class="period-nav-btn" aria-label="Próximo mês" title="Próximo mês" data-i18n-title="timeline.next_month" data-i18n-aria="timeline.next_month">›</button>
+            <button type="button" id="timeline-all-dates-btn" class="filter-chip active" title="Mostrar todo o histórico" data-i18n="timeline.all" data-i18n-title="timeline.all_history">Todos</button>
           </div>
 
           <!-- Filter Chips -->
           <div class="filter-tabs-row">
-            <button class="filter-chip active" data-filter="ALL">Todos</button>
-            <button class="filter-chip" data-filter="EXPENSE">Despesas</button>
-            <button class="filter-chip" data-filter="INCOME">Receitas</button>
-            <button class="filter-chip" data-filter="SWAP">Swaps</button>
-            <button type="button" id="open-statement-import-timeline" class="filter-chip stmt-import-chip" title="Importar extrato CSV ou OFX">📄 Importar</button>
+            <button class="filter-chip active" data-filter="ALL" data-i18n="timeline.all">Todos</button>
+            <button class="filter-chip" data-filter="EXPENSE" data-i18n="timeline.expenses">Despesas</button>
+            <button class="filter-chip" data-filter="INCOME" data-i18n="timeline.incomes">Receitas</button>
+            <button class="filter-chip" data-filter="SWAP" data-i18n="timeline.swaps">Swaps</button>
+            <button type="button" id="open-statement-import-timeline" class="filter-chip stmt-import-chip" title="Importar extrato CSV ou OFX" data-i18n="timeline.import">📄 Importar</button>
           </div>
 
           <div id="timeline-period-summary" class="timeline-period-summary hide"></div>
@@ -468,22 +468,22 @@
       <button class="nav-item active fastpad-highlight" data-tab="fastpad">
         <span class="nav-badge"></span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-        <span>Fast Pad</span>
+        <span data-i18n="nav.fastpad">Fast Pad</span>
       </button>
 
       <button class="nav-item" data-tab="vaults">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-        <span>Carteiras</span>
+        <span data-i18n="nav.vaults">Carteiras</span>
       </button>
 
       <button class="nav-item" data-tab="dashboard">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        <span>Safe-Spend</span>
+        <span data-i18n="nav.dashboard">Safe-Spend</span>
       </button>
 
       <button class="nav-item" data-tab="timeline">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
-        <span>Extrato</span>
+        <span data-i18n="nav.timeline">Extrato</span>
       </button>
     </nav>
 
@@ -650,64 +650,73 @@
     <div id="settings-sheet" class="bottom-sheet hide">
       <div class="sheet-drag-handle"></div>
       <div class="sheet-header">
-        <h3 class="sheet-title">Configurações & Backup</h3>
+        <h3 class="sheet-title" data-i18n="settings.title">Configurações & Backup</h3>
         <button class="sheet-close-btn">&times;</button>
       </div>
       <div style="display: flex; flex-direction: column; gap: 14px;">
+      <div class="lang-switcher-card">
+        <span class="lang-switcher-label" data-i18n="settings.language">🌐 Idioma do aplicativo</span>
+        <div class="lang-toggle-row" role="group" aria-label="Idioma">
+          <button type="button" class="lang-btn active" data-lang="pt-BR">🇧🇷 PT</button>
+          <button type="button" class="lang-btn" data-lang="es">🇪🇸 ES</button>
+          <button type="button" class="lang-btn" data-lang="en">🇺🇸 EN</button>
+        </div>
+      </div>
+
       <section style="padding: 0;">
-        <h4>Instalar no celular</h4>
+        <h4 data-i18n="settings.install_section">Instalar no celular</h4>
         <p id="install-app-status" style="font-size: .82rem; color: var(--text-secondary); margin: 10px 0;" role="status"></p>
-        <button id="install-app-btn" type="button" class="btn-primary" hidden>Instalar KRONO</button>
+        <button id="install-app-btn" type="button" class="btn-primary" data-i18n="settings.install_btn" hidden>Instalar KRONO</button>
       </section>
 
-        <p style="font-size: 0.8rem; color: var(--text-muted);">
+        <p style="font-size: 0.8rem; color: var(--text-muted);" data-i18n="settings.privacy_note">
           Seus lançamentos ficam neste dispositivo. Após a primeira abertura online da versão publicada, o app pode abrir offline. Exporte um backup antes de mudar de endereço ou dispositivo.
         </p>
 
         <!-- Security & PIN Lock Card -->
         <div class="settings-section-card">
           <div style="font-weight: 700; font-size: 0.85rem; color: #fff; display: flex; align-items: center; justify-content: space-between;">
-            <span style="display: flex; align-items: center; gap: 6px;">🔐 Proteção por PIN</span>
+            <span style="display: flex; align-items: center; gap: 6px;" data-i18n="settings.pin_title">🔐 Proteção por PIN</span>
             <span id="pin-status-badge" class="brand-badge">Desativado</span>
           </div>
-          <p style="font-size: 0.74rem; color: var(--text-muted); margin-top: 4px;">
+          <p style="font-size: 0.74rem; color: var(--text-muted); margin-top: 4px;" data-i18n="settings.pin_desc">
             Exige PIN numérico para abrir o app no navegador e visualizar seus saldos e despesas.
           </p>
           <div style="display: flex; gap: 8px; margin-top: 8px;">
-            <button type="button" id="btn-config-pin" class="btn-primary" style="flex: 1; padding: 8px; font-size: 0.8rem;">
+            <button type="button" id="btn-config-pin" class="btn-primary" style="flex: 1; padding: 8px; font-size: 0.8rem;" data-i18n="settings.pin_config">
               Configurar PIN
             </button>
-            <button type="button" id="btn-lock-now" class="btn-secondary" style="padding: 8px 12px; font-size: 0.8rem;" title="Bloquear tela agora">
+            <button type="button" id="btn-lock-now" class="btn-secondary" style="padding: 8px 12px; font-size: 0.8rem;" title="Bloquear tela agora" data-i18n="settings.pin_lock_now">
               🔒 Bloquear
             </button>
           </div>
         </div>
 
-        <button id="open-crypto-manager-btn" class="btn-secondary" style="display: flex; align-items: center; justify-content: center; gap: 8px;">
+        <button id="open-crypto-manager-btn" class="btn-secondary" style="display: flex; align-items: center; justify-content: center; gap: 8px;" data-i18n="settings.manage_crypto">
           🪙 Gerenciar Criptomoedas & Ativos
         </button>
 
-        <button id="open-categories-settings-btn" class="btn-secondary" style="display: flex; align-items: center; justify-content: center; gap: 8px;">
+        <button id="open-categories-settings-btn" class="btn-secondary" style="display: flex; align-items: center; justify-content: center; gap: 8px;" data-i18n="settings.manage_categories">
           📂 Gerenciar Categorias & Orçamentos
         </button>
 
         <button id="export-json-btn" class="btn-secondary" style="display: flex; align-items: center; justify-content: center; gap: 8px;">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          Exportar Backup Completo (JSON)
+          <span data-i18n="settings.export_json">Exportar Backup Completo (JSON)</span>
         </button>
 
         <label class="btn-secondary" style="display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          Restaurar Backup (JSON)
+          <span data-i18n="settings.restore_json">Restaurar Backup (JSON)</span>
           <input type="file" id="import-json-input" accept=".json" style="display: none;">
         </label>
 
         <!-- Data Reset & Clean Start -->
         <div style="border-top: 1px solid var(--border-subtle); padding-top: 12px; display: flex; flex-direction: column; gap: 8px;">
-          <button id="clear-all-data-btn" class="btn-primary" style="background: linear-gradient(135deg, #ff3366, #e11d48); font-size: 0.85rem; font-weight: 700; box-shadow: 0 4px 15px rgba(255, 51, 102, 0.35);">
+          <button id="clear-all-data-btn" class="btn-primary" style="background: linear-gradient(135deg, #ff3366, #e11d48); font-size: 0.85rem; font-weight: 700; box-shadow: 0 4px 15px rgba(255, 51, 102, 0.35);" data-i18n="settings.clear_all">
             🗑️ Limpar Tudo (Iniciar do Zero)
           </button>
-          <button id="reset-data-btn" class="btn-secondary" style="color: var(--text-muted); font-size: 0.78rem;">
+          <button id="reset-data-btn" class="btn-secondary" style="color: var(--text-muted); font-size: 0.78rem;" data-i18n="settings.reset_demo">
             Restaurar Dados Padrão de Demonstração
           </button>
         </div>

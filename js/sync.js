@@ -1,4 +1,5 @@
 import { store } from './store.js';
+import { mergeConflictingStates } from './utils/syncMerge.js';
 
 const SYNC_ENDPOINT = '/api/krono/state';
 const HEALTH_ENDPOINT = '/api/krono/health';
@@ -53,6 +54,7 @@ export class LocalSyncClient {
     this.dirty = readStorage(SYNC_DIRTY_STORAGE) === '1';
     this.hasConflict = false;
     this.mutationSeq = 0;
+    this.knownSyncedTxIds = new Set();
     this.sessionGen = 0;
     this.isApplyingRemote = false;
     this.isSyncing = false;
@@ -346,6 +348,7 @@ export class LocalSyncClient {
     try {
       const ok = store.importJSON(JSON.stringify(state));
       if (ok) {
+        this.knownSyncedTxIds = new Set((state.transactions || []).map(t => t.id));
         this.lastSyncedRevision = revision || null;
         this.lastSyncAt = new Date().toISOString();
         this.dirty = false;
@@ -399,7 +402,7 @@ export class LocalSyncClient {
     }
   }
 
-  async pushNow({ force = false } = {}) {
+  async pushNow({ force = false, mergeAttempt = 0 } = {}) {
     if (!this.enabled) return { ok: false };
     if (this.isSyncing) {
       this.schedulePush();
@@ -435,6 +438,20 @@ export class LocalSyncClient {
           this.setStatus(ok ? 'synced' : 'error');
           return { ok };
         }
+        if (conflict?.currentState && conflict?.currentRevision && mergeAttempt < 2) {
+          const mergeRes = mergeConflictingStates(conflict.currentState, state, this.knownSyncedTxIds);
+          if (mergeRes.ok && mergeRes.changed && this.applyRemoteState(mergeRes.merged, conflict.currentRevision)) {
+            this.knownSyncedTxIds = new Set((conflict.currentState.transactions || []).map(t => t.id));
+            this.dirty = true;
+            writeStorage(SYNC_DIRTY_STORAGE, '1');
+            this.isSyncing = false;
+            const retry = await this.pushNow({ force: false, mergeAttempt: mergeAttempt + 1 });
+            if (retry?.ok) {
+              this.app?.showToast?.('Sincronização mesclada automaticamente com outro aparelho.', 'info');
+            }
+            return retry;
+          }
+        }
         this.hasConflict = true;
         this.setStatus('error');
         this.app?.showToast?.(
@@ -460,6 +477,7 @@ export class LocalSyncClient {
 
       this.lastSyncedRevision = data.revision;
       this.lastSyncAt = new Date().toISOString();
+      this.knownSyncedTxIds = new Set((state.transactions || []).map(t => t.id));
       writeStorage(SYNC_REV_STORAGE, data.revision);
 
       if (this.mutationSeq === seqAtStart) {

@@ -71,7 +71,7 @@ export class Enhancements {
   el('pay-invoice-account').onchange=quote;el('pay-invoice-amount').oninput=quote;
   el('report-month').onchange=()=>this.renderReports();
   submit('income-forecast-form',()=>{const amount=number(el('forecast-amount').value,store.settings.baseCurrency);if(!Number.isFinite(amount)||amount<0)throw new Error('Informe um valor válido.');if(amount>0&&!el('forecast-date').value)throw new Error('Informe a data prevista.');store.settings.incomeForecast={amount,date:el('forecast-date').value,currency:store.settings.baseCurrency};store.save();this.renderReports();this.app.showToast('Previsão salva.','success')});
-  el('tab-vaults').addEventListener('click',event=>{const invoice=event.target.closest('[data-open-invoices]');if(invoice)this.openInvoices(invoice.dataset.openInvoices);const rec=event.target.closest('[data-reconcile]');if(rec)this.openReconcile(rec.dataset.reconcile)});
+  el('tab-vaults').addEventListener('click',event=>{const invoice=event.target.closest('[data-open-invoices]');if(invoice)this.openInvoices(invoice.dataset.openInvoices);const rec=event.target.closest('[data-reconcile]');if(rec)this.openReconcile(rec.dataset.reconcile);const editAcc=event.target.closest('[data-edit-account]');if(editAcc)this.app.maintenance?.openAccountEdit(editAcc.dataset.editAccount,{returnToManager:false})});
   window.addEventListener('krono-storage-error',()=>this.app.showToast('Não foi possível salvar. Exporte um backup e libere espaço.','error'));
  }
  openEdit(id){

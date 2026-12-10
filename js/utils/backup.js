@@ -49,6 +49,7 @@ export function validateBackup(data) {
   if (data.settings?.incomeForecast != null && (!object(data.settings.incomeForecast) || !number(data.settings.incomeForecast.amount) || data.settings.incomeForecast.amount<0 || !currency(data.settings.incomeForecast.currency) || !text(data.settings.incomeForecast.date) || (data.settings.incomeForecast.amount>0&&!/^\d{4}-\d{2}-\d{2}$/.test(data.settings.incomeForecast.date)))) return false;
   if (data.settings != null && (!object(data.settings) || !currency(data.settings.baseCurrency)
     || ['privacyMode','includeCryptoHold','authEnabled'].some(k => data.settings[k] != null && typeof data.settings[k] !== 'boolean')
+    || (data.settings.language != null && !['pt-BR','es','en'].includes(data.settings.language))
     || (data.settings.pinHash != null && !/^[a-f0-9]{64}$/.test(data.settings.pinHash)))) return false;
   return true;
 }

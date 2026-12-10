@@ -477,7 +477,13 @@ export function manageAccount(ctx, input) {
       if (!input.id) throw new Error('Informe o id da conta para atualizar.');
       return store.updateAccount(input.id, {
         name: input.name,
-        credit_limit: input.credit_limit
+        type: input.type,
+        default_currency: input.default_currency ? normalizeAsset(input.default_currency) : undefined,
+        credit_limit: input.credit_limit,
+        due_day: input.due_day,
+        closing_day: input.closing_day,
+        include_in_daily_balance: input.include_in_daily_balance,
+        invert_balance_to_debt: input.invert_balance_to_debt
       });
     }
     case 'archive':
@@ -485,6 +491,12 @@ export function manageAccount(ctx, input) {
       if (!input.id) throw new Error('Informe o id da conta.');
       store.archiveAccount(input.id, input.action === 'archive');
       return findAccount(store, input.id, 'Conta');
+    }
+    case 'delete': {
+      if (!input.id) throw new Error('Informe o id da conta para excluir.');
+      return store.deleteAccount(input.id, {
+        deleteTransactions: Boolean(input.delete_transactions)
+      });
     }
     default:
       throw new Error(`Ação de conta desconhecida: ${input.action}`);

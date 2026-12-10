@@ -1,6 +1,6 @@
 import { ratesEngine } from './rates.js';
 import { monthKey } from './utils/formatters.js';
-import { addMonthsClamped, periodDate } from './finance.js';
+import { addMonthsClamped, invoicePeriod, periodDate } from './finance.js';
 const EPS=1e-7;
 function indexFixedPayments(transactions,ignoreId=null){
   const map=new Map();
@@ -163,11 +163,112 @@ export const billingMethods={
   },
   updateAccount(id,data){
     const account=this.accounts.find(a=>a.id===id);if(!account)throw new Error('Conta não encontrada.');
-    const name=String(data.name||'').trim();if(!name)throw new Error('Informe um nome.');
-    if(account.type==='CREDIT_CARD'&&(!Number.isFinite(data.credit_limit)||data.credit_limit<=0))throw new Error('Informe um limite maior que zero.');
+    const name=String(data.name??account.name??'').trim();if(!name)throw new Error('Informe um nome.');
+    const validTypes=['FIAT_BANK','CASH','CRYPTO_WALLET','CREDIT_CARD'];
+    const nextType=data.type||account.type;
+    if(!validTypes.includes(nextType))throw new Error('Tipo de conta inválido.');
+    const nextCurr=String(data.default_currency||account.default_currency||'').trim().toUpperCase();
+    if(!/^[A-Z0-9]{2,20}$/.test(nextCurr))throw new Error('Moeda inválida.');
+    const linked=this.transactions.filter(t=>t.account_from_id===id||t.account_to_id===id);
+    const typeChanged=nextType!==account.type;
+    const currChanged=nextCurr!==account.default_currency;
+    if(currChanged&&linked.length>0)throw new Error('Não é possível mudar a moeda de uma conta que já possui lançamentos.');
+    if(typeChanged&&linked.length>0)throw new Error('Não é possível mudar o tipo de uma conta que já possui lançamentos.');
+
+    let validatedCard=null;
+    if(nextType==='CREDIT_CARD'){
+      const mismatch=linked.some(t=>(t.account_from_id===id&&t.asset_from!==nextCurr)||(t.account_to_id===id&&t.asset_to!==nextCurr));
+      if(mismatch)throw new Error('Esta conta possui lançamentos em outra moeda; ajuste-os antes de converter para Cartão de Crédito.');
+      const limit=Number(data.credit_limit??account.credit_limit);
+      if(!Number.isFinite(limit)||limit<=0)throw new Error('Informe um limite maior que zero.');
+      const rawDue=data.due_day??account.due_day??15;
+      const dueDay=Number(rawDue);
+      if(!Number.isInteger(dueDay)||dueDay<1||dueDay>31)throw new Error('Informe um dia de vencimento entre 1 e 31.');
+      const fallbackClose=dueDay>7?dueDay-7:28;
+      const rawClose=data.closing_day??account.closing_day??fallbackClose;
+      const closingDay=Number(rawClose);
+      if(!Number.isInteger(closingDay)||closingDay<1||closingDay>31)throw new Error('Informe um dia de fechamento entre 1 e 31.');
+      if(account.type!=='CREDIT_CARD'){
+        const hasOtherBalance=Object.entries(account.balances||{}).some(([asset,val])=>asset!==nextCurr&&asset!==account.default_currency&&Math.abs(Number(val)||0)>EPS);
+        if(hasOtherBalance)throw new Error('Transfira ou zere os saldos em outras moedas antes de converter para Cartão de Crédito.');
+      }
+      validatedCard={limit,dueDay,closingDay};
+    }
+
+    if(currChanged){
+      const prevBal=account.balances?.[account.default_currency]||0;
+      account.balances={[nextCurr]:prevBal};
+      account.default_currency=nextCurr;
+    }
+
+    if(nextType==='CREDIT_CARD'){
+      const wasCard=account.type==='CREDIT_CARD';
+      const baseBal=Number(account.balances?.[nextCurr])||0;
+      account.balances={[nextCurr]:(!wasCard&&data.invert_balance_to_debt&&baseBal>0)?-Math.abs(baseBal):baseBal};
+      account.type='CREDIT_CARD';
+      account.credit_limit=validatedCard.limit;
+      account.due_day=validatedCard.dueDay;
+      account.closing_day=validatedCard.closingDay;
+      account.due_date='Dia '+validatedCard.dueDay;
+      account.include_in_daily_balance=true;
+      if(!wasCard){
+        delete account.invoice_opening;
+        delete account.invoice_opening_period;
+        account.initial_invoice=Math.max(0,-(account.balances[nextCurr]||0));
+      }else if(account.invoice_opening===0){
+        account.invoice_opening_period=invoicePeriod(account,new Date());
+      }
+      this.syncAccountInvoice(account);
+      this.initCardCycles();
+    }else{
+      if(account.type==='CREDIT_CARD'){
+        for(const t of linked){
+          if(t.account_to_id===id&&t.card_payment_period)t.card_payment_period=null;
+        }
+        delete account.credit_limit;
+        delete account.due_day;
+        delete account.closing_day;
+        delete account.due_date;
+        delete account.invoice_amount;
+        delete account.initial_invoice;
+        delete account.invoice_opening;
+        delete account.invoice_opening_period;
+      }
+      account.type=nextType;
+      if(nextType==='CRYPTO_WALLET'&&typeof data.include_in_daily_balance==='boolean'){
+        account.include_in_daily_balance=data.include_in_daily_balance;
+      }else if(nextType!=='CRYPTO_WALLET'){
+        account.include_in_daily_balance=true;
+      }
+      if(!account.balances||typeof account.balances!=='object')account.balances={};
+      if(account.balances[nextCurr]==null)account.balances[nextCurr]=0;
+    }
+
     account.name=name;
-    if(account.type==='CREDIT_CARD')account.credit_limit=data.credit_limit;
-    this.save();return account;
+    this.save();
+    return account;
+  },
+  deleteAccount(id,{deleteTransactions=false}={}){
+    const idx=this.accounts.findIndex(a=>a.id===id);
+    if(idx===-1)throw new Error('Conta não encontrada.');
+    if(!this.accounts.some(a=>a.id!==id&&!a.archived))throw new Error('Mantenha pelo menos uma conta ativa.');
+    const linked=this.transactions.filter(t=>t.account_from_id===id||t.account_to_id===id);
+    if(linked.length>0&&!deleteTransactions){
+      throw new Error(`Esta conta possui ${linked.length} lançamento(s). Confirme a exclusão com lançamentos ou arquive a conta para preservar o histórico.`);
+    }
+    if(linked.length>0){
+      try{this.createLocalBackup('Antes de excluir '+this.accounts[idx].name);}catch{}
+      for(const t of linked)this.revertBalanceChange(t);
+      const linkedIds=new Set(linked.map(t=>t.id));
+      this.transactions=this.transactions.filter(t=>!linkedIds.has(t.id));
+      this.syncFixedExpenses();
+    }
+    if(Array.isArray(this.settings?.bankProfiles)){
+      this.settings.bankProfiles=this.settings.bankProfiles.map(p=>p&&p.accountId===id?{...p,accountId:''}:p);
+    }
+    const [deletedAccount]=this.accounts.splice(idx,1);
+    this.save();
+    return {deletedAccount,removedTransactionsCount:linked.length};
   },
   archiveAccount(id,archived=true){
     const account=this.accounts.find(a=>a.id===id);if(!account)throw new Error('Conta não encontrada.');

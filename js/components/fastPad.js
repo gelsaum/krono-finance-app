@@ -7,6 +7,7 @@ import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
 import { escapeHtml, formatCurrency, formatTypingNumber } from '../utils/formatters.js';
 import { NLPParser } from '../nlp.js';
+import { t } from '../utils/i18n.js';
 
 /**
  * Enables smooth mouse drag-to-scroll and horizontal mouse wheel on any container
@@ -245,6 +246,15 @@ export class FastPadController {
     }
   }
 
+  setTxTypeLabel() {
+    const labelEl = document.getElementById('fastpad-submit-label');
+    if (!labelEl) return;
+    if (this.txType === 'EXPENSE') labelEl.textContent = t('fastpad.submit_expense');
+    else if (this.txType === 'INCOME') labelEl.textContent = t('fastpad.submit_income');
+    else if (this.txType === 'SWAP') labelEl.textContent = t('fastpad.submit_swap');
+    else labelEl.textContent = t('fastpad.submit_default');
+  }
+
   setTxType(type) {
     this.txType = type;
     document.querySelectorAll('.tx-type-btn').forEach(b => {
@@ -257,6 +267,7 @@ export class FastPadController {
       if (type === 'EXPENSE') submitBtn.classList.add('btn-expense');
       else if (type === 'SWAP') submitBtn.classList.add('btn-swap');
     }
+    this.setTxTypeLabel();
 
     // If swap selected, show swap modal option or configure dual accounts
     if (type === 'SWAP') {

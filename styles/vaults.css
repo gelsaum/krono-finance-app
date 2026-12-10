@@ -415,3 +415,58 @@ input:checked + .slider:before {
   border-color: var(--emerald-neon);
   color: var(--emerald-neon);
 }
+
+.account-card.is-archived {
+  opacity: 0.65;
+}
+
+.account-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.account-card-actions .account-action {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.account-card-actions .account-edit-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 8px 12px;
+}
+
+.account-danger-zone {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.btn-danger-outline {
+  flex: 1;
+  background: rgba(244, 63, 94, 0.1);
+  border: 1px solid rgba(244, 63, 94, 0.4);
+  color: var(--rose-neon);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-weight: 700;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.account-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.account-check-row[hidden] {
+  display: none;
+}

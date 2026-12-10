@@ -13,6 +13,7 @@ import { ModalsController } from './components/modals.js';
 import { Enhancements } from './components/enhancements.js';
 import { Maintenance } from './components/maintenance.js';
 import { LocalSyncClient } from './sync.js';
+import { applyTranslations, getLanguage, t } from './utils/i18n.js';
 
 class App {
   constructor() {
@@ -36,10 +37,11 @@ class App {
     this.enhancements = new Enhancements(this);
     this.maintenance = new Maintenance(this);
 
-    // 3. Bind Global Navigation, Top Bar & Lock Screen
+    // 3. Bind Global Navigation, Top Bar, Language Switcher & Lock Screen
     this.bindViewportLock();
     this.bindNavigation();
     this.bindTopBar();
+    this.bindLanguageSwitcher();
     this.bindLockScreen();
     this.bindKeyboardShortcuts();
 
@@ -58,8 +60,12 @@ class App {
       this.refreshCurrentView();
     });
 
-    // 7. Initial Render
-    this.refreshCurrentView();
+    window.addEventListener('krono-language-change', () => {
+      this.syncLanguageUI();
+    });
+
+    // 7. Apply Initial Language & Render
+    this.syncLanguageUI();
 
     // 8. Hybrid Local Sync (auto-enables when local sync API is available)
     this.localSync = new LocalSyncClient(this);
@@ -347,6 +353,26 @@ class App {
         }
       }
     });
+  }
+
+  bindLanguageSwitcher() {
+    document.querySelectorAll('.lang-btn[data-lang]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        store.setLanguage(btn.dataset.lang);
+        this.showToast(t('toast.language_changed'), 'success');
+      });
+    });
+  }
+
+  syncLanguageUI() {
+    const lang = getLanguage();
+    document.querySelectorAll('.lang-btn[data-lang]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.lang === lang);
+    });
+    applyTranslations(document);
+    this.fastPad?.setTxTypeLabel?.();
+    this.refreshCurrentView();
+    this.maintenance?.renderReminder?.();
   }
 
   // Helper delegates to modals
