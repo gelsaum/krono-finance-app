@@ -16,9 +16,9 @@
   --border-active: rgba(255, 255, 255, 0.28);
   
   --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --text-dim: #475569;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-dim: #8494aa;
 
   /* Accent Colors */
   --emerald-neon: #00f296;
@@ -666,4 +666,10 @@ body.privacy-mode .report-grid strong, body.privacy-mode #forecast-summary { fil
 .stmt-flip-btn { border:1px solid var(--border-medium);background:rgba(255,255,255,0.05);color:var(--text-primary);border-radius:8px;padding:4px 8px;font-size:0.72rem;font-weight:700;cursor:pointer;flex-shrink:0; }
 .stmt-flip-btn.is-income { border-color:rgba(0,242,150,0.4);color:var(--emerald-neon); }
 .bp-section-title { margin:16px 0 6px;font-size:0.82rem;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted); }
+.notif-badge { position:absolute;top:-3px;right:-3px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--rose-neon);color:#fff;font-size:0.62rem;font-weight:800;display:inline-flex;align-items:center;justify-content:center; }
+.notif-badge.hide { display:none; }
+.notif-setting-card { padding:12px;border:1px solid var(--border-subtle);border-radius:12px;background:rgba(255,255,255,0.02);display:grid;gap:8px; }
+.notif-chip-group { display:flex;flex-wrap:wrap;gap:6px; }
+.notif-item { padding:11px 12px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--bg-surface);cursor:pointer; }
+.notif-item.is-unread { border-color:rgba(0,210,255,0.45);background:rgba(0,210,255,0.06); }
 

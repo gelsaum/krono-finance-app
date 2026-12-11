@@ -6,6 +6,7 @@
 import { store } from '../store.js';
 import { ratesEngine, MARKET_TICKERS } from '../rates.js';
 import { escapeHtml, formatCurrency, formatPercent } from '../utils/formatters.js';
+import { calculateSavingsRate } from '../finance.js';
 
 export class DashboardView {
   constructor(app) {
@@ -113,21 +114,24 @@ export class DashboardView {
     let stablecoinsGiro = 0;
     let cardDebt = 0;
 
+    const assetSide = baseCurr === 'PYG' ? 'buy' : 'mid';
+    const debtSide = baseCurr === 'PYG' ? 'sell' : 'mid';
+
     store.accounts.forEach(acc => {
       if (acc.type === 'FIAT_BANK' || acc.type === 'CASH') {
         if (acc.include_in_daily_balance === false) return;
         if (acc.balances) {
           Object.entries(acc.balances).forEach(([asset, bal]) => {
-            saldoFiat += ratesEngine.convert(bal, asset, baseCurr);
+            saldoFiat += ratesEngine.convert(bal, asset, baseCurr, bal >= 0 ? assetSide : debtSide);
           });
         }
       } else if (acc.type === 'CRYPTO_WALLET' && (acc.include_in_daily_balance || store.settings.includeCryptoHold)) {
         // Only consider stablecoins / liquid giro
         if (acc.balances && acc.balances.USDT) {
-          stablecoinsGiro += ratesEngine.convert(acc.balances.USDT, 'USDT', baseCurr);
+          stablecoinsGiro += ratesEngine.convert(acc.balances.USDT, 'USDT', baseCurr, assetSide);
         }
       } else if (acc.type === 'CREDIT_CARD') {
-        cardDebt += ratesEngine.convert(acc.invoice_amount || 0, acc.default_currency, baseCurr);
+        cardDebt += ratesEngine.convert(acc.invoice_amount || 0, acc.default_currency, baseCurr, debtSide);
       }
     });
 
@@ -183,9 +187,7 @@ export class DashboardView {
     const monthlyIncome = monthly.income;
     const monthlyExpense = monthly.expense;
 
-    const savingsRate = monthlyIncome > 0
-      ? Math.max(0, Math.min(100, Math.round(((monthlyIncome - monthlyExpense) / monthlyIncome) * 100)))
-      : 0;
+    const savingsRate = calculateSavingsRate(monthlyIncome, monthlyExpense);
 
     const metricIncomeEl = document.getElementById('metric-income-val');
     if (metricIncomeEl) metricIncomeEl.textContent = formatCurrency(monthlyIncome, baseCurr);

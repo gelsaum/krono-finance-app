@@ -85,7 +85,7 @@ export class ModalsController {
     // Direct button at top of picker to register a new account/bank
     const headerBtnHtml = `
       <button id="btn-picker-add-account" class="btn-primary" style="grid-column: span 2; margin-bottom: 6px; padding: 10px 14px; font-size: 0.86rem; gap: 6px;">
-        <span>＋</span> <span>Cadastrar Nova Conta ou Banco</span>
+        <span>＋</span> <span>${escapeHtml(t('modals.add_new_account'))}</span>
       </button>
     `;
 
@@ -95,14 +95,14 @@ export class ModalsController {
         const limit = acc.credit_limit || 0;
         const invoice = acc.invoice_amount || 0;
         const available = Math.max(0, limit - invoice);
-        balanceDisplay = `<span style="color: var(--emerald-neon); font-weight: 700;">Livre: ${formatCurrency(available, acc.default_currency)}</span> • <span style="color: var(--rose-neon);">Fatura: ${formatCurrency(invoice, acc.default_currency)}</span>`;
+        balanceDisplay = `<span style="color: var(--emerald-neon); font-weight: 700;">${escapeHtml(t('modals.free_label'))} ${formatCurrency(available, acc.default_currency)}</span> • <span style="color: var(--rose-neon);">${escapeHtml(t('modals.invoice_label'))} ${formatCurrency(invoice, acc.default_currency)}</span>`;
       } else {
         const balanceEntries = Object.entries(acc.balances || {});
         balanceDisplay = balanceEntries[0] ? formatCurrency(balanceEntries[0][1], balanceEntries[0][0]) : '';
       }
 
       return `
-        <div class="picker-item-btn" data-id="${escapeHtml(acc.id)}">
+        <button type="button" class="picker-item-btn" data-id="${escapeHtml(acc.id)}" style="width: 100%; text-align: left; font: inherit;">
           <div class="account-icon-wrapper" style="width: 32px; height: 32px; font-size: 0.9rem;">
             ${acc.type === 'CRYPTO_WALLET' ? '🪙' : (acc.type === 'CREDIT_CARD' ? '💳' : '🏦')}
           </div>
@@ -110,7 +110,7 @@ export class ModalsController {
             <div style="font-weight: 700; font-size: 0.85rem;">${escapeHtml(acc.name)}</div>
             <div style="font-size: 0.72rem; color: var(--text-muted);">${balanceDisplay}</div>
           </div>
-        </div>
+        </button>
       `;
     }).join('');
 
@@ -211,6 +211,7 @@ export class ModalsController {
         const type = typeSelect.value;
         const isCard = type === 'CREDIT_CARD';
         this.updateAccountCurrencyOptions(type);
+        this.updateAccountGroupOptions(type);
 
         if (limitGroup) {
           limitGroup.classList.toggle('hide', !isCard);
@@ -334,7 +335,8 @@ export class ModalsController {
         initial_balance: balance,
         credit_limit: creditLimit,
         due_day: dueDay,
-        closing_day: closingDay
+        closing_day: closingDay,
+        institution_group_id: document.getElementById('new-acc-group')?.value || null
       });
 
       form.reset();
@@ -345,6 +347,14 @@ export class ModalsController {
     });
   }
 
+  updateAccountGroupOptions(type) {
+    const groupSelect = document.getElementById('new-acc-group');
+    if (!groupSelect || typeof store.getInstitutionGroups !== 'function') return;
+    const cat = type === 'CRYPTO_WALLET' ? 'CRYPTO' : (type === 'CREDIT_CARD' ? 'CREDIT_CARD' : 'FIAT');
+    const groups = store.getInstitutionGroups(cat);
+    groupSelect.innerHTML = '<option value="">Sem instituição (avulsa)</option>' + groups.map(g => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name)}</option>`).join('');
+  }
+
   openAddAccountModal(defaultType = null) {
     const typeSelect = document.getElementById('new-acc-type');
     if (typeSelect && defaultType) {
@@ -352,6 +362,7 @@ export class ModalsController {
     }
     const type = typeSelect ? typeSelect.value : 'FIAT_BANK';
     this.updateAccountCurrencyOptions(type);
+    this.updateAccountGroupOptions(type);
 
     const customFields = document.getElementById('new-crypto-custom-fields');
     if (customFields) customFields.classList.add('hide');
@@ -391,6 +402,12 @@ export class ModalsController {
     const quoteLabel = document.getElementById('swap-quote-label');
     const toAmountPreview = document.getElementById('swap-to-amount-preview');
 
+    const swapSideForPair = (fromAsset, toAsset) => {
+      if (toAsset === 'PYG' && ['USD', 'USDT', 'BRL'].includes(fromAsset)) return 'buy';
+      if (fromAsset === 'PYG' && ['USD', 'USDT', 'BRL'].includes(toAsset)) return 'sell';
+      return 'mid';
+    };
+
     const updateQuote = () => {
       const fromAccId = fromAccSelect?.value;
       const toAccId = toAccSelect?.value;
@@ -401,8 +418,19 @@ export class ModalsController {
       if (fromAcc && toAcc && amount > 0) {
         const fromAsset = fromAcc.default_currency;
         const toAsset = toAcc.default_currency;
-        const converted = ratesEngine.convert(amount, fromAsset, toAsset);
-        if (quoteLabel) quoteLabel.textContent = `Estimativa: 1 ${fromAsset} ≈ ${ratesEngine.convert(1, fromAsset, toAsset).toFixed(4)} ${toAsset}. ` + (ratesEngine.lastUpdated ? 'Cotação salva em '+ratesEngine.lastUpdated.toLocaleString('pt-BR') : 'Cotação de referência, ainda sem atualização online.');
+        const side = swapSideForPair(fromAsset, toAsset);
+        const converted = ratesEngine.convert(amount, fromAsset, toAsset, side);
+        const unitRate = ratesEngine.convert(1, fromAsset, toAsset, side);
+        const pairKey = (fromAsset === 'BRL' || toAsset === 'BRL') ? 'BRL_PYG' : 'USD_PYG';
+        const pairQuote = (fromAsset === 'PYG' || toAsset === 'PYG') ? ratesEngine.getPairQuote(pairKey) : null;
+        if (quoteLabel) {
+          if (pairQuote && side !== 'mid') {
+            const originLabel = pairQuote.source === 'manual' ? 'Manual' : (pairQuote.source === 'cambios_chaco' ? 'Cambios Chaco' : 'Referência');
+            quoteLabel.textContent = `${originLabel} (${side === 'buy' ? 'Compra' : 'Venda'}): Compra Gs. ${pairQuote.buy.toLocaleString('es-PY')} / Venda Gs. ${pairQuote.sell.toLocaleString('es-PY')}`;
+          } else {
+            quoteLabel.textContent = `Estimativa: 1 ${fromAsset} ≈ ${unitRate.toFixed(4)} ${toAsset}. ` + (ratesEngine.lastUpdated ? 'Cotação salva em '+ratesEngine.lastUpdated.toLocaleString('pt-BR') : 'Cotação de referência, ainda sem atualização online.');
+          }
+        }
         if (toAmountPreview) toAmountPreview.textContent = formatCurrency(converted, toAsset);
       } else {
         if (toAmountPreview) toAmountPreview.textContent = '0';
@@ -432,7 +460,8 @@ export class ModalsController {
       const fromAcc = store.accounts.find(a => a.id === fromAccId);
       const toAcc = store.accounts.find(a => a.id === toAccId);
       const manual=document.getElementById('swap-net-received').value.trim();
-      const toAmount = manual ? parseFlexibleNumber(manual,toAcc.default_currency) : ratesEngine.convert(amount, fromAcc.default_currency, toAcc.default_currency);
+      const side = swapSideForPair(fromAcc.default_currency, toAcc.default_currency);
+      const toAmount = manual ? parseFlexibleNumber(manual,toAcc.default_currency) : ratesEngine.convert(amount, fromAcc.default_currency, toAcc.default_currency, side);
       const fee=parseFlexibleNumber(document.getElementById('swap-fee').value,fromAcc.default_currency);
       if(!Number.isFinite(toAmount)||toAmount<=0||!Number.isFinite(fee)||fee<0){this.app.showToast('Confira valor recebido e tarifa.','error');return;}
 

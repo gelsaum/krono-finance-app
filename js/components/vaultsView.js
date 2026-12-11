@@ -11,6 +11,7 @@ import { t } from '../utils/i18n.js';
 export class VaultsView {
   constructor(app) {
     this.app = app;
+    this.expandedGroups = new Set();
     this.bindEvents();
   }
 
@@ -52,10 +53,25 @@ export class VaultsView {
     const vaultsTab = document.getElementById('tab-vaults');
     if (vaultsTab) {
       vaultsTab.addEventListener('click', (e) => {
+        const toggleHeader = e.target.closest('[data-toggle-group]');
+        if (toggleHeader) {
+          const gid = toggleHeader.dataset.toggleGroup;
+          if (this.expandedGroups.has(gid)) this.expandedGroups.delete(gid);
+          else this.expandedGroups.add(gid);
+          this.render();
+          return;
+        }
         const quickBtn = e.target.closest('[data-quick-add-type]');
         if (quickBtn) {
           this.app.modals.openAddAccountModal(quickBtn.dataset.quickAddType);
         }
+      });
+    }
+
+    const manageInstBtn = document.getElementById('manage-institutions-btn');
+    if (manageInstBtn) {
+      manageInstBtn.addEventListener('click', () => {
+        this.app.maintenance?.openInstitutionGroups();
       });
     }
   }
@@ -83,13 +99,17 @@ export class VaultsView {
     const cryptoAccounts = [];
     const creditAccounts = [];
 
+    const assetSide = baseCurr === 'PYG' ? 'buy' : 'mid';
+    const debtSide = baseCurr === 'PYG' ? 'sell' : 'mid';
+
     store.accounts.forEach(acc => {
       // Calculate account value in base currency once
       let accValueBase = 0;
       const tokenValues = {};
       if (acc.balances) {
         Object.entries(acc.balances).forEach(([asset, bal]) => {
-          const converted = ratesEngine.convert(bal, asset, baseCurr);
+          const side = acc.type === 'CREDIT_CARD' || bal < 0 ? debtSide : assetSide;
+          const converted = ratesEngine.convert(bal, asset, baseCurr, side);
           tokenValues[asset] = converted;
           accValueBase += converted;
         });
@@ -177,6 +197,56 @@ export class VaultsView {
     this.renderCreditGroup(creditAccounts, creditTotalsByCurrency, baseCurr);
   }
 
+  _renderGroupedList(accounts, category, renderCardFn, computeGroupTotalFn, icon) {
+    const groups = typeof store.getInstitutionGroups === 'function'
+      ? store.getInstitutionGroups(category)
+      : [];
+    const groupMap = new Map(groups.map(g => [g.id, g]));
+    const byGroup = new Map();
+    const ungrouped = [];
+
+    for (const acc of accounts) {
+      if (acc.institution_group_id && groupMap.has(acc.institution_group_id)) {
+        const list = byGroup.get(acc.institution_group_id) || [];
+        list.push(acc);
+        byGroup.set(acc.institution_group_id, list);
+      } else {
+        ungrouped.push(acc);
+      }
+    }
+
+    const groupHtml = groups
+      .filter(g => (byGroup.get(g.id) || []).length > 0)
+      .map(g => {
+        const children = byGroup.get(g.id) || [];
+        const isExpanded = this.expandedGroups.has(g.id);
+        const totalDisplay = computeGroupTotalFn(children);
+        const countLabel = children.length === 1 ? '1 conta' : `${children.length} contas`;
+        return `
+          <div class="institution-group-card${isExpanded ? ' is-expanded' : ''}" data-group-id="${escapeHtml(g.id)}">
+            <button type="button" class="institution-group-header" data-toggle-group="${escapeHtml(g.id)}" aria-expanded="${isExpanded}">
+              <div class="institution-group-left">
+                <div class="account-icon-wrapper">${escapeHtml(icon)}</div>
+                <div style="min-width: 0;">
+                  <h3 class="institution-group-title">${escapeHtml(g.name)}</h3>
+                  <span class="institution-group-count">${escapeHtml(countLabel)}</span>
+                </div>
+              </div>
+              <div class="institution-group-right">
+                <span class="institution-group-balance sensitive-data">${totalDisplay}</span>
+                <span class="institution-group-chevron" aria-hidden="true">▼</span>
+              </div>
+            </button>
+            <div class="institution-group-children" ${isExpanded ? '' : 'hidden'}>
+              ${children.map(renderCardFn).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+    return groupHtml + ungrouped.map(renderCardFn).join('');
+  }
+
   renderFiatGroup(accounts, totalsByCurrency, baseCurr) {
     const totalEl = document.getElementById('fiat-group-total');
     if (totalEl) {
@@ -196,7 +266,7 @@ export class VaultsView {
 
     const editIconSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 
-    listEl.innerHTML = accounts.map(acc => {
+    const renderFiatCard = acc => {
       const icon = acc.type === 'CASH' ? '💵' : '🏦';
       const balanceEntries = Object.entries(acc.balances || {});
       const primaryBal = acc.balances?.[acc.default_currency] || 0;
@@ -226,7 +296,15 @@ export class VaultsView {
           </div>
         </div>
       `;
-    }).join('');
+    };
+
+    listEl.innerHTML = this._renderGroupedList(
+      accounts,
+      'FIAT',
+      renderFiatCard,
+      children => escapeHtml(formatCurrency(children.reduce((s, c) => s + (c.totalBase || 0), 0), baseCurr)),
+      '🏛️'
+    );
   }
 
   renderCryptoGroup(accounts, total, baseCurr) {
@@ -243,7 +321,7 @@ export class VaultsView {
 
     const editIconSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 
-    listEl.innerHTML = accounts.map(acc => {
+    const renderCryptoCard = acc => {
       const isCold = !acc.include_in_daily_balance;
       const icon = isCold ? '🔒' : '🪙';
       const balanceEntries = Object.entries(acc.balances || {});
@@ -282,7 +360,15 @@ export class VaultsView {
           </div>
         </div>
       `;
-    }).join('');
+    };
+
+    listEl.innerHTML = this._renderGroupedList(
+      accounts,
+      'CRYPTO',
+      renderCryptoCard,
+      children => escapeHtml(formatCurrency(children.reduce((s, c) => s + (c.totalBase || 0), 0), baseCurr)),
+      '🪙'
+    );
   }
 
   renderCreditGroup(accounts, totalsByCurrency, baseCurr) {
@@ -307,7 +393,7 @@ export class VaultsView {
 
     const editIconSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 
-    listEl.innerHTML = accounts.map(acc => {
+    const renderCreditCard = acc => {
       const invoice = acc.invoice !== undefined ? acc.invoice : (acc.invoice_amount || 0);
       const limit = acc.limit !== undefined ? acc.limit : (acc.credit_limit || 0);
       const available = Math.max(0, limit - invoice);
@@ -360,6 +446,17 @@ export class VaultsView {
           </div>
         </div>
       `;
-    }).join('');
+    };
+
+    listEl.innerHTML = this._renderGroupedList(
+      accounts,
+      'CREDIT_CARD',
+      renderCreditCard,
+      children => {
+        const totalDebt = children.reduce((s, c) => s + ratesEngine.convert(c.invoice ?? c.invoice_amount ?? 0, c.default_currency, baseCurr, baseCurr === 'PYG' ? 'sell' : 'mid'), 0);
+        return `<span class="text-rose">${escapeHtml(formatCurrency(totalDebt, baseCurr))}</span>`;
+      },
+      '💳'
+    );
   }
 }

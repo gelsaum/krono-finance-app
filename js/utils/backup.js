@@ -11,6 +11,7 @@ export function validateBackup(data) {
   if (!data.accounts.every(a => text(a.name) && ['FIAT_BANK','CASH','CRYPTO_WALLET','CREDIT_CARD'].includes(a.type)
     && currency(a.default_currency) && object(a.balances)
     && (a.archived==null||typeof a.archived==='boolean')
+    && optionalText(a.institution_group_id)
     && Object.entries(a.balances).every(([k,v]) => currency(k) && number(v))
     && (a.invoice_opening == null || number(a.invoice_opening))
     && (a.invoice_opening_period == null || /^\d{4}-(0[1-9]|1[0-2])$/.test(a.invoice_opening_period))
@@ -27,6 +28,9 @@ export function validateBackup(data) {
     && (t.installment_count == null || (Number.isInteger(t.installment_count)&&t.installment_count>=1&&t.installment_count<=36&&Number.isInteger(t.installment_number)&&t.installment_number>=1&&t.installment_number<=t.installment_count))
     && (t.card_payment_period == null || /^\d{4}-(0[1-9]|1[0-2])$/.test(t.card_payment_period))
     && optionalText(t.note) && optionalText(t.exchange_rate_snapshot)
+    && optionalText(t.payable_id) && optionalText(t.payable_installment_id)
+    && optionalText(t.subscription_id) && optionalText(t.subscription_cycle)
+    && optionalText(t.receivable_id)
     && (t.tags == null || (Array.isArray(t.tags) && t.tags.every(text)))
     && ['from','to'].every(side => (t['asset_'+side] == null || currency(t['asset_'+side]))
       && (t['amount_'+side] == null || number(t['amount_'+side])))
@@ -46,10 +50,44 @@ export function validateBackup(data) {
   if (data.customCurrencies != null && (!Array.isArray(data.customCurrencies)
     || !data.customCurrencies.every(c => object(c) && currency(c.symbol) && text(c.name)
       && number(c.priceUsd) && c.priceUsd > 0 && !['USD','BRL','PYG','EUR'].includes(c.symbol)))) return false;
+  if (data.institutionGroups != null && (!Array.isArray(data.institutionGroups) || !unique(data.institutionGroups)
+    || !data.institutionGroups.every(g => text(g.name) && g.name.trim().length > 0
+      && ['FIAT', 'CRYPTO', 'CREDIT_CARD'].includes(g.category)
+      && (g.sort_order == null || number(g.sort_order))
+      && optionalText(g.created_at) && optionalText(g.updated_at)))) return false;
+  if (data.payables != null && (!Array.isArray(data.payables) || !unique(data.payables)
+    || !data.payables.every(p => text(p.title) && ['open_balance', 'installment'].includes(p.type)
+      && currency(p.currency) && number(p.total_amount) && p.total_amount >= 0
+      && number(p.remaining_amount) && p.remaining_amount >= 0
+      && ['open', 'partially_paid', 'paid', 'cancelled'].includes(p.status)
+      && optionalText(p.due_date) && optionalText(p.notes)
+      && (p.installments == null || Array.isArray(p.installments))
+      && (p.payments == null || Array.isArray(p.payments))))) return false;
+  if (data.notificationSettings != null && (!object(data.notificationSettings)
+    || ['due_reminder_enabled', 'daily_log_reminder_enabled'].some(k => data.notificationSettings[k] != null && typeof data.notificationSettings[k] !== 'boolean')
+    || (data.notificationSettings.due_days_before != null && (!Array.isArray(data.notificationSettings.due_days_before) || !data.notificationSettings.due_days_before.every(d => Number.isInteger(d) && d >= 0 && d <= 60)))
+    || (data.notificationSettings.daily_log_times != null && (!Array.isArray(data.notificationSettings.daily_log_times) || !data.notificationSettings.daily_log_times.every(tm => text(tm) && /^\d{2}:\d{2}$/.test(tm))))
+    || optionalText(data.notificationSettings.timezone) === false)) return false;
+  if (data.notifications != null && (!Array.isArray(data.notifications) || !unique(data.notifications)
+    || !data.notifications.every(n => text(n.type) && ['due_soon', 'overdue', 'daily_entry', 'test'].includes(n.type)
+      && text(n.title) && text(n.body) && optionalText(n.idempotency_key) && optionalText(n.read_at) && text(n.created_at)))) return false;
+  if (data.subscriptions != null && (!Array.isArray(data.subscriptions) || !unique(data.subscriptions)
+    || !data.subscriptions.every(s => text(s.name) && ['weekly', 'monthly', 'yearly'].includes(s.frequency)
+      && number(s.amount) && s.amount > 0 && currency(s.currency)
+      && optionalText(s.account_id) && optionalText(s.category_id)
+      && text(s.next_due_date) && ['active', 'paused'].includes(s.status)
+      && (s.occurrences == null || Array.isArray(s.occurrences))))) return false;
+  if (data.receivables != null && (!Array.isArray(data.receivables) || !unique(data.receivables)
+    || !data.receivables.every(r => text(r.title) && currency(r.currency)
+      && number(r.total_amount) && r.total_amount >= 0
+      && number(r.remaining_amount) && r.remaining_amount >= 0
+      && ['open', 'partially_paid', 'received', 'cancelled'].includes(r.status)
+      && optionalText(r.due_date) && optionalText(r.notes)
+      && (r.payments == null || Array.isArray(r.payments))))) return false;
   if (data.settings?.incomeForecast != null && (!object(data.settings.incomeForecast) || !number(data.settings.incomeForecast.amount) || data.settings.incomeForecast.amount<0 || !currency(data.settings.incomeForecast.currency) || !text(data.settings.incomeForecast.date) || (data.settings.incomeForecast.amount>0&&!/^\d{4}-\d{2}-\d{2}$/.test(data.settings.incomeForecast.date)))) return false;
   if (data.settings != null && (!object(data.settings) || !currency(data.settings.baseCurrency)
     || ['privacyMode','includeCryptoHold','authEnabled'].some(k => data.settings[k] != null && typeof data.settings[k] !== 'boolean')
     || (data.settings.language != null && !['pt-BR','es','en'].includes(data.settings.language))
-    || (data.settings.pinHash != null && !/^[a-f0-9]{64}$/.test(data.settings.pinHash)))) return false;
+    || (data.settings.pinHash != null && !(/^[a-f0-9]{64}$/.test(data.settings.pinHash) || String(data.settings.pinHash).startsWith('pbkdf2$'))))) return false;
   return true;
 }

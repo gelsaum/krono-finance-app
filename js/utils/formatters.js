@@ -76,7 +76,7 @@ const CRYPTO_FMT = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, ma
  * @param {boolean} showSymbol
  * @returns {string}
  */
-export function formatCurrency(amount, asset = 'BRL', showSymbol = true) {
+export function formatCurrency(amount, asset = 'PYG', showSymbol = true) {
   const sym = CURRENCY_SYMBOLS[asset] || asset;
   const num = Number(amount) || 0;
 
@@ -170,12 +170,13 @@ export function formatTypingNumber(rawStr, asset = 'PYG') {
   const intPart = parts[0];
   const decPart = parts[1];
 
-  // Thousands separator dot (e.g. 2.000.000)
-  const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const isAnglo = ['USD', 'USDT', 'BTC', 'ETH', 'SOL'].includes(asset);
+  const thousandSep = isAnglo ? ',' : '.';
+  const decimalSep = isAnglo ? '.' : ',';
+
+  const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, thousandSep);
 
   if (hasDecimal) {
-    const isAnglo = ['USD', 'USDT', 'BTC', 'ETH', 'SOL'].includes(asset);
-    const decimalSep = isAnglo ? '.' : ',';
     return decPart !== undefined ? `${formattedInt}${decimalSep}${decPart}` : `${formattedInt}${decimalSep}`;
   }
 

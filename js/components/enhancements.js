@@ -1,7 +1,8 @@
 import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
 import { escapeHtml as h, formatCurrency as money, parseFlexibleNumber as number, monthKey } from '../utils/formatters.js';
-import { addMonthsClamped, invoicePeriod } from '../finance.js';
+import { addMonthsClamped, invoicePeriod, calculateSavingsRate } from '../finance.js';
+import { t } from '../utils/i18n.js';
 const field=(id,label,type='text',extra='')=>`<label class="form-group"><span class="form-label">${label}</span><input id="${id}" type="${type}" class="form-input" ${extra}></label>`;
 const select=(id,label)=>`<label class="form-group"><span class="form-label">${label}</span><select id="${id}" class="form-select"></select></label>`;
 const sheet=(id,title,content)=>`<div id="${id}" class="bottom-sheet enhancement-sheet hide"><div class="sheet-drag-handle"></div><div class="sheet-header"><h3 class="sheet-title">${title}</h3><button type="button" class="sheet-close-btn" aria-label="Fechar">×</button></div>${content}</div>`;
@@ -91,7 +92,7 @@ export class Enhancements {
  openReconcile(id){el('reconcile-account').innerHTML=options(store.accounts.filter(a=>!a.archived&&a.type!=='CREDIT_CARD').map(a=>[a.id,a.name]));if(id)el('reconcile-account').value=id;this.updateReconcile();el('reconcile-actual').value='';this.app.modals.openSheet('reconcile-sheet')}
  updateReconcile(){const a=store.accounts.find(a=>a.id===el('reconcile-account').value);el('reconcile-asset').innerHTML=options(Object.keys(a?.balances||{}).map(c=>[c,c]));this.renderReconcileCurrent()}
  renderReconcileCurrent(){const a=store.accounts.find(a=>a.id===el('reconcile-account').value);const c=el('reconcile-asset').value;el('reconcile-current').textContent='Saldo no KRONO: '+money(a?.balances[c]||0,c)}
- openInvoices(id){this.cardId=id;const card=store.accounts.find(a=>a.id===id);if(!card)return;const linesByPeriod=this._groupInvoiceLines(card);el('invoice-caption').textContent=card.name+' • fecha dia '+card.closing_day+' • vence dia '+card.due_day+'. Compras no dia de fechamento entram no próximo ciclo.';el('invoices-list').innerHTML=store.getCardInvoices(id).map(i=>`<article class="enhance-row"><div><strong>${h(i.period)}</strong><p class="muted">Vence ${i.due.toLocaleDateString('pt-BR')}${i.due<new Date(new Date().setHours(0,0,0,0))&&i.amount>0?' • vencida':''}</p><p class="sensitive-data">${h(money(i.amount,card.default_currency))}${i.credit>0?' • crédito '+h(money(i.credit,card.default_currency)):''}</p></div>${i.amount>0?`<button class="btn-secondary" data-pay-period="${h(i.period)}">Pagar</button>`:'<span>Quitada</span>'}<details class="invoice-lines"><summary>Ver lançamentos</summary>${this.invoiceLines(card,i.period,linesByPeriod)}</details></article>`).join('');this.app.modals.openSheet('invoices-sheet')}
+ openInvoices(id){this.cardId=id;const card=store.accounts.find(a=>a.id===id);if(!card)return;const linesByPeriod=this._groupInvoiceLines(card);el('invoice-caption').textContent=card.name+' • '+t('invoices.caption_suffix',{close:card.closing_day,due:card.due_day});el('invoices-list').innerHTML=store.getCardInvoices(id).map(i=>`<article class="enhance-row"><div><strong>${h(i.period)}</strong><p class="muted">${h(t('invoices.due_prefix'))} ${i.due.toLocaleDateString('pt-BR')}${i.due<new Date(new Date().setHours(0,0,0,0))&&i.amount>0?' • '+h(t('invoices.overdue')):''}</p><p class="sensitive-data">${h(money(i.amount,card.default_currency))}${i.credit>0?' • crédito '+h(money(i.credit,card.default_currency)):''}</p></div>${i.amount>0?`<button class="btn-secondary" data-pay-period="${h(i.period)}">${h(t('invoices.pay_btn'))}</button>`:`<span>${h(t('invoices.paid'))}</span>`}<details class="invoice-lines"><summary>${h(t('invoices.view_lines'))}</summary>${this.invoiceLines(card,i.period,linesByPeriod)}</details></article>`).join('');this.app.modals.openSheet('invoices-sheet')}
  _groupInvoiceLines(card){
   const grouped=new Map();
   const push=(p,t)=>{let arr=grouped.get(p);if(!arr){arr=[];grouped.set(p,arr);}arr.push(t);};
@@ -107,14 +108,14 @@ export class Enhancements {
   result+=rows.sort((a,b)=>new Date(a.tx_date)-new Date(b.tx_date)).map(t=>'<p>'+h(t.note||'Lançamento')+(t.installment_count?' ('+h(t.installment_number)+'/'+h(t.installment_count)+')':'')+' • '+new Date(t.tx_date).toLocaleDateString('pt-BR')+' <strong class="sensitive-data">'+(t.account_to_id===card.id?'−':'+')+h(money(t.account_to_id===card.id?t.amount_to:t.amount_from,card.default_currency))+'</strong></p>').join('');return result||'<p>Sem lançamentos neste ciclo.</p>';
  }
  openInvoicePayment(id,period){this.cardId=id;this.payPeriod=period;const card=store.accounts.find(a=>a.id===id);const invoice=store.getCardInvoices(id).find(i=>i.period===period);el('pay-invoice-caption').textContent=card.name+' — '+period;el('pay-invoice-account').innerHTML=options(store.accounts.filter(a=>!a.archived&&a.type!=='CREDIT_CARD').map(a=>[a.id,a.name]));el('pay-invoice-amount').value=String(invoice.amount);el('pay-invoice-quote').textContent='Valor em '+card.default_currency+'. Se houver conversão, será usada a cotação disponível.';this.app.modals.openSheet('pay-invoice-sheet')}
- openBackups(){el('backup-list').innerHTML=store.getLocalBackups().map(b=>`<article class="enhance-row"><div><strong>${h(b.label)}</strong><p class="muted">${new Date(b.at).toLocaleString('pt-BR')}</p></div><button class="btn-secondary" data-restore-backup="${h(b.id)}">Restaurar</button></article>`).join('')||'<p>Nenhuma cópia ainda. Crie a primeira agora.</p>';this.app.modals.openSheet('backups-sheet')}
+ openBackups(){el('backup-list').innerHTML=store.getLocalBackups().map(b=>`<article class="enhance-row"><div><strong>${h(b.label)}</strong><p class="muted">${new Date(b.at).toLocaleString('pt-BR')}</p></div><button class="btn-secondary" data-restore-backup="${h(b.id)}">${h(t('backups.restore_btn'))}</button></article>`).join('')||`<p>${h(t('backups.empty'))}</p>`;this.app.modals.openSheet('backups-sheet')}
  renderReports(cached=null){
   const target=el('monthly-report');if(!target)return;const period=el('report-month').value||monthKey();const curr=store.settings.baseCurrency;
   const current=(cached&&cached.period===period&&cached.currency===curr)?cached.summary:store.monthSummary(period,curr);
   const prev=store.monthSummary(monthKey(addMonthsClamped(new Date(period+'-15T12:00:00'),-1)),curr);
   const cats=Object.entries(current.categories).sort((a,b)=>b[1]-a[1]).slice(0,4);
   const catMap=new Map(store.categories.map(c=>[c.id,c]));
-  const savingsPct=current.income>0?Math.max(-999,Math.min(100,Math.round(((current.income-current.expense)/current.income)*100))):0;
+  const savingsPct=calculateSavingsRate(current.income,current.expense);
   let compareText='Sem despesas no mês anterior para comparar.';
   let compareTone='neutral';
   if(prev.expense>0){

@@ -936,6 +936,8 @@ export function parseStatementWithProfile(content, {
     });
   }
 
+  items = items.map(enrichParaguayStatementItem);
+
   return {
     items,
     format: fmt,
@@ -943,6 +945,35 @@ export function parseStatementWithProfile(content, {
     confidence: detection.confidence,
     suggestedAccountId: detection.suggestedAccountId
   };
+}
+
+export function enrichParaguayStatementItem(item) {
+  if (!item || typeof item !== 'object') return item;
+  const note = String(item.note || '');
+  const upper = note.toUpperCase();
+  const next = { ...item };
+
+  const instMatch = note.match(/\b(\d{2})\/(\d{2})\b/);
+  if (instMatch) {
+    const num = parseInt(instMatch[1], 10);
+    const count = parseInt(instMatch[2], 10);
+    if (num >= 1 && count >= 2 && count <= 36 && num <= count && next.installment_count == null) {
+      next.installment_number = num;
+      next.installment_count = count;
+    }
+  }
+
+  if (/\bIVA\s+LEY\s*6380\b|COMPRAS\s+EXTERIOR|MANTENIM\.?\s*MENSUAL|SEG\.?\s*DE\s*CANC|INTERES\s+CUOTA/.test(upper)) {
+    next.isFee = true;
+    next.feeType = /IVA\s+LEY\s*6380/.test(upper)
+      ? 'IVA_LEY_6380'
+      : /MANTENIM/.test(upper)
+        ? 'MAINTENANCE'
+        : /SEG\.?\s*DE\s*CANC/.test(upper)
+          ? 'INSURANCE'
+          : 'BANK_FEE';
+  }
+  return next;
 }
 
 export function parseStatementText(content, { format = 'auto', defaultCurrency = 'PYG', ...rest } = {}) {

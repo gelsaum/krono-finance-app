@@ -100,7 +100,154 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
 
     if (!pathname.startsWith('/api/krono')) {
       if (typeof next === 'function') return await next();
-      sendJson(res, 404, { error: 'Not found' });
+      if (pathname.startsWith('/api/krono/notifications')) {
+      try {
+        const { createKronoRuntime } = await import('./storage.js');
+        if (pathname === '/api/krono/notifications/settings' && req.method === 'GET') {
+          const rt = await createKronoRuntime({ dataFile: targetFile });
+          sendJson(res, 200, { settings: rt.store.getNotificationSettings() });
+          return;
+        }
+        if (pathname === '/api/krono/notifications' && req.method === 'GET') {
+          const url = new URL(req.url || '/', 'http://localhost');
+          const unreadOnly = url.searchParams.get('unread') === '1';
+          const rt = await createKronoRuntime({ dataFile: targetFile });
+          rt.store.evaluateNotifications(new Date());
+          const notifications = rt.store.getNotifications({ unreadOnly });
+          sendJson(res, 200, {
+            unread_count: rt.store.getNotifications({ unreadOnly: true, limit: 100 }).length,
+            notifications
+          });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const result = await withFileLock(targetFile, async () => {
+          const rt = await createKronoRuntime({ dataFile: targetFile });
+          if (pathname === '/api/krono/notifications/settings' && (req.method === 'PUT' || req.method === 'PATCH')) {
+            const settings = rt.store.updateNotificationSettings(body);
+            return { status: 200, payload: { ok: true, settings } };
+          }
+          if (pathname === '/api/krono/notifications' && req.method === 'PATCH') {
+            if (body.id) {
+              return { status: 200, payload: { ok: rt.store.markNotificationRead(body.id) } };
+            }
+            return { status: 200, payload: { ok: true, marked: rt.store.markAllNotificationsRead() } };
+          }
+          if (pathname === '/api/krono/notifications/test' && req.method === 'POST') {
+            const notif = rt.store.addNotification({
+              type: 'test',
+              title: 'Teste de Notificação KRONO',
+              body: 'Seu dispositivo e cofre estão configurados para receber lembretes.',
+              idempotency_key: null
+            });
+            return { status: 201, payload: { ok: true, notification: notif } };
+          }
+          return { status: 405, payload: { error: 'Method Not Allowed' } };
+        });
+        sendJson(res, result.status, result.payload);
+      } catch (err) {
+        console.error('[krono-sync] Erro em /api/krono/notifications:', err);
+        sendJson(res, err.statusCode || 400, { error: err.message || 'Erro ao processar notificações.' });
+      }
+      return;
+    }
+
+    if (pathname === '/api/krono/subscriptions' || pathname === '/api/krono/subscriptions/confirm') {
+      try {
+        const { createKronoRuntime } = await import('./storage.js');
+        if (pathname === '/api/krono/subscriptions' && req.method === 'GET') {
+          const url = new URL(req.url || '/', 'http://localhost');
+          const status = url.searchParams.get('status') || null;
+          const rt = await createKronoRuntime({ dataFile: targetFile });
+          sendJson(res, 200, {
+            summary: rt.store.getSubscriptionsSummary(),
+            subscriptions: rt.store.getSubscriptions({ status })
+          });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const result = await withFileLock(targetFile, async () => {
+          const rt = await createKronoRuntime({ dataFile: targetFile });
+          if (pathname === '/api/krono/subscriptions/confirm' && req.method === 'POST') {
+            const out = rt.store.confirmSubscriptionCharge(body.subscription_id, {
+              accountId: body.account_id || null,
+              date: body.date || null,
+              amount: body.amount ?? null
+            });
+            return { status: 200, payload: { ok: true, ...out } };
+          }
+          if (req.method === 'POST') {
+            const subscription = rt.store.addSubscription(body);
+            return { status: 201, payload: { ok: true, subscription } };
+          }
+          if (req.method === 'PATCH') {
+            const subscription = body.action === 'toggle_status'
+              ? rt.store.toggleSubscriptionStatus(body.id)
+              : rt.store.updateSubscription(body.id, body);
+            return { status: 200, payload: { ok: true, subscription } };
+          }
+          if (req.method === 'DELETE') {
+            return { status: 200, payload: { ok: rt.store.deleteSubscription(body.id) } };
+          }
+          return { status: 405, payload: { error: 'Method Not Allowed' } };
+        });
+        sendJson(res, result.status, result.payload);
+      } catch (err) {
+        console.error('[krono-sync] Erro em /api/krono/subscriptions:', err);
+        sendJson(res, err.statusCode || 400, { error: err.message || 'Erro ao processar assinatura.' });
+      }
+      return;
+    }
+
+    if (pathname === '/api/krono/receivables' || pathname === '/api/krono/receivables/receive') {
+      try {
+        const { createKronoRuntime } = await import('./storage.js');
+        if (pathname === '/api/krono/receivables' && req.method === 'GET') {
+          const url = new URL(req.url || '/', 'http://localhost');
+          const status = url.searchParams.get('status') || null;
+          const rt = await createKronoRuntime({ dataFile: targetFile });
+          sendJson(res, 200, {
+            summary: rt.store.getReceivablesSummary(),
+            receivables: rt.store.getReceivables({ status })
+          });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const result = await withFileLock(targetFile, async () => {
+          const rt = await createKronoRuntime({ dataFile: targetFile });
+          if (pathname === '/api/krono/receivables/receive' && req.method === 'POST') {
+            const out = rt.store.receiveReceivable(body.receivable_id, {
+              accountId: body.account_id,
+              amount: body.amount ?? null,
+              date: body.date || null,
+              categoryId: body.category_id || null,
+              note: body.note || ''
+            });
+            return { status: 200, payload: { ok: true, ...out } };
+          }
+          if (req.method === 'POST') {
+            const receivable = rt.store.createReceivable(body);
+            return { status: 201, payload: { ok: true, receivable } };
+          }
+          if (req.method === 'PATCH') {
+            const receivable = rt.store.updateReceivable(body.id, body);
+            return { status: 200, payload: { ok: true, receivable } };
+          }
+          if (req.method === 'DELETE') {
+            const receivable = rt.store.cancelReceivable(body.id);
+            return { status: 200, payload: { ok: true, receivable } };
+          }
+          return { status: 405, payload: { error: 'Method Not Allowed' } };
+        });
+        sendJson(res, result.status, result.payload);
+      } catch (err) {
+        console.error('[krono-sync] Erro em /api/krono/receivables:', err);
+        sendJson(res, err.statusCode || 400, { error: err.message || 'Erro ao processar conta a receber.' });
+      }
+      return;
+    }
+
+    sendJson(res, 404, { error: 'Not found' });
       return;
     }
 
@@ -277,6 +424,295 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
       } catch (err) {
         console.error('[krono-sync] Erro ao gerar backup diário:', err);
         sendJson(res, 500, { error: 'Erro interno ao gerar backup diário.' });
+      }
+      return;
+    }
+
+    if (pathname === '/api/krono/institution-groups') {
+      try {
+        if (req.method === 'GET') {
+          const disk = readStateFile(targetFile);
+          const state = disk.exists && disk.state ? disk.state : { accounts: [], institutionGroups: [] };
+          const groups = Array.isArray(state.institutionGroups) ? state.institutionGroups : [];
+          const accounts = Array.isArray(state.accounts) ? state.accounts : [];
+          const enriched = groups.map(g => ({
+            ...g,
+            accounts: accounts.filter(a => a.institution_group_id === g.id)
+          }));
+          sendJson(res, 200, { groups: enriched });
+          return;
+        }
+
+        const body = await readJsonBody(req);
+        const result = await withFileLock(targetFile, async () => {
+          const disk = readStateFile(targetFile);
+          if (!disk.exists || !disk.state) {
+            return { status: 404, payload: { error: 'Cofre ainda não inicializado.' } };
+          }
+          const state = structuredClone(disk.state);
+          if (!Array.isArray(state.institutionGroups)) state.institutionGroups = [];
+          const now = new Date().toISOString();
+
+          if (req.method === 'POST') {
+            const name = String(body.name || '').trim();
+            const category = body.category || 'FIAT';
+            if (!name || !['FIAT', 'CRYPTO', 'CREDIT_CARD'].includes(category)) {
+              return { status: 400, payload: { error: 'Nome ou categoria inválidos.' } };
+            }
+            const group = {
+              id: body.id || `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+              name,
+              category,
+              sort_order: Number.isFinite(Number(body.sort_order))
+                ? Number(body.sort_order)
+                : state.institutionGroups.filter(g => g.category === category).length,
+              created_at: now,
+              updated_at: now
+            };
+            state.institutionGroups.push(group);
+            const written = await writeStateFileAtomic(targetFile, state);
+            return { status: 201, payload: { ok: true, group, revision: written.revision } };
+          }
+
+          if (req.method === 'PATCH') {
+            if (Array.isArray(body.ordered_ids)) {
+              body.ordered_ids.forEach((id, idx) => {
+                const g = state.institutionGroups.find(x => x.id === id);
+                if (g) { g.sort_order = idx; g.updated_at = now; }
+              });
+            } else if (body.account_id) {
+              const acc = (state.accounts || []).find(a => a.id === body.account_id);
+              if (!acc) return { status: 404, payload: { error: 'Conta não encontrada.' } };
+              acc.institution_group_id = body.group_id || null;
+            } else if (body.id) {
+              const g = state.institutionGroups.find(x => x.id === body.id);
+              if (!g) return { status: 404, payload: { error: 'Instituição não encontrada.' } };
+              if (body.name !== undefined) g.name = String(body.name).trim();
+              if (body.category !== undefined && ['FIAT', 'CRYPTO', 'CREDIT_CARD'].includes(body.category)) g.category = body.category;
+              if (body.sort_order !== undefined && Number.isFinite(Number(body.sort_order))) g.sort_order = Number(body.sort_order);
+              g.updated_at = now;
+            } else {
+              return { status: 400, payload: { error: 'Parâmetros insuficientes para atualização.' } };
+            }
+            const written = await writeStateFileAtomic(targetFile, state);
+            return { status: 200, payload: { ok: true, revision: written.revision } };
+          }
+
+          if (req.method === 'DELETE') {
+            const id = body.id;
+            if (!id) return { status: 400, payload: { error: 'Informe o id da instituição.' } };
+            state.institutionGroups = state.institutionGroups.filter(g => g.id !== id);
+            for (const acc of (state.accounts || [])) {
+              if (acc.institution_group_id === id) acc.institution_group_id = null;
+            }
+            const written = await writeStateFileAtomic(targetFile, state);
+            return { status: 200, payload: { ok: true, revision: written.revision } };
+          }
+
+          return { status: 405, payload: { error: 'Method Not Allowed' } };
+        });
+        sendJson(res, result.status, result.payload);
+      } catch (err) {
+        console.error('[krono-sync] Erro em /api/krono/institution-groups:', err);
+        sendJson(res, err.statusCode || 500, { error: err.message || 'Erro interno.' });
+      }
+      return;
+    }
+
+    if (pathname === '/api/krono/payables' || pathname === '/api/krono/payables/pay') {
+      try {
+        const { createKronoRuntime } = await import('./storage.js');
+        const rt = await createKronoRuntime({ dataFile: targetFile });
+        if (pathname === '/api/krono/payables' && req.method === 'GET') {
+          const url = new URL(req.url || '/', 'http://localhost');
+          const status = url.searchParams.get('status') || null;
+          const type = url.searchParams.get('type') || null;
+          const summary = rt.store.getPayablesSummary();
+          const payables = rt.store.getPayables({ status, type });
+          sendJson(res, 200, { summary, payables });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const result = await withFileLock(targetFile, async () => {
+          const lockedRt = await createKronoRuntime({ dataFile: targetFile });
+          if (pathname === '/api/krono/payables/pay' && req.method === 'POST') {
+            const out = lockedRt.store.payPayable(body.payable_id, {
+              accountId: body.account_id,
+              amount: body.amount,
+              installmentId: body.installment_id,
+              date: body.date,
+              categoryId: body.category_id,
+              note: body.note
+            });
+            return { status: 200, payload: { ok: true, ...out } };
+          }
+          if (req.method === 'POST') {
+            const payable = lockedRt.store.createPayable(body);
+            return { status: 201, payload: { ok: true, payable } };
+          }
+          if (req.method === 'PATCH') {
+            const payable = body.action === 'add_charge'
+              ? lockedRt.store.addPayableCharge(body.id, { amount: body.amount, note: body.note })
+              : lockedRt.store.updatePayable(body.id, body);
+            return { status: 200, payload: { ok: true, payable } };
+          }
+          if (req.method === 'DELETE') {
+            const payable = lockedRt.store.cancelPayable(body.id);
+            return { status: 200, payload: { ok: true, payable } };
+          }
+          return { status: 405, payload: { error: 'Method Not Allowed' } };
+        });
+        sendJson(res, result.status, result.payload);
+      } catch (err) {
+        console.error('[krono-sync] Erro em /api/krono/payables:', err);
+        sendJson(res, err.statusCode || 400, { error: err.message || 'Erro ao processar conta a pagar.' });
+      }
+      return;
+    }
+
+    if (pathname.startsWith('/api/krono/notifications')) {
+      try {
+        const { createKronoRuntime } = await import('./storage.js');
+        if (pathname === '/api/krono/notifications/settings' && req.method === 'GET') {
+          const rt = await createKronoRuntime({ dataFile: targetFile });
+          sendJson(res, 200, { settings: rt.store.getNotificationSettings() });
+          return;
+        }
+        if (pathname === '/api/krono/notifications' && req.method === 'GET') {
+          const url = new URL(req.url || '/', 'http://localhost');
+          const unreadOnly = url.searchParams.get('unread') === '1';
+          const rt = await createKronoRuntime({ dataFile: targetFile });
+          rt.store.evaluateNotifications(new Date());
+          const notifications = rt.store.getNotifications({ unreadOnly });
+          sendJson(res, 200, {
+            unread_count: rt.store.getNotifications({ unreadOnly: true, limit: 100 }).length,
+            notifications
+          });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const result = await withFileLock(targetFile, async () => {
+          const rt = await createKronoRuntime({ dataFile: targetFile });
+          if (pathname === '/api/krono/notifications/settings' && (req.method === 'PUT' || req.method === 'PATCH')) {
+            const settings = rt.store.updateNotificationSettings(body);
+            return { status: 200, payload: { ok: true, settings } };
+          }
+          if (pathname === '/api/krono/notifications' && req.method === 'PATCH') {
+            if (body.id) {
+              return { status: 200, payload: { ok: rt.store.markNotificationRead(body.id) } };
+            }
+            return { status: 200, payload: { ok: true, marked: rt.store.markAllNotificationsRead() } };
+          }
+          if (pathname === '/api/krono/notifications/test' && req.method === 'POST') {
+            const notif = rt.store.addNotification({
+              type: 'test',
+              title: 'Teste de Notificação KRONO',
+              body: 'Seu dispositivo e cofre estão configurados para receber lembretes.',
+              idempotency_key: null
+            });
+            return { status: 201, payload: { ok: true, notification: notif } };
+          }
+          return { status: 405, payload: { error: 'Method Not Allowed' } };
+        });
+        sendJson(res, result.status, result.payload);
+      } catch (err) {
+        console.error('[krono-sync] Erro em /api/krono/notifications:', err);
+        sendJson(res, err.statusCode || 400, { error: err.message || 'Erro ao processar notificações.' });
+      }
+      return;
+    }
+
+    if (pathname === '/api/krono/subscriptions' || pathname === '/api/krono/subscriptions/confirm') {
+      try {
+        const { createKronoRuntime } = await import('./storage.js');
+        if (pathname === '/api/krono/subscriptions' && req.method === 'GET') {
+          const url = new URL(req.url || '/', 'http://localhost');
+          const status = url.searchParams.get('status') || null;
+          const rt = await createKronoRuntime({ dataFile: targetFile });
+          sendJson(res, 200, {
+            summary: rt.store.getSubscriptionsSummary(),
+            subscriptions: rt.store.getSubscriptions({ status })
+          });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const result = await withFileLock(targetFile, async () => {
+          const rt = await createKronoRuntime({ dataFile: targetFile });
+          if (pathname === '/api/krono/subscriptions/confirm' && req.method === 'POST') {
+            const out = rt.store.confirmSubscriptionCharge(body.subscription_id, {
+              accountId: body.account_id || null,
+              date: body.date || null,
+              amount: body.amount ?? null
+            });
+            return { status: 200, payload: { ok: true, ...out } };
+          }
+          if (req.method === 'POST') {
+            const subscription = rt.store.addSubscription(body);
+            return { status: 201, payload: { ok: true, subscription } };
+          }
+          if (req.method === 'PATCH') {
+            const subscription = body.action === 'toggle_status'
+              ? rt.store.toggleSubscriptionStatus(body.id)
+              : rt.store.updateSubscription(body.id, body);
+            return { status: 200, payload: { ok: true, subscription } };
+          }
+          if (req.method === 'DELETE') {
+            return { status: 200, payload: { ok: rt.store.deleteSubscription(body.id) } };
+          }
+          return { status: 405, payload: { error: 'Method Not Allowed' } };
+        });
+        sendJson(res, result.status, result.payload);
+      } catch (err) {
+        console.error('[krono-sync] Erro em /api/krono/subscriptions:', err);
+        sendJson(res, err.statusCode || 400, { error: err.message || 'Erro ao processar assinatura.' });
+      }
+      return;
+    }
+
+    if (pathname === '/api/krono/receivables' || pathname === '/api/krono/receivables/receive') {
+      try {
+        const { createKronoRuntime } = await import('./storage.js');
+        if (pathname === '/api/krono/receivables' && req.method === 'GET') {
+          const url = new URL(req.url || '/', 'http://localhost');
+          const status = url.searchParams.get('status') || null;
+          const rt = await createKronoRuntime({ dataFile: targetFile });
+          sendJson(res, 200, {
+            summary: rt.store.getReceivablesSummary(),
+            receivables: rt.store.getReceivables({ status })
+          });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const result = await withFileLock(targetFile, async () => {
+          const rt = await createKronoRuntime({ dataFile: targetFile });
+          if (pathname === '/api/krono/receivables/receive' && req.method === 'POST') {
+            const out = rt.store.receiveReceivable(body.receivable_id, {
+              accountId: body.account_id,
+              amount: body.amount ?? null,
+              date: body.date || null,
+              categoryId: body.category_id || null,
+              note: body.note || ''
+            });
+            return { status: 200, payload: { ok: true, ...out } };
+          }
+          if (req.method === 'POST') {
+            const receivable = rt.store.createReceivable(body);
+            return { status: 201, payload: { ok: true, receivable } };
+          }
+          if (req.method === 'PATCH') {
+            const receivable = rt.store.updateReceivable(body.id, body);
+            return { status: 200, payload: { ok: true, receivable } };
+          }
+          if (req.method === 'DELETE') {
+            const receivable = rt.store.cancelReceivable(body.id);
+            return { status: 200, payload: { ok: true, receivable } };
+          }
+          return { status: 405, payload: { error: 'Method Not Allowed' } };
+        });
+        sendJson(res, result.status, result.payload);
+      } catch (err) {
+        console.error('[krono-sync] Erro em /api/krono/receivables:', err);
+        sendJson(res, err.statusCode || 400, { error: err.message || 'Erro ao processar conta a receber.' });
       }
       return;
     }

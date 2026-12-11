@@ -26,7 +26,17 @@ self.addEventListener('fetch', event => {
   if (!navigation && !coreURLs.has(url.href)) return;
   event.respondWith((async () => {
     const cache = await openCache();
-    return (await cache.match(navigation ? indexURL : request)) || fetch(request);
+    const cached = await cache.match(navigation ? indexURL : request);
+    if (cached) return cached;
+    try {
+      return await fetch(request);
+    } catch {
+      if (navigation) {
+        const fallback = await cache.match(indexURL);
+        if (fallback) return fallback;
+      }
+      return new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
+    }
   })());
 });
 self.addEventListener('message', event => {

@@ -2,11 +2,13 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 import { createHttpMcpMiddleware } from './httpMcp.js';
 import { createIngestMiddleware } from './ingestServer.js';
 import { createKronoRuntime, resolveDataFilePath } from './storage.js';
 import { createSyncMiddleware } from './syncServer.js';
 import { createVaultResolver } from './vaultManager.js';
+import { createRatesProxyMiddleware } from './ratesProxy.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
@@ -28,6 +30,7 @@ const MIME_TYPES = {
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_REQUESTS = 180;
 const rateBuckets = new Map();
+const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.webmanifest']);
 
 function safeDecodeURIComponent(value) {
   try {
@@ -42,6 +45,10 @@ function applySecurityHeaders(res) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Permissions-Policy', 'camera=(), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://open.er-api.com https://api.coingecko.com https://api.binance.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'"
+  );
 }
 
 function isRateLimited(req, pathname) {
@@ -71,24 +78,54 @@ function serveStaticFile(req, res, filePath) {
       ? 'public, max-age=31536000, immutable'
       : 'public, max-age=3600';
 
-  res.writeHead(200, {
+  const acceptEncoding = String(req.headers['accept-encoding'] || '');
+  let encoding = null;
+  if (COMPRESSIBLE_EXTS.has(ext)) {
+    if (/\bbr\b/i.test(acceptEncoding)) encoding = 'br';
+    else if (/\bgzip\b/i.test(acceptEncoding)) encoding = 'gzip';
+  }
+
+  const headers = {
     'Content-Type': contentType,
     'Cache-Control': cacheControl
-  });
+  };
+  if (encoding) {
+    headers['Content-Encoding'] = encoding;
+    headers['Vary'] = 'Accept-Encoding';
+  }
+
+  res.writeHead(200, headers);
   if (req.method === 'HEAD') {
     res.end();
     return;
   }
   const stream = fs.createReadStream(filePath);
-  stream.on('error', err => {
+  const compressor = encoding === 'br'
+    ? zlib.createBrotliCompress()
+    : encoding === 'gzip'
+      ? zlib.createGzip()
+      : null;
+
+  const onReadError = err => {
     console.error('[krono-serve] Erro ao ler arquivo estático:', err);
     if (!res.headersSent) {
       res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
     }
     res.end('Internal Server Error');
-  });
-  res.on('close', () => stream.destroy());
-  stream.pipe(res);
+  };
+
+  stream.on('error', onReadError);
+  if (compressor) {
+    compressor.on('error', onReadError);
+    res.on('close', () => {
+      stream.destroy();
+      compressor.destroy();
+    });
+    stream.pipe(compressor).pipe(res);
+  } else {
+    res.on('close', () => stream.destroy());
+    stream.pipe(res);
+  }
 }
 
 async function startServer() {
@@ -116,6 +153,7 @@ async function startServer() {
   const httpMcpMiddleware = createHttpMcpMiddleware({ runtime, mode, vaultResolver });
   const ingestMiddleware = createIngestMiddleware({ runtime, mode, vaultResolver });
   const syncMiddleware = createSyncMiddleware({ dataFile, mode, vaultResolver });
+  const ratesProxyMiddleware = createRatesProxyMiddleware();
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -130,7 +168,8 @@ async function startServer() {
       await httpMcpMiddleware(req, res, async () => {
         await ingestMiddleware(req, res, async () => {
           await syncMiddleware(req, res, async () => {
-            if (req.method !== 'GET' && req.method !== 'HEAD') {
+            await ratesProxyMiddleware(req, res, async () => {
+              if (req.method !== 'GET' && req.method !== 'HEAD') {
               res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
               res.end('Method Not Allowed');
               return;
@@ -163,7 +202,8 @@ async function startServer() {
             }
 
             res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-            res.end('Not Found');
+              res.end('Not Found');
+            });
           });
         });
       });
@@ -195,6 +235,30 @@ async function startServer() {
       console.error(`[krono-serve] Modo: SINGLE-USER (Local) — arquivo compartilhado: ${dataFile}`);
     }
   });
+
+  // Periodic background reminder evaluator (idempotent per day/rule)
+  const runReminderSweep = async () => {
+    try {
+      if (runtime?.store?.evaluateNotifications) {
+        runtime.store.evaluateNotifications(new Date());
+      } else if (mode === 'multi' && fs.existsSync(vaultResolver.vaultsDir)) {
+        const entries = fs.readdirSync(vaultResolver.vaultsDir, { withFileTypes: true });
+        for (const ent of entries) {
+          if (!ent.isDirectory()) continue;
+          const vaultFile = path.join(vaultResolver.vaultsDir, ent.name, 'krono-data.json');
+          if (!fs.existsSync(vaultFile)) continue;
+          try {
+            const rt = await createKronoRuntime({ dataFile: vaultFile });
+            rt.store.evaluateNotifications(new Date());
+          } catch {}
+        }
+      }
+    } catch (err) {
+      console.error('[krono-reminders] Erro na varredura periódica:', err);
+    }
+  };
+  const timer = setInterval(runReminderSweep, 60_000);
+  if (typeof timer.unref === 'function') timer.unref();
 }
 
 startServer().catch(err => {

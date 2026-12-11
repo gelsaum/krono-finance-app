@@ -245,6 +245,9 @@ export const billingMethods={
     }
 
     account.name=name;
+    if('institution_group_id' in data){
+      account.institution_group_id=data.institution_group_id||null;
+    }
     this.save();
     return account;
   },

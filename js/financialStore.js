@@ -1,6 +1,7 @@
 import { ratesEngine } from './rates.js';
 import { generateUUID, monthKey } from './utils/formatters.js';
 import { invoicePeriod, addMonthsClamped, splitAmount, periodDate } from './finance.js';
+import { isIdbAvailable, idbPutBackup } from './storage/idbStore.js';
 export const enhancedMethods = {
   initCardCycles() {
     for(const account of this.accounts.filter(a=>a.type==='CREDIT_CARD')) {
@@ -80,11 +81,22 @@ export const enhancedMethods = {
     }
     summary.net=summary.income-summary.expense;return summary;
   },
-  getLocalBackups() {try {return JSON.parse(localStorage.getItem('krono_local_backups')||'[]');}catch{return [];}},
+  getLocalBackups() {
+    if (Array.isArray(this._idbBackupsCache) && this._idbBackupsCache.length) {
+      return this._idbBackupsCache;
+    }
+    try {return JSON.parse(localStorage.getItem('krono_local_backups')||'[]');}catch{return [];}
+  },
   createLocalBackup(label='Cópia manual',data=(this.serializeState?this.serializeState(false):this.exportJSON())) {
     const list=this.getLocalBackups();const backup={id:generateUUID(),at:new Date().toISOString(),label,data};
-    list.unshift(backup);const bounded=list.slice(0,10);
-    while(bounded.length){try{const serialized=JSON.stringify(bounded);localStorage.setItem('krono_local_backups',serialized);this._lastBackupsRaw=serialized;this._lastBackupDay=new Date(backup.at).toDateString();return backup;}catch(error){if(bounded.length===1)throw error;bounded.pop();}}
+    list.unshift(backup);
+    if (isIdbAvailable()) {
+      this._idbBackupsCache = list.slice(0, 30);
+      idbPutBackup(backup, 30).catch(err => console.warn('Falha ao salvar backup no IndexedDB:', err));
+    }
+    const maxLocal = isIdbAvailable() ? 2 : 10;
+    const bounded=list.slice(0,maxLocal);
+    while(bounded.length){try{const serialized=JSON.stringify(bounded);localStorage.setItem('krono_local_backups',serialized);this._lastBackupsRaw=serialized;this._lastBackupDay=new Date(backup.at).toDateString();return backup;}catch(error){if(bounded.length===1){if(isIdbAvailable())return backup;throw error;}bounded.pop();}}
     return backup;
   },
   restoreLocalBackup(id) {

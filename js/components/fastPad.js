@@ -306,6 +306,7 @@ export class FastPadController {
       this.rawAmountStr = '0';
       this.pygExactOverride = false;
     } else if (key === '.') {
+      if (this.selectedCurrency === 'PYG') return;
       if (!this.rawAmountStr.includes('.')) {
         this.rawAmountStr += '.';
       }

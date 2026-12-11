@@ -639,3 +639,259 @@ export function importStatementBatch(ctx, input = {}) {
     dryRun: Boolean(input.dry_run)
   });
 }
+
+export function listInstitutionGroups(ctx, { category, currency } = {}) {
+  const { store, ratesEngine } = ctx;
+  const targetCurrency = normalizeAsset(currency) || store.settings.baseCurrency || 'PYG';
+  const groups = typeof store.getInstitutionGroups === 'function'
+    ? store.getInstitutionGroups(category || null)
+    : (store.institutionGroups || []);
+
+  const enriched = groups.map(group => {
+    const childAccounts = store.accounts.filter(a => a.institution_group_id === group.id);
+    let totalBalance = 0;
+    for (const acc of childAccounts) {
+      if (acc.type === 'CREDIT_CARD') {
+        const inv = Number(acc.invoice_amount || 0);
+        const pos = Math.max(0, Number(acc.balances?.[acc.default_currency] || 0));
+        totalBalance += ratesEngine.convert(pos, acc.default_currency, targetCurrency)
+          - ratesEngine.convert(inv, acc.default_currency, targetCurrency);
+      } else {
+        for (const [asset, bal] of Object.entries(acc.balances || {})) {
+          totalBalance += ratesEngine.convert(Number(bal) || 0, asset, targetCurrency);
+        }
+      }
+    }
+    return {
+      ...group,
+      account_count: childAccounts.length,
+      currency: targetCurrency,
+      total_balance: totalBalance,
+      accounts: childAccounts.map(a => ({
+        id: a.id,
+        name: a.name,
+        type: a.type,
+        default_currency: a.default_currency,
+        balances: a.balances,
+        invoice_amount: a.invoice_amount ?? null,
+        archived: Boolean(a.archived)
+      }))
+    };
+  });
+
+  const validGroupIds = new Set(groups.map(g => g.id));
+  const ungroupedCount = store.accounts.filter(a => !a.institution_group_id || !validGroupIds.has(a.institution_group_id)).length;
+  return {
+    currency: targetCurrency,
+    groups: enriched,
+    ungrouped_count: ungroupedCount
+  };
+}
+
+export function manageInstitutionGroup(ctx, input = {}) {
+  const { store } = ctx;
+  const action = input.action;
+  if (action === 'create') {
+    const group = store.addInstitutionGroup({
+      name: input.name,
+      category: input.category || 'FIAT',
+      sort_order: input.sort_order ?? null
+    });
+    return { ok: true, group };
+  }
+  if (action === 'update') {
+    const group = store.updateInstitutionGroup(input.id, {
+      name: input.name,
+      category: input.category,
+      sort_order: input.sort_order
+    });
+    return { ok: true, group };
+  }
+  if (action === 'reorder') {
+    store.reorderInstitutionGroups(input.ordered_ids || []);
+    return { ok: true, groups: store.getInstitutionGroups() };
+  }
+  if (action === 'delete') {
+    const deleted = store.deleteInstitutionGroup(input.id);
+    return { ok: deleted };
+  }
+  if (action === 'assign_account') {
+    const account = store.assignAccountToGroup(input.account_id, input.group_id ?? null);
+    return { ok: true, account };
+  }
+  throw new Error('Ação de instituição inválida.');
+}
+
+export function listPayables(ctx, { status, type, currency } = {}) {
+  const { store } = ctx;
+  const items = store.getPayables({ status: status || null, type: type || null });
+  const summary = store.getPayablesSummary(normalizeAsset(currency) || store.settings.baseCurrency || 'PYG');
+  return { summary, payables: items };
+}
+
+export function createPayable(ctx, input = {}) {
+  const { store } = ctx;
+  const payable = store.createPayable({
+    title: input.title,
+    type: input.type || 'open_balance',
+    currency: normalizeAsset(input.currency) || store.settings.baseCurrency || 'PYG',
+    total_amount: input.total_amount,
+    installment_count: input.installment_count,
+    due_date: input.due_date,
+    notes: input.notes,
+    category_id: input.category_id
+  });
+  return { ok: true, payable };
+}
+
+export function managePayable(ctx, input = {}) {
+  const { store } = ctx;
+  const action = input.action;
+  if (action === 'add_charge') {
+    const payable = store.addPayableCharge(input.id, { amount: input.amount, note: input.note });
+    return { ok: true, payable };
+  }
+  if (action === 'update') {
+    const payable = store.updatePayable(input.id, {
+      title: input.title,
+      notes: input.notes,
+      due_date: input.due_date
+    });
+    return { ok: true, payable };
+  }
+  if (action === 'cancel') {
+    const payable = store.cancelPayable(input.id);
+    return { ok: true, payable };
+  }
+  throw new Error('Ação de conta a pagar inválida.');
+}
+
+export function payPayable(ctx, input = {}) {
+  const { store } = ctx;
+  const result = store.payPayable(input.payable_id, {
+    accountId: input.account_id,
+    amount: input.amount,
+    installmentId: input.installment_id,
+    date: input.date,
+    categoryId: input.category_id,
+    note: input.note
+  });
+  return { ok: true, ...result };
+}
+
+export function getNotificationSettings(ctx) {
+  return { settings: ctx.store.getNotificationSettings() };
+}
+
+export function updateNotificationSettings(ctx, input = {}) {
+  const settings = ctx.store.updateNotificationSettings(input);
+  return { ok: true, settings };
+}
+
+export function listNotifications(ctx, { unreadOnly = false, limit = 50, evaluate = true } = {}) {
+  const { store } = ctx;
+  if (evaluate && typeof store.evaluateNotifications === 'function') {
+    store.evaluateNotifications(new Date());
+  }
+  const notifications = store.getNotifications({ unreadOnly, limit });
+  const unread_count = store.getNotifications({ unreadOnly: true, limit: 100 }).length;
+  return { unread_count, notifications };
+}
+
+export function markNotificationsRead(ctx, { id = null } = {}) {
+  const { store } = ctx;
+  if (id) {
+    return { ok: store.markNotificationRead(id) };
+  }
+  return { ok: true, marked: store.markAllNotificationsRead() };
+}
+
+export function listSubscriptions(ctx, { status = null, currency = null } = {}) {
+  const { store } = ctx;
+  const subscriptions = store.getSubscriptions({ status });
+  const summary = store.getSubscriptionsSummary(normalizeAsset(currency) || store.settings.baseCurrency || 'PYG');
+  return { summary, subscriptions };
+}
+
+export function manageSubscription(ctx, input = {}) {
+  const { store } = ctx;
+  const action = input.action;
+  if (action === 'create') {
+    const subscription = store.addSubscription({
+      name: input.name,
+      frequency: input.frequency || 'monthly',
+      amount: input.amount,
+      currency: normalizeAsset(input.currency) || store.settings.baseCurrency || 'PYG',
+      account_id: input.account_id || null,
+      category_id: input.category_id || null,
+      next_due_date: input.next_due_date || null,
+      notes: input.notes || ''
+    });
+    return { ok: true, subscription };
+  }
+  if (action === 'update') {
+    const subscription = store.updateSubscription(input.id, input);
+    return { ok: true, subscription };
+  }
+  if (action === 'toggle_status') {
+    const subscription = store.toggleSubscriptionStatus(input.id);
+    return { ok: true, subscription };
+  }
+  if (action === 'delete') {
+    const deleted = store.deleteSubscription(input.id);
+    return { ok: deleted };
+  }
+  throw new Error('Ação de assinatura inválida.');
+}
+
+export function confirmSubscriptionCharge(ctx, input = {}) {
+  const result = ctx.store.confirmSubscriptionCharge(input.subscription_id, {
+    accountId: input.account_id || null,
+    date: input.date || null,
+    amount: input.amount ?? null
+  });
+  return { ok: true, ...result };
+}
+
+export function listReceivables(ctx, { status = null, currency = null } = {}) {
+  const { store } = ctx;
+  const receivables = store.getReceivables({ status });
+  const summary = store.getReceivablesSummary(normalizeAsset(currency) || store.settings.baseCurrency || 'PYG');
+  return { summary, receivables };
+}
+
+export function createReceivable(ctx, input = {}) {
+  const { store } = ctx;
+  const receivable = store.createReceivable({
+    title: input.title,
+    debtor: input.debtor || '',
+    currency: normalizeAsset(input.currency) || store.settings.baseCurrency || 'PYG',
+    total_amount: input.total_amount,
+    due_date: input.due_date || null,
+    notes: input.notes || '',
+    category_id: input.category_id || null
+  });
+  return { ok: true, receivable };
+}
+
+export function manageReceivable(ctx, input = {}) {
+  const { store } = ctx;
+  if (input.action === 'cancel') {
+    return { ok: true, receivable: store.cancelReceivable(input.id) };
+  }
+  if (input.action === 'update') {
+    return { ok: true, receivable: store.updateReceivable(input.id, input) };
+  }
+  throw new Error('Ação de conta a receber inválida.');
+}
+
+export function receiveReceivable(ctx, input = {}) {
+  const result = ctx.store.receiveReceivable(input.receivable_id, {
+    accountId: input.account_id,
+    amount: input.amount ?? null,
+    date: input.date || null,
+    categoryId: input.category_id || null,
+    note: input.note || ''
+  });
+  return { ok: true, ...result };
+}

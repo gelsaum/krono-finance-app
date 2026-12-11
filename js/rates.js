@@ -4,6 +4,8 @@
    ========================================================================== */
 
 // Base rates pegged against USD (Offline Fallbacks)
+import { roundForAsset } from './finance.js';
+
 export const DEFAULT_RATES = {
   USD: 1.0,
   BRL: 5.65,       // 1 USD = 5.65 BRL
@@ -32,6 +34,10 @@ const FAILURE_BACKOFF_MS = 30 * 1000;
 class RatesEngine {
   constructor() {
     this.rates = { ...DEFAULT_RATES };
+    this.fiatSpreads = {
+      USD_PYG: { buy: 7780, sell: 7920, mid: 7850, source: 'fallback', manual: false },
+      BRL_PYG: { buy: 1360, sell: 1410, mid: 1385, source: 'fallback', manual: false }
+    };
     this.cryptoAssets = new Set(['BTC', 'ETH', 'SOL', 'USDT', 'BNB', 'ADA', 'XRP', 'DOGE', 'AVAX', 'LINK', 'DOT', 'NEAR']);
     this.customCryptoPrices = {};
     this.lastUpdated = null;
@@ -54,6 +60,17 @@ class RatesEngine {
       const cached = localStorage.getItem('krono_rates');
       if (cached) {
         this.rates = { ...this.rates, ...JSON.parse(cached) };
+      }
+      const cachedSpreads = localStorage.getItem('krono_fiat_spreads');
+      if (cachedSpreads) {
+        const parsedSpreads = JSON.parse(cachedSpreads);
+        if (parsedSpreads && typeof parsedSpreads === 'object') {
+          for (const key of ['USD_PYG', 'BRL_PYG']) {
+            if (parsedSpreads[key]) {
+              this.fiatSpreads[key] = { ...this.fiatSpreads[key], ...parsedSpreads[key] };
+            }
+          }
+        }
       }
       const cachedTime = localStorage.getItem('krono_rates_updated');
       if (cachedTime) {
@@ -275,7 +292,13 @@ class RatesEngine {
             .catch(() => null)
         : Promise.resolve(null);
 
-      const [cryptoItems, fiatData] = await Promise.all([cryptoPromise, fiatPromise]);
+      const chacoPromise = (needFiat && typeof window !== 'undefined')
+        ? fetch('/api/krono/rates/chaco', { signal: controller?.signal })
+            .then(r => r.ok ? r.json() : null)
+            .catch(() => null)
+        : Promise.resolve(null);
+
+      const [cryptoItems, fiatData, chacoData] = await Promise.all([cryptoPromise, fiatPromise, chacoPromise]);
       if (timeoutId) clearTimeout(timeoutId);
 
       let cryptoUpdated = false;
@@ -301,6 +324,26 @@ class RatesEngine {
             fiatUpdated = true;
           }
         }
+      }
+
+      if (chacoData?.pairs) {
+        for (const key of ['USD_PYG', 'BRL_PYG']) {
+          const pair = chacoData.pairs[key];
+          if (pair && pair.buy > 0 && pair.sell > 0 && !this.fiatSpreads[key]?.manual) {
+            this.fiatSpreads[key] = {
+              buy: pair.buy,
+              sell: pair.sell,
+              mid: pair.mid || Math.round((pair.buy + pair.sell) / 2),
+              source: chacoData.source || 'cambios_chaco',
+              manual: false
+            };
+            if (key === 'USD_PYG') {
+              this.rates.PYG = this.fiatSpreads[key].mid;
+            }
+            fiatUpdated = true;
+          }
+        }
+        try { localStorage.setItem('krono_fiat_spreads', JSON.stringify(this.fiatSpreads)); } catch {}
       }
 
       if (cryptoUpdated) this.lastCryptoUpdated = Date.now();
@@ -338,8 +381,10 @@ class RatesEngine {
 
   /**
    * Get value of 1 unit of asset in USD
+  /**
+   * Get USD price for 1 unit of an asset
    * @param {string} asset
-   * @returns {number}
+   * @returns {number|null}
    */
   getAssetPriceInUSD(asset) {
     if (asset === 'USD') return 1.0;
@@ -350,7 +395,36 @@ class RatesEngine {
     if (this.rates[asset] && this.rates[asset] > 0) {
       return 1 / this.rates[asset];
     }
-    return 1.0;
+    return null;
+  }
+
+  getPairQuote(pairKey) {
+    return this.fiatSpreads?.[pairKey] || null;
+  }
+
+  setManualPairQuote(pairKey, { buy, sell }) {
+    const b = Number(buy);
+    const s = Number(sell);
+    if (!['USD_PYG', 'BRL_PYG'].includes(pairKey) || !(b > 0) || !(s > 0)) return false;
+    this.fiatSpreads[pairKey] = {
+      buy: b,
+      sell: s,
+      mid: Math.round((b + s) / 2),
+      source: 'manual',
+      manual: true
+    };
+    if (pairKey === 'USD_PYG') this.rates.PYG = this.fiatSpreads[pairKey].mid;
+    try { localStorage.setItem('krono_fiat_spreads', JSON.stringify(this.fiatSpreads)); } catch {}
+    this.notify();
+    return true;
+  }
+
+  clearManualPairQuote(pairKey) {
+    if (!this.fiatSpreads?.[pairKey]) return;
+    this.fiatSpreads[pairKey].manual = false;
+    this.fiatSpreads[pairKey].source = 'fallback';
+    try { localStorage.setItem('krono_fiat_spreads', JSON.stringify(this.fiatSpreads)); } catch {}
+    this.fetchLiveRates(true);
   }
 
   /**
@@ -358,28 +432,50 @@ class RatesEngine {
    * @param {number} amount
    * @param {string} fromAsset
    * @param {string} toAsset
+   * @param {'buy'|'sell'|'mid'} [side='mid']
    * @returns {number}
    */
-  convert(amount, fromAsset, toAsset) {
+  convert(amount, fromAsset, toAsset, side = 'mid') {
     const num = Number(amount);
     if (!Number.isFinite(num)) return 0;
-    if (fromAsset === toAsset) return num;
+    if (fromAsset === toAsset) return roundForAsset(num, toAsset);
+
+    if (side === 'buy' || side === 'sell') {
+      const usdSide = fromAsset === 'USD' || fromAsset === 'USDT' || toAsset === 'USD' || toAsset === 'USDT';
+      const brlSide = fromAsset === 'BRL' || toAsset === 'BRL';
+      if (toAsset === 'PYG' && usdSide && this.fiatSpreads?.USD_PYG?.[side] > 0) {
+        const usdAmt = fromAsset === 'USDT' ? num * this.getAssetPriceInUSD('USDT') : num;
+        return roundForAsset(usdAmt * this.fiatSpreads.USD_PYG[side], 'PYG');
+      }
+      if (fromAsset === 'PYG' && usdSide && this.fiatSpreads?.USD_PYG?.[side] > 0) {
+        const usdAmt = num / this.fiatSpreads.USD_PYG[side];
+        const res = toAsset === 'USDT' ? usdAmt * (this.rates.USDT || 1.0) : usdAmt;
+        return roundForAsset(res, toAsset);
+      }
+      if (toAsset === 'PYG' && brlSide && this.fiatSpreads?.BRL_PYG?.[side] > 0) {
+        return roundForAsset(num * this.fiatSpreads.BRL_PYG[side], 'PYG');
+      }
+      if (fromAsset === 'PYG' && brlSide && this.fiatSpreads?.BRL_PYG?.[side] > 0) {
+        return roundForAsset(num / this.fiatSpreads.BRL_PYG[side], 'BRL');
+      }
+    }
     
     // 1. Convert fromAsset to USD
     const priceUsd = this.getAssetPriceInUSD(fromAsset);
+    if (priceUsd === null) return NaN;
     const amountInUSD = num * priceUsd;
 
     // 2. Convert from USD to toAsset
-    if (toAsset === 'USD') return amountInUSD;
-    if (toAsset === 'USDT') return amountInUSD * (this.rates.USDT || 1.0);
-    if (toAsset === 'BRL') return amountInUSD * (this.rates.BRL || 5.65);
-    if (toAsset === 'EUR') return amountInUSD * (this.rates.EUR || 0.92);
-    if (toAsset === 'PYG') return amountInUSD * (this.rates.PYG || 7850);
+    if (toAsset === 'USD') return roundForAsset(amountInUSD, toAsset);
+    if (toAsset === 'USDT') return roundForAsset(amountInUSD * (this.rates.USDT || 1.0), toAsset);
+    if (toAsset === 'BRL') return roundForAsset(amountInUSD * (this.rates.BRL || 5.65), toAsset);
+    if (toAsset === 'EUR') return roundForAsset(amountInUSD * (this.rates.EUR || 0.92), toAsset);
+    if (toAsset === 'PYG') return roundForAsset(amountInUSD * (this.rates.PYG || 7850), toAsset);
     if (this.rates[toAsset] && this.rates[toAsset] > 0) {
-      return amountInUSD * this.rates[toAsset];
+      return roundForAsset(amountInUSD * this.rates[toAsset], toAsset);
     }
 
-    return amountInUSD;
+    return NaN;
   }
 
   /**
@@ -388,6 +484,7 @@ class RatesEngine {
   getSnapshotString(asset, baseCurrency = 'PYG') {
     if (asset === baseCurrency) return null;
     const rate = this.convert(1, asset, baseCurrency);
+    if (!Number.isFinite(rate)) return null;
     if (['BTC', 'ETH', 'SOL'].includes(asset)) {
       return `1 ${asset} = ${rate.toLocaleString('es-PY', { maximumFractionDigits: 2 })} ${baseCurrency}`;
     }

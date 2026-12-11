@@ -1,4 +1,5 @@
 import { APP_VERSION } from './version.js';
+import { t } from './utils/i18n.js';
 let installPrompt = null;
 let registration = null;
 let applyingUpdate = false;
@@ -80,10 +81,10 @@ function renderInstall() {
   if (!btn || !info) return;
   btn.hidden = installed() || !installPrompt;
   info.textContent = installed()
-    ? 'KRONO instalado neste dispositivo.'
+    ? t('pwa.installed')
     : !window.isSecureContext
-      ? 'A instalação precisa do link HTTPS do app. Este endereço é para testes na rede local.'
-      : 'Use o botão "Instalar app no celular" ou o menu ⋮ do navegador para instalar na tela inicial.';
+      ? t('pwa.https_required')
+      : t('pwa.install_hint');
 }
 function renderUpdate(message=null){
   const version=document.getElementById('app-version'),info=document.getElementById('app-update-status'),apply=document.getElementById('apply-app-update'),check=document.getElementById('check-app-update');
@@ -91,13 +92,14 @@ function renderUpdate(message=null){
   if(version)version.textContent='KRONO '+APP_VERSION;
   apply.hidden=!registration?.waiting;
   check.disabled=!registration;
-  info.textContent=message||(registration?.waiting?'Nova versão pronta para instalar.':!import.meta.env.PROD?'Versão de desenvolvimento.':registration?'Nenhuma atualização pendente.':'Modo offline sendo preparado.');
-  check.onclick=async()=>{check.disabled=true;info.textContent='Verificando…';try{await registration.update();renderUpdate();}catch{renderUpdate('Não foi possível verificar. Confira a conexão.')}finally{check.disabled=false}};
+  info.textContent=message||(registration?.waiting?t('pwa.update_ready'):!import.meta.env.PROD?t('pwa.dev_mode'):registration?t('pwa.up_to_date'):t('pwa.preparing'));
+  check.onclick=async()=>{check.disabled=true;info.textContent=t('pwa.checking');try{await registration.update();renderUpdate();}catch{renderUpdate(t('pwa.check_error'))}finally{check.disabled=false}};
   apply.onclick=()=>{if(!registration?.waiting)return;if(!confirm('Atualizar o KRONO agora? Salve os formulários abertos e feche outras janelas do app antes de continuar.'))return;applyingUpdate=true;apply.disabled=true;registration.waiting.postMessage({type:'ACTIVATE_UPDATE'});};
 }
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;renderInstall();openInstallOverlay(false);});
 window.addEventListener('appinstalled',()=>{installPrompt=null;closeInstallOverlay(false);renderInstall();});
 window.addEventListener('krono-ui-ready',()=>{renderInstall();renderUpdate();});
+window.addEventListener('krono-language-change',()=>{renderInstall();renderUpdate();});
 window.addEventListener('krono-open-install-prompt',()=>openInstallOverlay(true));
 document.addEventListener('DOMContentLoaded',()=>{
   renderInstall();renderUpdate();

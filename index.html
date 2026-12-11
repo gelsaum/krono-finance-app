@@ -1,6 +1,7 @@
 <!DOCTYPE html><html lang="pt-BR"><head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="KRONO — App financeiro pessoal offline-first multi-moeda (PYG, USD, BRL e cripto) com Safe-to-Spend, controle de cartões e importação de extratos.">
   <meta name="theme-color" content="#07090e">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
@@ -12,7 +13,9 @@
   <!-- Modern Typography (Plus Jakarta Sans & JetBrains Mono) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet"></noscript>
 
   <!-- Modular CSS Design System -->
   <link rel="stylesheet" href="./styles/main.css">
@@ -20,6 +23,7 @@
   <link rel="stylesheet" href="./styles/vaults.css">
   <link rel="stylesheet" href="./styles/dashboard.css">
   <link rel="stylesheet" href="./styles/timeline.css">
+  <link rel="stylesheet" href="./styles/payables.css">
   <link rel="stylesheet" href="./styles/modals.css">
 </head>
 <body>
@@ -96,6 +100,11 @@
       </div>
 
       <div class="header-actions">
+        <!-- Notifications Bell -->
+        <button id="notifications-bell-btn" class="icon-button" style="position:relative;" title="Central de Lembretes" aria-label="Central de Lembretes">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span id="notifications-badge" class="notif-badge hide">0</span>
+        </button>
         <!-- Live Rates Refresh Trigger -->
         <button id="refresh-rates-header-btn" class="icon-button" title="Atualizar Cotações Cripto & Moedas" data-i18n-title="header.refresh_title" aria-label="Atualizar Cotações">
           <svg class="refresh-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
@@ -226,7 +235,7 @@
                 <button class="curr-toggle-btn" data-curr="BTC">BTC</button>
               </div>
             </div>
-            <div id="vaults-hero-total" class="hero-total-balance sensitive-data">R$ 0,00</div>
+            <div id="vaults-hero-total" class="hero-total-balance sensitive-data">Gs. 0</div>
             <div class="hero-delta-row">
               <span id="vaults-hero-delta" class="hero-delta-badge neutral">● 0.0% este mês</span>
               <span id="vaults-hero-delta-caption" style="color: var(--text-muted); font-size: 0.72rem;">Multi-ativo fiat & cripto</span>
@@ -250,7 +259,7 @@
                 <span class="group-badge">Fiat</span>
                 <button id="btn-quick-add-bank" class="btn-add-mini" style="font-size: 0.72rem; padding: 2px 8px; margin-left: 6px;" data-i18n="vaults.quick_add_bank">＋ Novo Banco</button>
               </div>
-              <span id="fiat-group-total" class="group-total sensitive-data">R$ 0,00</span>
+              <span id="fiat-group-total" class="group-total sensitive-data">Gs. 0</span>
             </div>
             <div id="fiat-accounts-list" style="display: flex; flex-direction: column; gap: 8px;">
               <!-- Dynamic Fiat Accounts -->
@@ -264,7 +273,7 @@
                 <span data-i18n="vaults.crypto_group">🪙 Cripto Wallets & Custódia</span>
                 <span class="group-badge">Web3</span>
               </div>
-              <span id="crypto-group-total" class="group-total sensitive-data">R$ 0,00</span>
+              <span id="crypto-group-total" class="group-total sensitive-data">Gs. 0</span>
             </div>
             <div id="crypto-accounts-list" style="display: flex; flex-direction: column; gap: 8px;">
               <!-- Dynamic Crypto Accounts -->
@@ -278,18 +287,24 @@
                 <span data-i18n="vaults.credit_group">💳 Cartões de Crédito</span>
                 <span class="group-badge" data-i18n="vaults.credit_badge">Faturas</span>
               </div>
-              <span id="credit-group-total" class="group-total sensitive-data text-rose">R$ 0,00</span>
+              <span id="credit-group-total" class="group-total sensitive-data text-rose">Gs. 0</span>
             </div>
             <div id="credit-accounts-list" style="display: flex; flex-direction: column; gap: 8px;">
               <!-- Dynamic Credit Cards -->
             </div>
           </div>
 
-          <!-- Add Account Action -->
-          <button id="add-account-btn" class="add-account-btn">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            <span data-i18n="vaults.add_account">Nova Conta, Carteira ou Cartão</span>
-          </button>
+          <!-- Add Account & Manage Institutions Actions -->
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button id="add-account-btn" class="add-account-btn" style="flex: 1;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span data-i18n="vaults.add_account">Nova Conta, Carteira ou Cartão</span>
+            </button>
+            <button type="button" id="manage-institutions-btn" class="add-account-btn" style="flex: 0 0 auto; padding: 12px 14px;">
+              <span>🏛️</span>
+              <span>Instituições</span>
+            </button>
+          </div>
 
         </div>
       </section>
@@ -309,7 +324,7 @@
                 <span id="refresh-rates-label" class="refresh-label" data-i18n="dash.refresh">Atualizar</span>
               </button>
             </div>
-            <div id="safe-spend-amount-val" class="safe-spend-amount sensitive-data">R$ 0,00</div>
+            <div id="safe-spend-amount-val" class="safe-spend-amount sensitive-data">Gs. 0</div>
             <div class="safe-spend-formula-caption">
               <span data-i18n="dash.formula">(Fiat + Stablecoins) − Fixos Pendentes − Faturas</span>
             </div>
@@ -318,11 +333,11 @@
             <div class="safe-spend-breakdown-row">
               <div class="breakdown-item">
                 <span class="breakdown-label" data-i18n="dash.fiat_balance">Saldo Fiat</span>
-                <span id="safe-spend-breakdown-fiat" class="breakdown-val sensitive-data">R$ 0,00</span>
+                <span id="safe-spend-breakdown-fiat" class="breakdown-val sensitive-data">Gs. 0</span>
               </div>
               <div class="breakdown-item">
                 <span class="breakdown-label" data-i18n="dash.stable_balance">Stablecoins Giro</span>
-                <span id="safe-spend-breakdown-stable" class="breakdown-val sensitive-data">R$ 0,00</span>
+                <span id="safe-spend-breakdown-stable" class="breakdown-val sensitive-data">Gs. 0</span>
               </div>
               <div class="breakdown-item" id="manage-fixed-hero-btn" style="cursor: pointer;" title="Clique para gerenciar despesas fixas">
                 <span class="breakdown-label" data-i18n="dash.fixed_month">Fixos do Mês ⚙️</span>
@@ -336,7 +351,7 @@
             <!-- Daily Safe Allowance -->
             <div class="daily-allowance-bar">
               <span class="daily-allowance-title" data-i18n="dash.daily_limit">Limite seguro sugerido:</span>
-              <span id="daily-allowance-val" class="daily-allowance-figure sensitive-data">R$ 0,00/dia</span>
+              <span id="daily-allowance-val" class="daily-allowance-figure sensitive-data">Gs. 0/dia</span>
             </div>
           </div>
 
@@ -401,6 +416,20 @@
             <div id="dashboard-fixed-expenses-list" class="fixed-expenses-list">
               <!-- Dynamically populated fixed expenses -->
             </div>
+          </div>
+
+          <!-- Section: Assinaturas & Recorrências -->
+          <div id="subscriptions-section" class="section-card">
+            <div class="fixed-expenses-header-row">
+              <div class="section-title">
+                <span>🔄 Assinaturas &amp; Recorrências</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span id="subs-monthly-summary" class="fixed-expenses-summary-pill">Mensal: Gs. 0</span>
+                <button type="button" id="btn-add-subscription" class="btn-add-mini">＋ Nova Assinatura</button>
+              </div>
+            </div>
+            <div id="subscriptions-list" class="fixed-expenses-list"></div>
           </div>
 
           <!-- Top 5 Categories Progress Bars -->
@@ -470,6 +499,76 @@
         </div>
       </section>
 
+      <!-- ========================================== -->
+      <!-- TAB 5: CONTAS A PAGAR & PARCELAMENTOS      -->
+      <!-- ========================================== -->
+      <section id="tab-payables" class="tab-pane">
+        <div class="payables-container">
+          <div id="payables-mode-switch" class="payables-filters" style="margin-bottom: 4px;">
+            <button type="button" class="filter-chip active" data-payables-mode="payables">📤 A Pagar / Parcelas</button>
+            <button type="button" class="filter-chip" data-payables-mode="receivables">📥 A Receber</button>
+          </div>
+
+          <div id="payables-pane">
+            <div class="payables-summary-grid">
+              <div class="payables-kpi-card">
+                <span class="payables-kpi-label">Total em Aberto</span>
+                <span id="payables-kpi-open" class="payables-kpi-val sensitive-data">Gs. 0</span>
+              </div>
+              <div class="payables-kpi-card">
+                <span class="payables-kpi-label">Vencendo neste Mês</span>
+                <span id="payables-kpi-month" class="payables-kpi-val sensitive-data">Gs. 0</span>
+              </div>
+              <div class="payables-kpi-card">
+                <span class="payables-kpi-label">Próximos Vencimentos</span>
+                <span id="payables-kpi-upcoming" class="payables-kpi-val">0 pendente(s)</span>
+              </div>
+            </div>
+
+            <div class="payables-toolbar">
+              <div id="payables-filter-bar" class="payables-filters">
+                <button type="button" class="filter-chip active" data-payable-filter="open">Em aberto</button>
+                <button type="button" class="filter-chip" data-payable-filter="overdue">Vencidas</button>
+                <button type="button" class="filter-chip" data-payable-filter="paid">Pagas</button>
+                <button type="button" class="filter-chip" data-payable-filter="all">Todas</button>
+              </div>
+              <button type="button" id="btn-add-payable" class="btn-add-mini">＋ Nova Conta / Parcela</button>
+            </div>
+
+            <div id="payables-list" class="payables-list"></div>
+          </div>
+
+          <div id="receivables-pane" hidden>
+            <div class="payables-summary-grid">
+              <div class="payables-kpi-card">
+                <span class="payables-kpi-label">Total a Receber</span>
+                <span id="receivables-kpi-open" class="payables-kpi-val sensitive-data text-emerald">Gs. 0</span>
+              </div>
+              <div class="payables-kpi-card">
+                <span class="payables-kpi-label">Previsto no Mês</span>
+                <span id="receivables-kpi-month" class="payables-kpi-val sensitive-data">Gs. 0</span>
+              </div>
+              <div class="payables-kpi-card">
+                <span class="payables-kpi-label">Vencidos / Pendentes</span>
+                <span id="receivables-kpi-upcoming" class="payables-kpi-val">0 pendente(s)</span>
+              </div>
+            </div>
+
+            <div class="payables-toolbar">
+              <div id="receivables-filter-bar" class="payables-filters">
+                <button type="button" class="filter-chip active" data-receivable-filter="open">Em aberto</button>
+                <button type="button" class="filter-chip" data-receivable-filter="overdue">Vencidos</button>
+                <button type="button" class="filter-chip" data-receivable-filter="received">Recebidos</button>
+                <button type="button" class="filter-chip" data-receivable-filter="all">Todos</button>
+              </div>
+              <button type="button" id="btn-add-receivable" class="btn-add-mini">＋ Novo A Receber</button>
+            </div>
+
+            <div id="receivables-list" class="payables-list"></div>
+          </div>
+        </div>
+      </section>
+
     </main>
 
     <!-- Bottom Navigation Bar -->
@@ -490,6 +589,11 @@
         <span data-i18n="nav.dashboard">Safe-Spend</span>
       </button>
 
+      <button class="nav-item" data-tab="payables">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <span>Parcelas</span>
+      </button>
+
       <button class="nav-item" data-tab="timeline">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
         <span data-i18n="nav.timeline">Extrato</span>
@@ -504,7 +608,7 @@
   <div id="modal-backdrop" class="modal-backdrop">
     
     <!-- 1. Account Picker Sheet -->
-    <div id="account-picker-sheet" class="bottom-sheet hide">
+    <div id="account-picker-sheet" class="bottom-sheet hide" role="dialog" aria-modal="true">
       <div class="sheet-drag-handle"></div>
       <div class="sheet-header">
         <h3 class="sheet-title">Selecionar Conta / Carteira</h3>
@@ -514,7 +618,7 @@
     </div>
 
     <!-- 2. Currency Picker Sheet -->
-    <div id="currency-picker-sheet" class="bottom-sheet hide">
+    <div id="currency-picker-sheet" class="bottom-sheet hide" role="dialog" aria-modal="true">
       <div class="sheet-drag-handle"></div>
       <div class="sheet-header">
         <h3 class="sheet-title">Selecionar Moeda / Ativo</h3>
@@ -524,7 +628,7 @@
     </div>
 
     <!-- 3. Add Account Sheet -->
-    <div id="add-account-sheet" class="bottom-sheet hide">
+    <div id="add-account-sheet" class="bottom-sheet hide" role="dialog" aria-modal="true">
       <div class="sheet-drag-handle"></div>
       <div class="sheet-header">
         <h3 class="sheet-title">Nova Conta ou Carteira</h3>
@@ -551,6 +655,13 @@
               <!-- Populated dynamically based on account type -->
             </select>
           </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Instituição / Provedor (opcional)</label>
+          <select id="new-acc-group" class="form-select">
+            <option value="">Sem instituição (avulsa)</option>
+          </select>
         </div>
 
         <!-- Custom Crypto In-line Creator Fields -->
@@ -616,7 +727,7 @@
     </div>
 
     <!-- 4. Swap / Transfer Sheet -->
-    <div id="swap-sheet" class="bottom-sheet hide">
+    <div id="swap-sheet" class="bottom-sheet hide" role="dialog" aria-modal="true">
       <div class="sheet-drag-handle"></div>
       <div class="sheet-header">
         <h3 class="sheet-title">Swap & Conversão de Ativos</h3>
@@ -656,7 +767,7 @@
     </div>
 
     <!-- 5. Settings & Backup Sheet -->
-    <div id="settings-sheet" class="bottom-sheet hide">
+    <div id="settings-sheet" class="bottom-sheet hide" role="dialog" aria-modal="true">
       <div class="sheet-drag-handle"></div>
       <div class="sheet-header">
         <h3 class="sheet-title" data-i18n="settings.title">Configurações & Backup</h3>
@@ -773,6 +884,7 @@
               <input type="file" id="import-json-input" accept=".json" style="display: none;">
             </label>
             <button id="open-local-backups" class="btn-secondary" data-i18n="settings.local_backups">↩ Cópias de recuperação</button>
+        <button type="button" id="open-notifications-settings-btn" class="btn-secondary">🔔 Lembretes & Notificações</button>
           </div>
           <p id="backup-export-reminder" class="muted" role="status"></p>
         </section>
@@ -788,7 +900,7 @@
     </div>
 
     <!-- Set PIN Modal Sheet -->
-    <div id="set-pin-sheet" class="bottom-sheet hide">
+    <div id="set-pin-sheet" class="bottom-sheet hide" role="dialog" aria-modal="true">
       <div class="sheet-drag-handle"></div>
       <div class="sheet-header">
         <h3 id="set-pin-title" class="sheet-title">Configurar PIN de Acesso</h3>
@@ -812,7 +924,7 @@
     </div>
 
     <!-- 6. Add Fixed Expense Sheet -->
-    <div id="add-fixed-expense-sheet" class="bottom-sheet hide">
+    <div id="add-fixed-expense-sheet" class="bottom-sheet hide" role="dialog" aria-modal="true">
       <div class="sheet-drag-handle"></div>
       <div class="sheet-header">
         <h3 class="sheet-title">Nova Despesa Fixa</h3>
@@ -853,7 +965,7 @@
     </div>
 
     <!-- 7. Category Manager Sheet -->
-    <div id="categories-sheet" class="bottom-sheet hide">
+    <div id="categories-sheet" class="bottom-sheet hide" role="dialog" aria-modal="true">
       <div class="sheet-drag-handle"></div>
       <div class="sheet-header">
         <h3 class="sheet-title">Gestor de Categorias</h3>
@@ -919,7 +1031,7 @@
     </div>
 
     <!-- 8. Custom Cryptos Manager Sheet -->
-    <div id="custom-crypto-sheet" class="bottom-sheet hide">
+    <div id="custom-crypto-sheet" class="bottom-sheet hide" role="dialog" aria-modal="true">
       <div class="sheet-drag-handle"></div>
       <div class="sheet-header">
         <h3 class="sheet-title">Criptomoedas & Ativos</h3>

@@ -23,3 +23,18 @@ export function splitAmount(total,count,currency) {
   const each=Math.floor(units/count);const remainder=units%count;
   return Array.from({length:count},(_,i)=>(each+(i<remainder?1:0))/factor);
 }
+
+export function roundForAsset(amount, asset = 'PYG') {
+  const num = Number(amount);
+  if (!Number.isFinite(num)) return 0;
+  if (asset === 'PYG') return Math.round(num);
+  if (['USD', 'BRL', 'EUR', 'USDT', 'USDC'].includes(asset)) {
+    return Math.round(num * 100) / 100;
+  }
+  return Math.round(num * 1e8) / 1e8;
+}
+
+export function calculateSavingsRate(income, expense) {
+  if (!(income > 0)) return 0;
+  return Math.max(-999, Math.min(100, Math.round(((income - expense) / income) * 100)));
+}

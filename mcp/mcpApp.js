@@ -13,9 +13,23 @@ import {
   ingestNotification,
   listAccounts,
   listFixedExpenses,
+  listInstitutionGroups,
+  listPayables,
+  listNotifications,
+  listReceivables,
+  listSubscriptions,
   listTransactions,
   manageAccount,
   manageCategory,
+  manageInstitutionGroup,
+  manageSubscription,
+  confirmSubscriptionCharge,
+  createReceivable,
+  receiveReceivable,
+  getNotificationSettings,
+  updateNotificationSettings,
+  createPayable,
+  payPayable,
   parseNaturalText,
   payCardInvoice,
   payFixedExpense,
@@ -411,6 +425,216 @@ export function createKronoMcpServer(runtime) {
     },
     annotations: MUTATE_ADD,
     handler: (ctx, args) => importStatementBatch(ctx, args)
+  });
+
+  registerJsonTool(server, runtime, {
+    name: 'list_institution_groups',
+    title: 'Listar Instituições e Saldos Consolidados',
+    description: 'Lista grupos de instituições financeiras/corretoras com saldo total consolidado calculado dinamicamente e contas filhas aninhadas.',
+    mode: 'read',
+    inputSchema: {
+      category: z.enum(['FIAT', 'CRYPTO', 'CREDIT_CARD']).optional().describe('Filtrar por seção: FIAT, CRYPTO ou CREDIT_CARD.'),
+      currency: z.string().optional().describe('Moeda alvo do saldo consolidado (padrão baseCurrency).')
+    },
+    annotations: READ_ONLY,
+    handler: (ctx, args) => listInstitutionGroups(ctx, args)
+  });
+
+  registerJsonTool(server, runtime, {
+    name: 'manage_institution_group',
+    title: 'Gerenciar Instituições e Vincular Contas',
+    description: 'Cria, renomeia, reordena, exclui grupos de instituição (sem apagar contas filhas) ou vincula/desvincula contas.',
+    mode: 'write',
+    inputSchema: {
+      action: z.enum(['create', 'update', 'reorder', 'delete', 'assign_account']),
+      id: z.string().optional().describe('ID do grupo (para update/delete).'),
+      name: z.string().optional().describe('Nome da instituição (ex: Banco GNB, Binance).'),
+      category: z.enum(['FIAT', 'CRYPTO', 'CREDIT_CARD']).optional(),
+      sort_order: z.number().int().optional(),
+      ordered_ids: z.array(z.string()).optional().describe('Lista ordenada de IDs para reorder.'),
+      account_id: z.string().optional().describe('ID da conta para vincular/desvincular.'),
+      group_id: z.string().nullable().optional().describe('ID do grupo destino (ou null para desvincular).')
+    },
+    annotations: MUTATE_ADD,
+    handler: (ctx, args) => manageInstitutionGroup(ctx, args)
+  });
+
+  registerJsonTool(server, runtime, {
+    name: 'list_payables',
+    title: 'Listar Contas a Pagar e Parcelamentos',
+    description: 'Lista contas abertas (fiado/crediário) e parcelamentos com status (open, partially_paid, overdue, paid), parcelas e resumo consolidado.',
+    mode: 'read',
+    inputSchema: {
+      status: z.enum(['all', 'open', 'overdue', 'paid', 'cancelled']).optional(),
+      type: z.enum(['open_balance', 'installment']).optional(),
+      currency: z.string().optional()
+    },
+    annotations: READ_ONLY,
+    handler: (ctx, args) => listPayables(ctx, args)
+  });
+
+  registerJsonTool(server, runtime, {
+    name: 'create_payable',
+    title: 'Cadastrar Conta Aberta ou Parcelamento',
+    description: 'Registra uma conta aberta/fiado ou compra parcelada sem descontar imediatamente o saldo das carteiras.',
+    mode: 'write',
+    inputSchema: {
+      title: z.string().min(1),
+      type: z.enum(['open_balance', 'installment']),
+      currency: z.string().optional(),
+      total_amount: z.number().positive(),
+      installment_count: z.number().int().min(2).max(48).optional(),
+      due_date: z.string().optional().describe('YYYY-MM-DD do primeiro vencimento.'),
+      notes: z.string().optional(),
+      category_id: z.string().optional()
+    },
+    annotations: MUTATE_ADD,
+    handler: (ctx, args) => createPayable(ctx, args)
+  });
+
+  registerJsonTool(server, runtime, {
+    name: 'pay_payable',
+    title: 'Pagar Parcela ou Abater Conta Aberta',
+    description: 'Executa baixa atômica gerando despesa real na conta/carteira escolhida e atualizando o saldo restante/parcela.',
+    mode: 'write',
+    inputSchema: {
+      payable_id: z.string().min(1),
+      account_id: z.string().min(1).describe('ID da conta/carteira de onde sairá o pagamento.'),
+      amount: z.number().positive().optional().describe('Valor do abatimento (para conta aberta).'),
+      installment_id: z.string().optional().describe('ID da parcela específica (para parcelamentos).'),
+      date: z.string().optional().describe('YYYY-MM-DD do pagamento.'),
+      category_id: z.string().optional(),
+      note: z.string().optional()
+    },
+    annotations: MUTATE_ADD,
+    handler: (ctx, args) => payPayable(ctx, args)
+  });
+
+  registerJsonTool(server, runtime, {
+    name: 'manage_notification_settings',
+    title: 'Consultar ou Atualizar Lembretes e Notificações',
+    description: 'Consulta ou altera as preferências de lembrete de vencimento (dias antes), lembretes diários de lançamento (horários) e fuso horário.',
+    mode: args => (args?.action === 'update' ? 'write' : 'read'),
+    inputSchema: {
+      action: z.enum(['get', 'update']).optional().describe('get (padrão) ou update.'),
+      due_reminder_enabled: z.boolean().optional(),
+      due_days_before: z.array(z.number().int().min(0).max(60)).optional(),
+      daily_log_reminder_enabled: z.boolean().optional(),
+      daily_log_times: z.array(z.string()).optional().describe('Horários HH:mm, ex: ["07:00","20:00"].'),
+      timezone: z.string().optional().describe('Fuso IANA, ex: America/Asuncion.')
+    },
+    annotations: MUTATE_ADD,
+    handler: (ctx, args) => (args?.action === 'update' ? updateNotificationSettings(ctx, args) : getNotificationSettings(ctx))
+  });
+
+  registerJsonTool(server, runtime, {
+    name: 'list_notifications',
+    title: 'Listar Lembretes e Alertas',
+    description: 'Avalia vencimentos próximos/atrasados e horários do dia (de forma idempotente) e lista notificações recentes.',
+    mode: 'read',
+    inputSchema: {
+      unread_only: z.boolean().optional(),
+      limit: z.number().int().min(1).max(100).optional()
+    },
+    annotations: READ_ONLY,
+    handler: (ctx, args) => listNotifications(ctx, { unreadOnly: Boolean(args?.unread_only), limit: args?.limit ?? 50 })
+  });
+
+  registerJsonTool(server, runtime, {
+    name: 'list_subscriptions',
+    title: 'Listar Assinaturas e Recorrências',
+    description: 'Lista assinaturas/despesas fixas (semanal, mensal, anual), custo fixo mensal consolidado e próximas cobranças.',
+    mode: 'read',
+    inputSchema: {
+      status: z.enum(['active', 'paused']).optional(),
+      currency: z.string().optional()
+    },
+    annotations: READ_ONLY,
+    handler: (ctx, args) => listSubscriptions(ctx, args)
+  });
+
+  registerJsonTool(server, runtime, {
+    name: 'manage_subscription',
+    title: 'Criar, Editar ou Pausar Assinatura',
+    description: 'Cria, edita, pausa/reativa ou exclui uma assinatura/despesa recorrente.',
+    mode: 'write',
+    inputSchema: {
+      action: z.enum(['create', 'update', 'toggle_status', 'delete']),
+      id: z.string().optional(),
+      name: z.string().optional(),
+      frequency: z.enum(['weekly', 'monthly', 'yearly']).optional(),
+      amount: z.number().positive().optional(),
+      currency: z.string().optional(),
+      account_id: z.string().nullable().optional(),
+      category_id: z.string().nullable().optional(),
+      next_due_date: z.string().optional(),
+      notes: z.string().optional()
+    },
+    annotations: MUTATE_ADD,
+    handler: (ctx, args) => manageSubscription(ctx, args)
+  });
+
+  registerJsonTool(server, runtime, {
+    name: 'confirm_subscription_charge',
+    title: 'Confirmar Cobrança de Assinatura',
+    description: 'Lança a despesa real do ciclo atual da assinatura na conta/cartão vinculado com prevenção de duplicidade.',
+    mode: 'write',
+    inputSchema: {
+      subscription_id: z.string().min(1),
+      account_id: z.string().optional(),
+      date: z.string().optional(),
+      amount: z.number().positive().optional()
+    },
+    annotations: MUTATE_ADD,
+    handler: (ctx, args) => confirmSubscriptionCharge(ctx, args)
+  });
+
+  registerJsonTool(server, runtime, {
+    name: 'list_receivables',
+    title: 'Listar Contas a Receber',
+    description: 'Lista valores a receber (empréstimos, vendas, reembolsos) com totais consolidados e histórico de recebimentos.',
+    mode: 'read',
+    inputSchema: {
+      status: z.enum(['all', 'open', 'overdue', 'received', 'cancelled']).optional(),
+      currency: z.string().optional()
+    },
+    annotations: READ_ONLY,
+    handler: (ctx, args) => listReceivables(ctx, args)
+  });
+
+  registerJsonTool(server, runtime, {
+    name: 'create_receivable',
+    title: 'Cadastrar Conta a Receber',
+    description: 'Registra um valor a receber em PYG ou USD sem inflar o saldo líquido atual das contas.',
+    mode: 'write',
+    inputSchema: {
+      title: z.string().min(1),
+      debtor: z.string().optional(),
+      currency: z.string().optional(),
+      total_amount: z.number().positive(),
+      due_date: z.string().optional().describe('YYYY-MM-DD previsto para recebimento.'),
+      notes: z.string().optional(),
+      category_id: z.string().optional()
+    },
+    annotations: MUTATE_ADD,
+    handler: (ctx, args) => createReceivable(ctx, args)
+  });
+
+  registerJsonTool(server, runtime, {
+    name: 'receive_receivable',
+    title: 'Registrar Recebimento Parcial ou Total',
+    description: 'Credita o valor recebido na conta/carteira escolhida gerando receita real no extrato e atualizando o saldo restante.',
+    mode: 'write',
+    inputSchema: {
+      receivable_id: z.string().min(1),
+      account_id: z.string().min(1).describe('ID da conta/carteira onde o valor entrou.'),
+      amount: z.number().positive().optional(),
+      date: z.string().optional(),
+      category_id: z.string().optional(),
+      note: z.string().optional()
+    },
+    annotations: MUTATE_ADD,
+    handler: (ctx, args) => receiveReceivable(ctx, args)
   });
 
   // 3. Resources

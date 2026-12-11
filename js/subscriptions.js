@@ -1,0 +1,225 @@
+/* ==========================================================================
+   SUBSCRIPTIONS & FIXED RECURRING EXPENSES (WEEKLY / MONTHLY / YEARLY)
+   ========================================================================== */
+
+import { ratesEngine } from './rates.js';
+import { generateUUID } from './utils/formatters.js';
+import { addMonthsClamped, roundForAsset } from './finance.js';
+
+function normalizeIsoDate(raw) {
+  if (!raw) return new Date().toISOString().slice(0, 10);
+  const s = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const d = new Date(s);
+  return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+}
+
+export function cycleKeyForDate(dateStr, frequency = 'monthly') {
+  const iso = normalizeIsoDate(dateStr);
+  if (frequency === 'yearly') return iso.slice(0, 4);
+  if (frequency === 'weekly') {
+    const d = new Date(`${iso}T12:00:00Z`);
+    const dayNum = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+    return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+  }
+  return iso.slice(0, 7);
+}
+
+export function advanceDueDate(dateStr, frequency = 'monthly') {
+  const iso = normalizeIsoDate(dateStr);
+  const base = new Date(`${iso}T12:00:00Z`);
+  if (frequency === 'weekly') {
+    base.setUTCDate(base.getUTCDate() + 7);
+    return base.toISOString().slice(0, 10);
+  }
+  if (frequency === 'yearly') {
+    base.setUTCFullYear(base.getUTCFullYear() + 1);
+    return base.toISOString().slice(0, 10);
+  }
+  return addMonthsClamped(`${iso}T12:00:00`, 1).toISOString().slice(0, 10);
+}
+
+export const subscriptionMethods = {
+  getSubscriptions({ status = null } = {}) {
+    const list = Array.isArray(this.subscriptions) ? [...this.subscriptions] : [];
+    const filtered = status ? list.filter(s => s.status === status) : list;
+    return filtered.sort((a, b) => String(a.next_due_date || '').localeCompare(String(b.next_due_date || '')));
+  },
+
+  getSubscriptionsSummary(baseCurrency = null) {
+    const targetCurr = baseCurrency || this.settings?.baseCurrency || 'PYG';
+    const active = this.getSubscriptions({ status: 'active' });
+    const monthlyByCurrency = {};
+    let totalMonthlyBase = 0;
+
+    for (const sub of active) {
+      const factor = sub.frequency === 'weekly' ? (52 / 12) : (sub.frequency === 'yearly' ? (1 / 12) : 1);
+      const monthlyEquivalent = roundForAsset(Number(sub.amount) * factor, sub.currency);
+      monthlyByCurrency[sub.currency] = roundForAsset((monthlyByCurrency[sub.currency] || 0) + monthlyEquivalent, sub.currency);
+      totalMonthlyBase += ratesEngine.convert(monthlyEquivalent, sub.currency, targetCurr, targetCurr === 'PYG' ? 'sell' : 'mid');
+    }
+
+    return {
+      currency: targetCurr,
+      active_count: active.length,
+      monthly_by_currency: monthlyByCurrency,
+      total_monthly_base: roundForAsset(totalMonthlyBase, targetCurr),
+      upcoming: active.slice(0, 5)
+    };
+  },
+
+  addSubscription({
+    name,
+    frequency = 'monthly',
+    amount,
+    currency = null,
+    account_id = null,
+    category_id = null,
+    next_due_date = null,
+    notes = ''
+  }) {
+    const cleanName = String(name || '').trim();
+    if (!cleanName) throw new Error('Informe o nome da assinatura ou recorrência.');
+    if (!['weekly', 'monthly', 'yearly'].includes(frequency)) throw new Error('Frequência inválida.');
+    const curr = String(currency || this.settings?.baseCurrency || 'PYG').toUpperCase();
+    const val = roundForAsset(Number(amount), curr);
+    if (!Number.isFinite(val) || val <= 0) throw new Error('Informe um valor maior que zero.');
+
+    if (!Array.isArray(this.subscriptions)) this.subscriptions = [];
+    const now = new Date().toISOString();
+    const sub = {
+      id: generateUUID(),
+      name: cleanName,
+      frequency,
+      amount: val,
+      currency: curr,
+      account_id: account_id || null,
+      category_id: category_id || null,
+      next_due_date: normalizeIsoDate(next_due_date),
+      status: 'active',
+      notes: String(notes || '').trim(),
+      occurrences: [],
+      created_at: now,
+      updated_at: now
+    };
+    this.subscriptions.push(sub);
+    this.save();
+    return sub;
+  },
+
+  updateSubscription(id, patch = {}) {
+    const sub = (this.subscriptions || []).find(s => s.id === id);
+    if (!sub) throw new Error('Assinatura não encontrada.');
+    if (patch.name !== undefined) {
+      const n = String(patch.name || '').trim();
+      if (!n) throw new Error('Informe um nome válido.');
+      sub.name = n;
+    }
+    if (patch.frequency !== undefined && ['weekly', 'monthly', 'yearly'].includes(patch.frequency)) {
+      sub.frequency = patch.frequency;
+    }
+    if (patch.currency !== undefined && /^[A-Z0-9]{2,20}$/.test(String(patch.currency).toUpperCase())) {
+      sub.currency = String(patch.currency).toUpperCase();
+    }
+    if (patch.amount !== undefined) {
+      const v = roundForAsset(Number(patch.amount), sub.currency);
+      if (!Number.isFinite(v) || v <= 0) throw new Error('Valor inválido.');
+      sub.amount = v;
+    }
+    if (patch.account_id !== undefined) sub.account_id = patch.account_id || null;
+    if (patch.category_id !== undefined) sub.category_id = patch.category_id || null;
+    if (patch.next_due_date !== undefined) sub.next_due_date = normalizeIsoDate(patch.next_due_date);
+    if (patch.status !== undefined && ['active', 'paused'].includes(patch.status)) sub.status = patch.status;
+    if (patch.notes !== undefined) sub.notes = String(patch.notes || '').trim();
+    sub.updated_at = new Date().toISOString();
+    this.save();
+    return sub;
+  },
+
+  toggleSubscriptionStatus(id) {
+    const sub = (this.subscriptions || []).find(s => s.id === id);
+    if (!sub) throw new Error('Assinatura não encontrada.');
+    sub.status = sub.status === 'active' ? 'paused' : 'active';
+    sub.updated_at = new Date().toISOString();
+    this.save();
+    return sub;
+  },
+
+  deleteSubscription(id) {
+    if (!Array.isArray(this.subscriptions)) return false;
+    const before = this.subscriptions.length;
+    this.subscriptions = this.subscriptions.filter(s => s.id !== id);
+    if (this.subscriptions.length === before) return false;
+    this.save();
+    return true;
+  },
+
+  confirmSubscriptionCharge(id, { accountId = null, date = null, amount = null } = {}) {
+    const sub = (this.subscriptions || []).find(s => s.id === id);
+    if (!sub) throw new Error('Assinatura não encontrada.');
+
+    const cycle = cycleKeyForDate(sub.next_due_date, sub.frequency);
+    const occurrences = Array.isArray(sub.occurrences) ? sub.occurrences : [];
+    const alreadyPaid = occurrences.some(o => o.cycle === cycle && o.status === 'paid') ||
+      this.transactions.some(t => t.subscription_id === sub.id && t.subscription_cycle === cycle);
+    if (alreadyPaid) {
+      throw new Error(`Esta cobrança já foi lançada para o ciclo ${cycle}.`);
+    }
+
+    const targetAccId = accountId || sub.account_id;
+    const acc = this.accounts.find(a => a.id === targetAccId && !a.archived);
+    if (!acc) throw new Error('Selecione uma conta ou cartão ativo para lançar a assinatura.');
+
+    const baseAmount = amount != null ? roundForAsset(Number(amount), sub.currency) : sub.amount;
+    if (!Number.isFinite(baseAmount) || baseAmount <= 0) throw new Error('Valor inválido.');
+
+    const debitAmount = acc.default_currency === sub.currency
+      ? baseAmount
+      : ratesEngine.convert(baseAmount, sub.currency, acc.default_currency, acc.default_currency === 'PYG' ? 'sell' : 'mid');
+
+    if (!Number.isFinite(debitAmount) || debitAmount <= 0) {
+      throw new Error('Não foi possível converter o valor para a moeda da conta.');
+    }
+
+    const txDateIso = date
+      ? new Date(`${normalizeIsoDate(date)}T12:00:00`).toISOString()
+      : new Date().toISOString();
+
+    const tx = this.createTransaction({
+      tx_type: 'EXPENSE',
+      account_from_id: acc.id,
+      asset_from: acc.default_currency,
+      amount_from: debitAmount,
+      category_id: sub.category_id || null,
+      tags: ['#assinatura'],
+      note: `${sub.name} (${cycle})`,
+      tx_date: txDateIso,
+      subscription_id: sub.id,
+      subscription_cycle: cycle
+    });
+
+    this.transactions.unshift(tx);
+    this.applyBalanceChange(tx);
+
+    if (!Array.isArray(sub.occurrences)) sub.occurrences = [];
+    const occ = {
+      id: generateUUID(),
+      cycle,
+      due_date: sub.next_due_date,
+      paid_at: txDateIso,
+      amount: baseAmount,
+      currency: sub.currency,
+      transaction_id: tx.id,
+      status: 'paid'
+    };
+    sub.occurrences.push(occ);
+    sub.next_due_date = advanceDueDate(sub.next_due_date, sub.frequency);
+    sub.updated_at = new Date().toISOString();
+
+    this.save();
+    return { subscription: sub, occurrence: occ, transaction: tx };
+  }
+};

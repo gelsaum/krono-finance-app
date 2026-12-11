@@ -9,6 +9,9 @@ import { FastPadController } from './components/fastPad.js';
 import { VaultsView } from './components/vaultsView.js';
 import { DashboardView } from './components/dashboardView.js';
 import { TimelineView } from './components/timelineView.js';
+import { PayablesView } from './components/payablesView.js';
+import { NotificationsCenter } from './components/notificationsCenter.js';
+import { SubscriptionsView } from './components/subscriptionsView.js';
 import { ModalsController } from './components/modals.js';
 import { Enhancements } from './components/enhancements.js';
 import { Maintenance } from './components/maintenance.js';
@@ -33,6 +36,9 @@ class App {
     this.vaultsView = new VaultsView(this);
     this.dashboardView = new DashboardView(this);
     this.timelineView = new TimelineView(this);
+    this.payablesView = new PayablesView(this);
+    this.notificationsCenter = new NotificationsCenter(this);
+    this.subscriptionsView = new SubscriptionsView(this);
 
     this.enhancements = new Enhancements(this);
     this.maintenance = new Maintenance(this);
@@ -53,6 +59,7 @@ class App {
     // 5. Subscribe to Store updates
     store.subscribe(() => {
       this.refreshCurrentView();
+      this.updateOfflineSyncIndicator();
     });
 
     // 6. Subscribe to Live Exchange Rate updates
@@ -67,8 +74,22 @@ class App {
     // 7. Apply Initial Language & Render
     this.syncLanguageUI();
 
-    // 8. Hybrid Local Sync (auto-enables when local sync API is available)
+    // 8. Hybrid Local Sync & IndexedDB Migration
     this.localSync = new LocalSyncClient(this);
+    store.initIndexedDB();
+    window.addEventListener('online', () => this.updateOfflineSyncIndicator());
+    window.addEventListener('offline', () => this.updateOfflineSyncIndicator());
+    this.updateOfflineSyncIndicator();
+  }
+
+  updateOfflineSyncIndicator() {
+    const pill = document.getElementById('sync-status-pill');
+    if (!pill || typeof navigator === 'undefined') return;
+    if (!navigator.onLine) {
+      const dirty = localStorage.getItem('krono_sync_dirty') === '1';
+      pill.textContent = dirty ? 'Offline • alterações pendentes' : 'Offline';
+      pill.classList.remove('hide');
+    }
   }
 
   bindViewportLock() {
@@ -189,8 +210,11 @@ class App {
     } else if (this.currentTab === 'dashboard') {
       const cached = this.dashboardView.render();
       this.enhancements?.renderReports(cached);
+      this.subscriptionsView?.render();
     } else if (this.currentTab === 'timeline') {
       this.timelineView.render();
+    } else if (this.currentTab === 'payables') {
+      this.payablesView.render();
     }
   }
 
@@ -229,7 +253,15 @@ class App {
     this.enteredPin = '';
     const lockScreen = document.getElementById('lock-screen');
     const errorMsg = document.getElementById('lock-error-msg');
-    if (errorMsg) errorMsg.classList.add('hide');
+    const lockout = store.getPinLockoutStatus();
+    if (errorMsg) {
+      if (lockout.locked) {
+        errorMsg.textContent = `Muitas tentativas incorretas. Aguarde ${lockout.remainingSec}s.`;
+        errorMsg.classList.remove('hide');
+      } else {
+        errorMsg.classList.add('hide');
+      }
+    }
     this.updatePinDots();
     if (lockScreen) lockScreen.classList.remove('hide');
   }
@@ -253,6 +285,14 @@ class App {
     if (!this.isLocked || this.isVerifyingPin) return;
 
     const errorMsg = document.getElementById('lock-error-msg');
+    const lockoutBefore = store.getPinLockoutStatus();
+    if (lockoutBefore.locked) {
+      if (errorMsg) {
+        errorMsg.textContent = `Muitas tentativas incorretas. Aguarde ${lockoutBefore.remainingSec}s.`;
+        errorMsg.classList.remove('hide');
+      }
+      return;
+    }
     if (errorMsg) errorMsg.classList.add('hide');
 
     if (digit === 'BACKSPACE') {
@@ -273,7 +313,13 @@ class App {
           if (isValid) {
             this.unlockApp();
           } else {
-            if (errorMsg) errorMsg.classList.remove('hide');
+            const lockoutAfter = store.getPinLockoutStatus();
+            if (errorMsg) {
+              errorMsg.textContent = lockoutAfter.locked
+                ? `Muitas tentativas incorretas. Aguarde ${lockoutAfter.remainingSec}s.`
+                : 'PIN incorreto. Tente novamente.';
+              errorMsg.classList.remove('hide');
+            }
             const dotsContainer = document.getElementById('pin-dots-container');
             if (dotsContainer) {
               dotsContainer.style.animation = 'shakeLock 0.4s ease-in-out';

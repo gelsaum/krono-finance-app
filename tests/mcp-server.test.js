@@ -34,7 +34,7 @@ test('MCP protocol end-to-end: tools, resources, prompts, Safe-to-Spend, cards, 
   try {
     // 1. Capabilities discovery
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 21);
+    assert.equal(tools.length, 34);
     assert.ok(tools.some(t => t.name === 'krono_get_summary'));
     assert.ok(tools.some(t => t.name === 'krono_add_transaction'));
     assert.ok(tools.some(t => t.name === 'krono_ingest_notification'));
@@ -192,7 +192,7 @@ test('MCP stdio child process boots cleanly with zero stdout corruption', async 
   try {
     await client.connect(transport);
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 21);
+    assert.equal(tools.length, 34);
 
     const summaryRes = await client.callTool({
       name: 'krono_get_summary',

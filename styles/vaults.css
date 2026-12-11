@@ -606,3 +606,89 @@ input:checked + .slider:before {
   white-space: nowrap;
   flex-shrink: 0;
 }
+
+/* Institution Group Accordion Cards */
+.institution-group-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  transition: var(--transition-fast);
+}
+
+.institution-group-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.02);
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.institution-group-header:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.institution-group-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.institution-group-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.institution-group-count {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.institution-group-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.institution-group-balance {
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.institution-group-chevron {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  transition: transform 0.18s ease;
+}
+
+.institution-group-card.is-expanded .institution-group-chevron {
+  transform: rotate(180deg);
+}
+
+.institution-group-children {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 10px 12px;
+  border-top: 1px solid var(--border-subtle);
+  background: rgba(7, 9, 14, 0.45);
+}
+
+.institution-group-children[hidden] {
+  display: none;
+}
