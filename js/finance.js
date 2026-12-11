@@ -5,6 +5,17 @@ export function addMonthsClamped(value, count) {
   date.setDate(Math.min(day, new Date(date.getFullYear(), date.getMonth()+1, 0).getDate()));
   return date;
 }
+
+export function addMonthsToDateOnly(isoDate, count) {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + count);
+  const monthEnd = new Date(date);
+  monthEnd.setUTCMonth(date.getUTCMonth() + 1, 0);
+  date.setUTCDate(Math.min(day, monthEnd.getUTCDate()));
+  return date.toISOString().slice(0, 10);
+}
 export function invoicePeriod(account, value) {
   const date = new Date(value); const close = Number(account.closing_day) || 18;
   const due = Number(account.due_day) || 25;

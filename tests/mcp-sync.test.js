@@ -54,6 +54,55 @@ function validState(balance = 1000) {
   };
 }
 
+test('institution assignments and reminder read state survive requests without changing unrelated balances', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'krono-groups-'));
+  const srv = await startTestServer({ dataFile: path.join(dir, 'krono-data.json'), token: 'test-local-token' });
+  t.after(async () => {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  async function request(endpoint, method = 'GET', body) {
+    const res = await fetch(`${srv.baseUrl}/api/krono/${endpoint}`, {
+      method,
+      headers: { Authorization: 'Bearer test-local-token', 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    return { status: res.status, body: await res.json() };
+  }
+  assert.equal((await request('institution-groups', 'POST', { name: 'Banco' })).status, 404);
+  assert.equal((await request('state', 'PUT', { state: validState() })).status, 200);
+  assert.equal((await request('institution-groups', 'POST', { name: ' ' })).status, 400);
+  const first = await request('institution-groups', 'POST', { name: 'Banco' });
+  const second = await request('institution-groups', 'POST', { name: 'Cooperativa', sort_order: 4 });
+  assert.equal(first.status, 201);
+  assert.equal(second.status, 201);
+  const firstId = first.body.group.id;
+  const secondId = second.body.group.id;
+  assert.equal((await request('institution-groups', 'POST', { id: firstId, name: 'Duplicado' })).status, 400);
+  assert.equal((await request('institution-groups', 'PATCH', { account_id: 'acc-main', group_id: 'missing' })).status, 404);
+  assert.equal((await request('institution-groups', 'PATCH', { account_id: 'acc-main', group_id: firstId })).status, 200);
+  assert.equal((await request('institution-groups', 'PATCH', { ordered_ids: [secondId, firstId] })).status, 200);
+  assert.equal((await request('institution-groups', 'PATCH', { id: firstId, name: 'Banco novo', sort_order: 2 })).status, 200);
+  const { groups } = (await request('institution-groups')).body;
+  assert.deepEqual(groups.map(group => [group.name, group.sort_order, group.accounts.length]), [
+    ['Banco novo', 2, 1], ['Cooperativa', 0, 0]
+  ]);
+  assert.equal((await request('institution-groups', 'DELETE', { id: firstId })).status, 200);
+  const { state } = (await request('state')).body;
+  assert.equal(state.accounts[0].institution_group_id, null);
+  assert.equal(state.accounts[0].balances.PYG, 1000);
+
+  const changed = await request('notifications/settings', 'PATCH', { daily_log_times: ['08:00'] });
+  assert.equal(changed.status, 200);
+  assert.deepEqual((await request('notifications/settings')).body.settings.daily_log_times, ['08:00']);
+  const notice = await request('notifications/test', 'POST', {});
+  assert.equal(notice.status, 201);
+  assert.equal((await request('notifications?unread=1')).body.unread_count, 1);
+  assert.equal((await request('notifications', 'PATCH', { id: notice.body.notification.id })).body.ok, true);
+  assert.equal((await request('notifications?unread=1')).body.notifications.length, 0);
+  assert.equal((await request('notifications')).body.notifications.length, 1);
+});
+
 test('sync API lifecycle: health, missing state, seed PUT, 304 ETag, 409 conflict and validation', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'krono-sync-test-'));
   const dataFile = path.join(dir, 'krono-data.json');

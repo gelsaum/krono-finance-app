@@ -4,24 +4,28 @@
 
 import { ratesEngine } from './rates.js';
 import { generateUUID } from './utils/formatters.js';
-import { addMonthsClamped, roundForAsset } from './finance.js';
+import { addMonthsToDateOnly, roundForAsset } from './finance.js';
 
 function normalizeIsoDate(raw) {
   if (!raw) return new Date().toISOString().slice(0, 10);
   const s = String(raw).trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(s);
   const d = new Date(s);
-  return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+  if (!Number.isFinite(d.getTime())) throw new Error('Data inválida.');
+  const iso = d.toISOString().slice(0, 10);
+  if (dateOnly && iso !== s) throw new Error('Data inválida.');
+  return iso;
 }
 
 export function cycleKeyForDate(dateStr, frequency = 'monthly') {
   const iso = normalizeIsoDate(dateStr);
   if (frequency === 'yearly') return iso.slice(0, 4);
   if (frequency === 'weekly') {
-    const d = new Date(`${iso}T12:00:00Z`);
+    const d = new Date(`${iso}T00:00:00Z`);
     const dayNum = d.getUTCDay() || 7;
     d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    const yearStart = new Date(d);
+    yearStart.setUTCMonth(0, 1);
     const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
     return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
   }
@@ -30,16 +34,12 @@ export function cycleKeyForDate(dateStr, frequency = 'monthly') {
 
 export function advanceDueDate(dateStr, frequency = 'monthly') {
   const iso = normalizeIsoDate(dateStr);
-  const base = new Date(`${iso}T12:00:00Z`);
   if (frequency === 'weekly') {
+    const base = new Date(`${iso}T00:00:00Z`);
     base.setUTCDate(base.getUTCDate() + 7);
     return base.toISOString().slice(0, 10);
   }
-  if (frequency === 'yearly') {
-    base.setUTCFullYear(base.getUTCFullYear() + 1);
-    return base.toISOString().slice(0, 10);
-  }
-  return addMonthsClamped(`${iso}T12:00:00`, 1).toISOString().slice(0, 10);
+  return addMonthsToDateOnly(iso, frequency === 'yearly' ? 12 : 1);
 }
 
 export const subscriptionMethods = {
@@ -113,28 +113,30 @@ export const subscriptionMethods = {
   updateSubscription(id, patch = {}) {
     const sub = (this.subscriptions || []).find(s => s.id === id);
     if (!sub) throw new Error('Assinatura não encontrada.');
+    const next = { ...sub };
     if (patch.name !== undefined) {
       const n = String(patch.name || '').trim();
       if (!n) throw new Error('Informe um nome válido.');
-      sub.name = n;
+      next.name = n;
     }
     if (patch.frequency !== undefined && ['weekly', 'monthly', 'yearly'].includes(patch.frequency)) {
-      sub.frequency = patch.frequency;
+      next.frequency = patch.frequency;
     }
     if (patch.currency !== undefined && /^[A-Z0-9]{2,20}$/.test(String(patch.currency).toUpperCase())) {
-      sub.currency = String(patch.currency).toUpperCase();
+      next.currency = String(patch.currency).toUpperCase();
     }
     if (patch.amount !== undefined) {
-      const v = roundForAsset(Number(patch.amount), sub.currency);
+      const v = roundForAsset(Number(patch.amount), next.currency);
       if (!Number.isFinite(v) || v <= 0) throw new Error('Valor inválido.');
-      sub.amount = v;
+      next.amount = v;
     }
-    if (patch.account_id !== undefined) sub.account_id = patch.account_id || null;
-    if (patch.category_id !== undefined) sub.category_id = patch.category_id || null;
-    if (patch.next_due_date !== undefined) sub.next_due_date = normalizeIsoDate(patch.next_due_date);
-    if (patch.status !== undefined && ['active', 'paused'].includes(patch.status)) sub.status = patch.status;
-    if (patch.notes !== undefined) sub.notes = String(patch.notes || '').trim();
-    sub.updated_at = new Date().toISOString();
+    if (patch.account_id !== undefined) next.account_id = patch.account_id || null;
+    if (patch.category_id !== undefined) next.category_id = patch.category_id || null;
+    if (patch.next_due_date !== undefined) next.next_due_date = normalizeIsoDate(patch.next_due_date);
+    if (patch.status !== undefined && ['active', 'paused'].includes(patch.status)) next.status = patch.status;
+    if (patch.notes !== undefined) next.notes = String(patch.notes || '').trim();
+    next.updated_at = new Date().toISOString();
+    Object.assign(sub, next);
     this.save();
     return sub;
   },
@@ -167,8 +169,16 @@ export const subscriptionMethods = {
 
     const cycle = cycleKeyForDate(sub.next_due_date, sub.frequency);
     const occurrences = Array.isArray(sub.occurrences) ? sub.occurrences : [];
-    const alreadyPaid = occurrences.some(o => o.cycle === cycle && o.status === 'paid') ||
-      this.transactions.some(t => t.subscription_id === sub.id && t.subscription_cycle === cycle);
+    const datedWeeklyCharges = new Set();
+    const alreadyPaid = occurrences.some(o => {
+      if (o.status !== 'paid') return false;
+      // Previously stored weekly keys can be one week ahead. The due date is authoritative.
+      if (sub.frequency === 'weekly' && o.due_date && /^\d{4}-W\d{2}$/.test(o.cycle)) {
+        datedWeeklyCharges.add(o.transaction_id);
+        return cycleKeyForDate(o.due_date, 'weekly') === cycle;
+      }
+      return o.cycle === cycle;
+    }) || this.transactions.some(t => t.subscription_id === sub.id && t.subscription_cycle === cycle && !datedWeeklyCharges.has(t.id));
     if (alreadyPaid) {
       throw new Error(`Esta cobrança já foi lançada para o ciclo ${cycle}.`);
     }
@@ -191,6 +201,7 @@ export const subscriptionMethods = {
     const txDateIso = date
       ? new Date(`${normalizeIsoDate(date)}T12:00:00`).toISOString()
       : new Date().toISOString();
+    const nextDueDate = advanceDueDate(sub.next_due_date, sub.frequency);
 
     const tx = this.createTransaction({
       tx_type: 'EXPENSE',
@@ -220,7 +231,7 @@ export const subscriptionMethods = {
       status: 'paid'
     };
     sub.occurrences.push(occ);
-    sub.next_due_date = advanceDueDate(sub.next_due_date, sub.frequency);
+    sub.next_due_date = nextDueDate;
     sub.updated_at = new Date().toISOString();
 
     this.save();

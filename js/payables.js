@@ -4,7 +4,7 @@
 
 import { ratesEngine } from './rates.js';
 import { generateUUID, monthKey } from './utils/formatters.js';
-import { addMonthsClamped, roundForAsset, splitAmount } from './finance.js';
+import { addMonthsToDateOnly, roundForAsset, splitAmount } from './finance.js';
 
 function todayIsoDate() {
   return new Date().toISOString().slice(0, 10);
@@ -125,7 +125,7 @@ export const payableMethods = {
         id: generateUUID(),
         installment_number: idx + 1,
         amount,
-        due_date: addMonthsClamped(`${firstDue}T12:00:00`, idx).toISOString().slice(0, 10),
+        due_date: addMonthsToDateOnly(firstDue, idx),
         status: 'pending',
         paid_at: null,
         transaction_id: null

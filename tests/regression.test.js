@@ -21,6 +21,71 @@ function dom() {
  globalThis.document={getElementById:id=>{if(!els.has(id))els.set(id,{textContent:'',innerHTML:'',querySelector:()=>null,classList:{toggle(){}}});return els.get(id)}};
  return els;
 }
+
+test('Fast Pad distinguishes exact and automatic thousands, and prefills a draft without posting it', t => {
+  reset();
+  store.accounts[0].name = 'Carteira QA';
+  store.accounts[0].default_currency = 'PYG';
+  store.accounts[0].balances.PYG = 5000;
+  store.settings.baseCurrency = 'PYG';
+  const category = store.addCategory({ name: 'Café', icon: '☕', color: '#123456', budget: 0 });
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) {
+      const classes = new Set();
+      elements.set(id, {
+        addEventListener: t.mock.fn(),
+        classList: { add: name => classes.add(name), remove: name => classes.delete(name), toggle: (name, active) => active ? classes.add(name) : classes.delete(name) }
+      });
+    }
+    return elements.get(id);
+  };
+  const keys = new Set(['visor-amount-text', 'visor-currency-label', 'visor-sub-conversion', 'fastpad-account-name',
+    'fastpad-note-input', 'fastpad-submit-btn', 'fastpad-submit-label', 'installment-control', 'fastpad-installments']);
+  const categoryRow = element('category-carousel');
+  globalThis.window = { addEventListener: t.mock.fn() };
+  globalThis.document = {
+    getElementById: id => keys.has(id) || id === 'category-carousel' ? element(id) : null,
+    querySelector: () => null,
+    querySelectorAll: () => []
+  };
+  t.after(() => { delete globalThis.window; delete globalThis.document; });
+  const app = { showToast: t.mock.fn(), openSwapModal: t.mock.fn(), openAddAccountModal: t.mock.fn() };
+  const fastPad = new FastPadController(app);
+  assert.match(categoryRow.innerHTML, /Café/);
+
+  fastPad.handleKeyPress('5');
+  assert.equal(fastPad.getNumericAmount(), 5000);
+  assert.match(element('visor-amount-text').innerHTML, /visor-ghost-zeros/);
+  const toggleClick = element('visor-sub-conversion').addEventListener.mock.calls.find(call => call.arguments[0] === 'click');
+  toggleClick.arguments[1]({ target: { closest: () => ({}) } });
+  assert.equal(fastPad.getNumericAmount(), 5);
+  fastPad.submitTransaction();
+  assert.equal(store.accounts[0].balances.PYG, 4995);
+  assert.equal(store.transactions[0].category_id, category.id);
+  assert.equal(element('visor-amount-text').textContent, '0');
+
+  fastPad.processNLP('Recebi 40 guaranis Carteira QA');
+  assert.equal(fastPad.getNumericAmount(), 40);
+  assert.equal(store.transactions.length, 1);
+  assert.match(element('fastpad-note-input').value, /Recebi/);
+  fastPad.submitTransaction();
+  assert.equal(store.transactions[0].tx_type, 'INCOME');
+  assert.equal(store.accounts[0].balances.PYG, 5035);
+  fastPad.submitTransaction();
+  assert.equal(app.showToast.mock.calls.at(-1).arguments[1], 'error');
+  assert.equal(store.transactions.length, 2);
+
+  fastPad.selectedCurrency = 'BRL';
+  for (const key of ['2', '.', '5', '000']) fastPad.handleKeyPress(key);
+  assert.equal(fastPad.getNumericAmount(), 2500);
+  fastPad.handleKeyPress('BACKSPACE');
+  assert.equal(fastPad.getNumericAmount(), 250);
+  fastPad.handleKeyPress('CLEAR');
+  assert.equal(fastPad.getNumericAmount(), 0);
+  fastPad.setTxType('SWAP');
+  assert.equal(app.openSwapModal.mock.callCount(), 1);
+});
 test('Parsing thousands, decimal currencies and malformed input',()=>{
  for(const [input,curr,want] of [['1.500.000','PYG',1500000],['1.500.000,50','BRL',1500000.5],['1,500,000.50','USD',1500000.5],['1500.50','BRL',1500.5],['0,0058','BTC',0.0058],['1.234','BTC',1.234],['1.500','PYG',1500]]) assert.equal(parseFlexibleNumber(input,curr),want,input);
  for(const value of ['1.2.3','42abc','Infinity','NaN']) assert.ok(Number.isNaN(parseFlexibleNumber(value)));

@@ -17,6 +17,65 @@ function parseToolJson(result) {
   return JSON.parse(result.content[0].text);
 }
 
+test('MCP shares institution totals and settles obligations exactly once on disk', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'krono-mcp-obligations-'));
+  const dataFile = path.join(dir, 'krono-data.json');
+  const runtime = await createKronoRuntime({ dataFile, offline: true });
+  const server = createKronoMcpServer(runtime);
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'krono-obligations-test', version: '1.0.0' });
+  t.after(async () => {
+    await client.close();
+    await server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  const call = async (name, args = {}) => parseToolJson(await client.callTool({ name, arguments: args }));
+
+  const account = await call('krono_manage_account', {
+    action: 'create', name: 'Banco', type: 'FIAT_BANK', default_currency: 'PYG', initial_balance: 1000
+  });
+  const { group } = await call('manage_institution_group', { action: 'create', name: 'Banco e Cartão' });
+  const { group: renamed } = await call('manage_institution_group', { action: 'update', id: group.id, name: 'Grupo' });
+  assert.equal(renamed.name, 'Grupo');
+  await call('manage_institution_group', { action: 'assign_account', account_id: account.id, group_id: group.id });
+  const grouped = await call('list_institution_groups', { category: 'FIAT', currency: 'PYG' });
+  assert.equal(grouped.groups[0].total_balance, 1000);
+  assert.equal(grouped.groups[0].accounts[0].id, account.id);
+
+  const { payable } = await call('create_payable', { title: 'Energia', type: 'open_balance', total_amount: 150, due_date: '2025-12-10' });
+  assert.equal((await call('list_payables', { status: 'open' })).summary.totalOpen, 150);
+  const outgoing = await call('pay_payable', { payable_id: payable.id, account_id: account.id, amount: 100 });
+  assert.equal(outgoing.payable.remaining_amount, 50);
+  const { receivable } = await call('create_receivable', { title: 'Reembolso', total_amount: 80 });
+  assert.equal((await call('list_receivables', { status: 'open' })).summary.totalToReceive, 80);
+  const incoming = await call('receive_receivable', { receivable_id: receivable.id, account_id: account.id });
+  assert.equal(incoming.receivable.status, 'received');
+
+  const { subscription } = await call('manage_subscription', {
+    action: 'create', name: 'Plano', amount: 20, account_id: account.id, next_due_date: '2026-12-10'
+  });
+  const billing = await call('list_subscriptions', { status: 'active' });
+  const charge = { subscription_id: subscription.id, expected_due_date: billing.subscriptions[0].next_due_date };
+  assert.equal((await call('confirm_subscription_charge', charge)).occurrence.amount, 20);
+  const duplicate = await client.callTool({ name: 'confirm_subscription_charge', arguments: charge });
+  assert.equal(duplicate.isError, true);
+  assert.equal((await call('manage_subscription', { action: 'toggle_status', id: subscription.id })).subscription.status, 'paused');
+  assert.equal((await call('manage_subscription', { action: 'delete', id: subscription.id })).ok, true);
+  assert.equal((await call('manage_notification_settings')).settings.due_reminder_enabled, false);
+  assert.equal((await call('manage_notification_settings', { action: 'update', due_reminder_enabled: true })).ok, true);
+  const alerts = await call('list_notifications', { unread_only: true, limit: 1 });
+  assert.equal(alerts.notifications.length, 1);
+  assert.equal(alerts.notifications[0].payable_id, payable.id);
+  assert.equal(alerts.notifications[0].type, 'overdue');
+  assert.equal((await call('manage_institution_group', { action: 'delete', id: group.id })).ok, true);
+
+  const snapshot = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+  assert.equal(snapshot.accounts.find(row => row.id === account.id).balances.PYG, 960);
+  assert.equal(snapshot.accounts.find(row => row.id === account.id).institution_group_id, null);
+  assert.equal(snapshot.transactions.length, 3);
+});
+
 test('MCP protocol end-to-end: tools, resources, prompts, Safe-to-Spend, cards, fixed expenses and backup', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'krono-mcp-test-'));
   const dataFile = path.join(dir, 'krono-data.json');
