@@ -1,7 +1,9 @@
-import { APP_VERSION, APP_RELEASE_NOTES } from '../version.js';
+import { APP_VERSION, getReleaseNotes } from '../version.js';
 import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
-import { escapeHtml as h, formatCurrency as money, parseFlexibleNumber as num } from '../utils/formatters.js';
+import { addMonthsClamped } from '../finance.js';
+import { escapeHtml as h, formatCurrency as money, formatTime, formatTimelineDate, monthKey, parseFlexibleNumber as num } from '../utils/formatters.js';
+import { getLanguage, getLocale, t } from '../utils/i18n.js';
 import { BUILTIN_BANK_PROFILES, getAllBankProfiles } from '../utils/bankProfiles.js';
 import { extractPdfStatement } from '../utils/pdfExtractor.js';
 import { guessCategoryId, parseStatementWithProfile, reconcileBatch } from '../utils/statementParser.js';
@@ -19,12 +21,39 @@ export class Maintenance {
    sheet('purchase-manager-sheet','Compra parcelada',`<p id="purchase-caption"></p><p class="muted">Altera ou cancela somente parcelas com data de hoje ou futura. Parcelas anteriores permanecem no histórico. Cancele apenas parcelas que realmente deixaram de ser cobradas.</p><form id="purchase-form" class="enhance-form">${field('purchase-note','Descrição')}${field('purchase-amount','Novo valor de cada parcela (vazio mantém os valores atuais)','text','inputmode="decimal"')}${field('purchase-date','Nova data da primeira parcela restante (opcional)','date')}<button class="btn-primary">Salvar parcelas restantes</button></form><button id="purchase-cancel" class="btn-secondary" style="margin-top:14px">Cancelar parcelas restantes</button><div id="purchase-lines" class="enhance-list"></div>`),
    sheet('import-statement-sheet','Importar Extrato / Fatura (PDF, CSV, OFX)',`<div class="enhance-form"><p class="muted">Envie o extrato PDF (Banco Atlas, GNB, Itaú, etc.), CSV ou OFX. O app identifica o banco automaticamente, evita duplicados e permite criar perfis personalizados.</p><label class="form-group"><span class="form-label">Perfil do Banco</span><div class="stmt-profile-row"><select id="stmt-profile" class="form-select"></select><button type="button" id="open-bank-profiles-btn" class="btn-secondary">⚙️ Perfis</button></div></label><div id="stmt-detected-banner" class="stmt-detected-banner" hidden></div><label class="form-group"><span class="form-label">Conta ou Cartão de destino</span><select id="stmt-account" class="form-select"></select></label><label class="form-group"><span class="form-label">Arquivo PDF, CSV ou OFX</span><input id="stmt-file" type="file" accept=".pdf,.csv,.ofx,.qfx,.txt,application/pdf" class="form-input"></label><label id="stmt-pdf-password-wrap" class="form-group" hidden><span class="form-label">🔒 Senha do PDF protegido</span><input id="stmt-pdf-password" type="password" class="form-input" placeholder="Digite a senha do extrato PDF e clique em Analisar"></label><label class="form-group"><span class="form-label">Texto extraído ou cole CSV / OFX</span><textarea id="stmt-raw" class="form-input" rows="4" placeholder="Selecione um PDF/CSV/OFX acima ou cole o texto do extrato..."></textarea></label><button type="button" id="stmt-analyze-btn" class="btn-secondary">Analisar extrato</button><div id="stmt-preview-summary" class="muted"></div><div id="stmt-preview-list" class="enhance-list"></div><button type="button" id="stmt-commit-btn" class="btn-primary" hidden>Importar selecionados</button></div>`),
    sheet('bank-profiles-sheet','Perfis de Banco (PDF/Extrato)',`<div class="enhance-form"><p class="muted">Crie ou ajuste regras para cada banco ou cartão (Atlas, GNB, Itaú, Ueno, etc.). Ao enviar um arquivo, o KRONO detecta o perfil pelas palavras-chave.</p><form id="bank-profile-form" class="enhance-form"><input type="hidden" id="bp-id">${field('bp-name','Nome do perfil *','text','required placeholder="Ex: Banco GNB — Cartão Mastercard"')}${field('bp-keywords','Palavras-chave para detectar o banco (vírgula)','text','placeholder="Ex: banco atlas, 4043 84, visa clasica sol"')}<label class="form-group"><span class="form-label">Tipo de extrato</span><select id="bp-kind" class="form-select"><option value="BANK_ACCOUNT">Conta bancária (Extrato / Débito e Crédito)</option><option value="CREDIT_CARD">Cartão de crédito (Fatura / Compras)</option></select></label><label class="form-group"><span class="form-label">Formato do extrato</span><select id="bp-parser-format" class="form-select"><option value="AUTO">Automático</option><option value="BANCARD_CARD">Fatura Bancard (Atlas, GNB, etc.)</option><option value="STANDARD">Extrato / Tabela padrão</option></select></label><label class="form-group"><span class="form-label">Conta / Cartão padrão no KRONO</span><select id="bp-account" class="form-select"></select></label><label class="form-group"><span class="form-label">Moeda padrão</span><select id="bp-currency" class="form-select"></select></label><label class="form-group"><span class="form-label">Leitura das colunas de valor</span><select id="bp-amount-mode" class="form-select"><option value="AUTO">Automático (detecta Saldo e Débito/Crédito)</option><option value="LAST_BEFORE_BALANCE">Penúltimo número (último é Saldo)</option><option value="LAST_NUMBER">Último número da linha</option></select></label>${field('bp-expense-kw','Palavras extras de Despesa (vírgula)','text','placeholder="compra, debito, mantenim, seg.de canc"')}${field('bp-income-kw','Palavras extras de Receita (vírgula)','text','placeholder="credito, deposito, reint, reembolso"')}${field('bp-ignore','Linhas a ignorar (vírgula)','text','placeholder="su pago, saldo anterior, saldo final"')}<div class="stmt-profile-row"><button type="submit" class="btn-primary" style="flex:1">Salvar perfil</button><button type="button" id="bp-reset-btn" class="btn-secondary">Limpar</button></div></form><h4 class="bp-section-title">Seus perfis salvos</h4><div id="bp-custom-list" class="enhance-list"></div><h4 class="bp-section-title">Modelos prontos (clique para personalizar)</h4><div id="bp-builtin-list" class="enhance-list"></div></div>`),
-   sheet('changelog-sheet','Novidades do KRONO',`<p class="muted">Resumo das melhorias entregues em cada atualização do app.</p><div id="changelog-list" class="enhance-list"></div>`)
+   `<div id="changelog-sheet" class="bottom-sheet maintenance-sheet hide"><div class="sheet-header"><h3 data-i18n="changelog.title">${h(t('changelog.title'))}</h3><button type="button" class="sheet-close-btn" aria-label="Fechar">×</button></div><p class="muted" data-i18n="changelog.subtitle">${h(t('changelog.subtitle'))}</p><div id="changelog-list" class="enhance-list"></div></div>`,
+   `<div id="account-history-sheet" class="bottom-sheet maintenance-sheet hide"><div class="sheet-header"><h3 id="acc-history-title">${h(t('history.title'))}</h3><button type="button" class="sheet-close-btn" aria-label="Fechar">×</button></div><p id="acc-history-balance" class="muted"></p><div class="timeline-period-bar" style="margin-top:10px"><button type="button" id="acc-history-prev-month" class="period-nav-btn" aria-label="Mês anterior">‹</button><input type="month" id="acc-history-month" class="timeline-month-input" aria-label="Filtrar histórico por mês"><button type="button" id="acc-history-next-month" class="period-nav-btn" aria-label="Próximo mês">›</button><button type="button" id="acc-history-all-btn" class="filter-chip" data-i18n="history.all">${h(t('history.all'))}</button></div><div id="acc-history-summary" class="acc-history-summary"></div><div id="acc-history-list" class="enhance-list"></div></div>`
   ].join(''));
   document.querySelectorAll('.maintenance-sheet .sheet-close-btn').forEach(b=>b.onclick=()=>this.app.modals.closeAll());
-  el('open-local-backups').insertAdjacentHTML('beforebegin','<button id="open-statement-import" class="btn-secondary" data-i18n="settings.import_stmt">📄 Importar Extrato (PDF/CSV/OFX)</button><button id="open-bank-profiles-settings" type="button" class="btn-secondary" data-i18n="settings.bank_profiles">🏦 Perfis de Banco (PDF/Extrato)</button><button id="manage-accounts" class="btn-secondary" data-i18n="settings.manage_accounts">Gerenciar contas e cartões</button><section class="sync-vault-card"><strong data-i18n="settings.sync_title">☁️ Sincronização & Isolamento</strong><p id="sync-backup-status" class="muted" role="status"></p><div id="sync-multi-disconnected" class="sync-vault-controls" hidden><input id="sync-vault-key-input" class="form-input" type="text" placeholder="Cole sua chave pessoal (ex: krono_...)" autocomplete="off"><button type="button" id="sync-generate-key-btn" class="btn-primary" data-i18n="settings.sync_create_key">🔑 Criar minha chave pessoal (Nuvem)</button><button type="button" id="sync-connect-key-btn" class="btn-secondary" data-i18n="settings.sync_connect_key">🔗 Conectar com chave existente</button></div><div id="sync-multi-connected" class="sync-vault-controls" hidden><p id="sync-vault-key-mask" class="muted"></p><button type="button" id="sync-copy-key-btn" class="btn-secondary" data-i18n="settings.sync_copy_key">📋 Copiar minha chave pessoal</button><button type="button" id="sync-copy-mcp-url-btn" class="btn-secondary" data-i18n="settings.sync_copy_mcp">🤖 Copiar link MCP (Claude celular)</button><button type="button" id="sync-disconnect-key-btn" class="btn-secondary" data-i18n="settings.sync_disconnect">🚪 Desconectar da nuvem</button></div><button id="trigger-daily-pc-backup" class="btn-secondary" data-i18n="settings.sync_daily_backup" hidden>Salvar backup diário no servidor</button></section><p id="backup-export-reminder" class="muted" role="status"></p><section class="update-card"><strong id="app-version">KRONO '+h(APP_VERSION)+'</strong><p id="app-update-status" class="muted" role="status">Verificando atualizações…</p><button id="check-app-update" class="btn-secondary" data-i18n="settings.check_update">Verificar atualização</button><button id="open-changelog-btn" type="button" class="btn-secondary" data-i18n="settings.changelog_btn">✨ Ver novidades da versão</button><button id="open-install-overlay-btn" type="button" class="btn-secondary" data-i18n="settings.install_overlay_btn" hidden>📲 Instalar app no celular</button><button id="apply-app-update" class="btn-primary" data-i18n="settings.apply_update" hidden>Atualizar agora</button></section>');
+  if(el('app-version'))el('app-version').textContent='KRONO '+APP_VERSION;
+  if(!el('manage-accounts'))el('open-local-backups').insertAdjacentHTML('beforebegin','<button id="open-statement-import" class="btn-secondary" data-i18n="settings.import_stmt">📄 Importar Extrato (PDF/CSV/OFX)</button><button id="open-bank-profiles-settings" type="button" class="btn-secondary" data-i18n="settings.bank_profiles">🏦 Perfis de Banco (PDF/Extrato)</button><button id="manage-accounts" class="btn-secondary" data-i18n="settings.manage_accounts">Gerenciar contas e cartões</button><section class="sync-vault-card"><strong data-i18n="settings.sync_title">☁️ Sincronização & Isolamento</strong><p id="sync-backup-status" class="muted" role="status"></p><div id="sync-multi-disconnected" class="sync-vault-controls" hidden><input id="sync-vault-key-input" class="form-input" type="text" placeholder="Cole sua chave pessoal (ex: krono_...)" data-i18n-placeholder="settings.sync_key_placeholder" autocomplete="off"><button type="button" id="sync-generate-key-btn" class="btn-primary" data-i18n="settings.sync_create_key">🔑 Criar minha chave pessoal (Nuvem)</button><button type="button" id="sync-connect-key-btn" class="btn-secondary" data-i18n="settings.sync_connect_key">🔗 Conectar com chave existente</button></div><div id="sync-multi-connected" class="sync-vault-controls" hidden><p id="sync-vault-key-mask" class="muted"></p><button type="button" id="sync-copy-key-btn" class="btn-secondary" data-i18n="settings.sync_copy_key">📋 Copiar minha chave pessoal</button><button type="button" id="sync-copy-mcp-url-btn" class="btn-secondary" data-i18n="settings.sync_copy_mcp">🤖 Copiar link MCP (Claude celular)</button><button type="button" id="sync-disconnect-key-btn" class="btn-secondary" data-i18n="settings.sync_disconnect">🚪 Desconectar da nuvem</button></div><button id="trigger-daily-pc-backup" class="btn-secondary" data-i18n="settings.sync_daily_backup" hidden>Salvar backup diário no servidor</button></section><p id="backup-export-reminder" class="muted" role="status"></p><section class="update-card"><strong id="app-version">KRONO '+h(APP_VERSION)+'</strong><p id="app-update-status" class="muted" role="status">Verificando atualizações…</p><button id="check-app-update" class="btn-secondary" data-i18n="settings.check_update">Verificar atualização</button><button id="open-changelog-btn" type="button" class="btn-secondary" data-i18n="settings.changelog_btn">✨ Ver novidades da versão</button><button id="open-install-overlay-btn" type="button" class="btn-secondary" data-i18n="settings.install_overlay_btn" hidden>📲 Instalar app no celular</button><button id="apply-app-update" class="btn-primary" data-i18n="settings.apply_update" hidden>Atualizar agora</button></section>');
  }
  bind(){
+  const settingsSearch = el('settings-search-input');
+  if (settingsSearch) {
+   settingsSearch.oninput = () => {
+    const q = settingsSearch.value.trim().toLowerCase();
+    const stack = el('settings-sheet')?.querySelector('.settings-groups-stack');
+    if (!stack) return;
+    stack.querySelectorAll('.settings-section-card, .settings-danger-card').forEach(section => {
+     if (!q) {
+      section.classList.remove('is-filter-hidden');
+      section.querySelectorAll('.is-filter-hidden').forEach(node => node.classList.remove('is-filter-hidden'));
+      return;
+     }
+     const titleEl = section.querySelector('.settings-section-title');
+     const titleMatches = titleEl && titleEl.textContent.toLowerCase().includes(q);
+     const items = section.querySelectorAll('.lang-switcher-card, .settings-subcard, .sync-vault-card, .update-card, .settings-section-actions > button, .settings-section-actions > label, .btn-danger-solid');
+     let visibleCount = 0;
+     items.forEach(item => {
+      const matches = titleMatches || item.textContent.toLowerCase().includes(q);
+      item.classList.toggle('is-filter-hidden', !matches);
+      if (matches) visibleCount++;
+     });
+     section.classList.toggle('is-filter-hidden', !titleMatches && visibleCount === 0);
+    });
+   };
+  }
   const submit=(id,fn)=>el(id).onsubmit=e=>{e.preventDefault();try{fn()}catch(error){this.app.showToast(error.message,'error')}};
   el('manage-accounts').onclick=()=>this.openAccounts();
    el('accounts-manager-list').onclick=e=>{const edit=e.target.closest('[data-edit-account]'),archive=e.target.closest('[data-archive-account]');try{if(edit)this.openAccountEdit(edit.dataset.editAccount,{returnToManager:true});if(archive){const a=store.accounts.find(a=>a.id===archive.dataset.archiveAccount);if(!a)return;if(confirm((a.archived?'Reativar ':'Arquivar ')+a.name+'?')){store.archiveAccount(a.id,!a.archived);this.openAccounts();}}}catch(error){this.app.showToast(error.message,'error')}};
@@ -33,6 +62,13 @@ export class Maintenance {
    submit('account-edit-form',()=>{const a=store.accounts.find(x=>x.id===this.accountId);if(!a)throw new Error('Conta não encontrada.');const type=el('account-edit-type').value;const curr=el('account-edit-currency').value||a.default_currency;const payload={name:el('account-edit-name').value,type,default_currency:curr};if(type==='CREDIT_CARD'){payload.credit_limit=num(el('account-edit-limit').value,curr);payload.closing_day=parseInt(el('account-edit-closing-day').value,10);payload.due_day=parseInt(el('account-edit-due-day').value,10);payload.invert_balance_to_debt=el('account-edit-invert-debt').checked;}else if(type==='CRYPTO_WALLET'){payload.include_in_daily_balance=el('account-edit-crypto-hold').checked;}store.updateAccount(this.accountId,payload);if(this._returnToAccountsManager)this.openAccounts();else this.app.modals.closeAll();this.app.showToast('Conta atualizada.','success')});
    el('account-edit-archive-btn').onclick=()=>{try{const a=store.accounts.find(x=>x.id===this.accountId);if(!a)return;if(!confirm((a.archived?'Reativar ':'Arquivar ')+a.name+'?'))return;store.archiveAccount(a.id,!a.archived);if(this._returnToAccountsManager)this.openAccounts();else this.app.modals.closeAll();this.app.showToast(a.archived?'Conta arquivada.':'Conta reativada.','success');}catch(error){this.app.showToast(error.message,'error')}};
    el('account-edit-delete-btn').onclick=()=>{try{const a=store.accounts.find(x=>x.id===this.accountId);if(!a)return;const linkedCount=store.transactions.filter(t=>t.account_from_id===a.id||t.account_to_id===a.id).length;const msg=linkedCount>0?`Excluir "${a.name}" e seus ${linkedCount} lançamento(s) permanentemente?\n\nSerá criado um backup local automático antes de apagar.`:`Excluir "${a.name}" permanentemente?`;if(!confirm(msg))return;const res=store.deleteAccount(a.id,{deleteTransactions:linkedCount>0});if(this._returnToAccountsManager)this.openAccounts();else this.app.modals.closeAll();this.app.showToast(res.removedTransactionsCount?`Conta e ${res.removedTransactionsCount} lançamento(s) excluídos.`:'Conta excluída.','success');}catch(error){this.app.showToast(error.message,'error')}};
+   const shiftHistoryMonth=delta=>{const base=this._historyMonthFilter||monthKey();const shifted=monthKey(addMonthsClamped(new Date(`${base}-15T12:00:00`),delta));this._historyMonthFilter=shifted;el('acc-history-month').value=shifted;this.renderAccountHistory();};
+   el('acc-history-prev-month').onclick=()=>shiftHistoryMonth(-1);
+   el('acc-history-next-month').onclick=()=>shiftHistoryMonth(1);
+   el('acc-history-month').onchange=e=>{this._historyMonthFilter=e.target.value||'';this.renderAccountHistory();};
+   el('acc-history-all-btn').onclick=()=>{this._historyMonthFilter=this._historyMonthFilter?'':(el('acc-history-month').value||monthKey());this.renderAccountHistory();};
+   el('acc-history-list').onclick=e=>{const row=e.target.closest('[data-edit-tx]');if(row)this.app.enhancements?.openEdit(row.dataset.editTx);};
+   store.subscribe(()=>{if(this.historyAccountId&&!el('account-history-sheet')?.classList.contains('hide'))this.renderAccountHistory();});
    submit('fixed-payment-form',()=>{const item=store.fixedExpenses.find(f=>f.id===this.fixedId),o=item?.occurrences.find(o=>o.period===this.fixedPeriod);store.payFixedExpense(this.fixedId,this.fixedPeriod,el('fixed-payment-account').value,num(el('fixed-payment-amount').value,o?.currency));this.openFixedPayment(this.fixedId,this.fixedPeriod);this.app.showToast('Pagamento registrado.','success')});
    el('fixed-payments-list').onclick=e=>{const btn=e.target.closest('[data-delete-fixed-payment]');if(!btn)return;if(!confirm('Excluir este pagamento e devolver o valor ao saldo da conta?'))return;try{const deleted=store.deleteTransaction(btn.dataset.deleteFixedPayment);this.openFixedPayment(this.fixedId,this.fixedPeriod);this.app.showToast('Pagamento excluído.','info',{label:'Desfazer',action:()=>{store.restoreTransaction(deleted);this.openFixedPayment(this.fixedId,this.fixedPeriod)}})}catch(error){this.app.showToast(error.message,'error')}};
    document.getElementById('timeline-groups-list').addEventListener('click',e=>{const btn=e.target.closest('[data-manage-purchase]');if(btn)this.openPurchase(btn.dataset.managePurchase)});
@@ -157,7 +193,8 @@ export class Maintenance {
  openChangelog(){
   const list=el('changelog-list');
   if(!list)return;
-  list.innerHTML=APP_RELEASE_NOTES.map((rel,idx)=>`<article class="changelog-release"><div class="changelog-release-head"><strong>v${h(rel.version)}${idx===0?' <span class="changelog-badge">Atual</span>':''}</strong><span class="muted">${h(rel.date)}</span></div><div style="font-weight:600">${h(rel.title)}</div><ul class="changelog-list">${rel.items.map(item=>`<li>${h(item)}</li>`).join('')}</ul></article>`).join('');
+  const notes=getReleaseNotes(getLanguage());
+  list.innerHTML=notes.map((rel,idx)=>`<article class="changelog-release"><div class="changelog-release-head"><strong>v${h(rel.version)}${idx===0?` <span class="changelog-badge">${h(t('changelog.current'))}</span>`:''}</strong><span class="muted">${h(rel.date)}</span></div><div style="font-weight:600">${h(rel.title)}</div><ul class="changelog-list">${rel.items.map(item=>`<li>${h(item)}</li>`).join('')}</ul></article>`).join('');
   this.app.modals.openSheet('changelog-sheet');
  }
  checkNewVersionNotice(){
@@ -166,7 +203,7 @@ export class Maintenance {
    const prev=localStorage.getItem(key);
    localStorage.setItem(key,APP_VERSION);
    if(prev&&prev!==APP_VERSION){
-    setTimeout(()=>this.app.showToast(`KRONO atualizado para v${APP_VERSION}!`,'info',{label:'Ver novidades',action:()=>this.openChangelog()}),700);
+    setTimeout(()=>this.app.showToast(t('changelog.updated_toast',{version:APP_VERSION}),'info',{label:t('changelog.view_btn'),action:()=>this.openChangelog()}),700);
    }
   }catch{}
  }
@@ -370,4 +407,68 @@ export class Maintenance {
  syncAccountEditFields(currencyChangedOnly=false,preferredCurrency=null){const a=store.accounts.find(x=>x.id===this.accountId);if(!a)return;const typeSelect=el('account-edit-type');const linkedCount=store.transactions.filter(t=>t.account_from_id===a.id||t.account_to_id===a.id).length;typeSelect.disabled=linkedCount>0;if(linkedCount>0)typeSelect.value=a.type||'FIAT_BANK';const selectedType=typeSelect.value;const currSelect=el('account-edit-currency');const prevCurr=preferredCurrency||currSelect.value||a.default_currency;if(!currencyChangedOnly){const list=store.getAvailableCurrencies(selectedType);const hasAccountCurr=list.some(c=>c.symbol===a.default_currency);const allCurr=hasAccountCurr?list:[...list,{symbol:a.default_currency,name:a.default_currency}];currSelect.innerHTML=allCurr.map(c=>`<option value="${h(c.symbol)}">${h(c.name)}</option>`).join('');currSelect.disabled=linkedCount>0;if(linkedCount>0){currSelect.value=a.default_currency;}else if(allCurr.some(c=>c.symbol===prevCurr)){currSelect.value=prevCurr;}else{currSelect.value=selectedType==='CRYPTO_WALLET'?'BTC':(store.settings.baseCurrency||'PYG');}}const activeCurr=currSelect.value||a.default_currency;const isCard=selectedType==='CREDIT_CARD';el('account-edit-card-fields').hidden=!isCard;el('account-edit-crypto-hold-wrap').hidden=selectedType!=='CRYPTO_WALLET';if(isCard){if(!el('account-edit-limit').value.trim())el('account-edit-limit').value=activeCurr==='PYG'?'5000000':'5000';if(!el('account-edit-closing-day').value.trim())el('account-edit-closing-day').value=String(a.closing_day||8);if(!el('account-edit-due-day').value.trim())el('account-edit-due-day').value=String(a.due_day||15);}const posBal=Number(a.balances?.[activeCurr])||0;const canInvert=a.type!=='CREDIT_CARD'&&isCard&&posBal>0;el('account-edit-invert-wrap').hidden=!canInvert;if(canInvert){el('account-edit-invert-label').textContent=`Converter saldo positivo (${money(posBal,activeCurr)}) em fatura inicial em aberto.`;}else{el('account-edit-invert-debt').checked=false;}el('account-edit-hint').textContent=linkedCount>0?`Esta conta possui ${linkedCount} lançamento(s). Tipo e moeda ficam travados para preservar o histórico — você ainda pode editar nome${a.type==='CREDIT_CARD'?', limite e datas do cartão':''}, arquivar ou excluir.`:'Sem lançamentos vinculados: você pode alterar nome, tipo, moeda, configurações ou excluir livremente.';}
  openFixedPayment(id,period){store.rollFixedExpenses();this.fixedId=id;this.fixedPeriod=period;const item=store.fixedExpenses.find(f=>f.id===id),o=item?.occurrences.find(o=>o.period===period);if(!o)return;const state=store.occurrenceState(item,o);el('fixed-payment-caption').textContent=item.name+' • '+period+' • Restante: '+money(state.remaining,o.currency);el('fixed-payment-account').innerHTML=options(store.accounts.filter(a=>!a.archived&&a.type!=='CREDIT_CARD').map(a=>[a.id,a.name]));el('fixed-payment-amount').value=String(state.remaining);el('fixed-payment-form').hidden=state.paid;el('fixed-payments-list').innerHTML=state.paymentIds.map(pid=>{const tx=store.transactions.find(t=>t.id===pid);if(!tx)return '';return `<article class="enhance-row"><div>${h(money(store.fixedPaymentValue(tx,o),o.currency))}<p class="muted">${new Date(tx.tx_date).toLocaleDateString('pt-BR')}</p></div><button class="btn-secondary" data-delete-fixed-payment="${h(pid)}">Excluir pagamento</button></article>`}).join('')+(o.legacy_paid_amount>0?'<p class="muted">Pagamento legado sem lançamento vinculado: '+h(money(o.legacy_paid_amount,o.currency))+'</p>':'');this.app.modals.openSheet('fixed-payment-sheet')}
  openPurchase(group){this.purchaseId=group;const rows=store.transactions.filter(t=>t.installment_group===group).sort((a,b)=>new Date(a.tx_date)-new Date(b.tx_date));if(!rows.length)return;el('purchase-caption').textContent=rows[0].note||'Compra parcelada';el('purchase-note').value=rows[0].note||'';el('purchase-amount').value='';el('purchase-date').value='';const today=new Date();today.setHours(0,0,0,0);const future=rows.filter(t=>new Date(t.tx_date)>=today);el('purchase-form').hidden=!future.length;el('purchase-cancel').hidden=!future.length;el('purchase-lines').innerHTML=rows.map(t=>`<p>${t.installment_number}/${t.installment_count} • ${new Date(t.tx_date).toLocaleDateString('pt-BR')} • <strong class="sensitive-data">${money(t.amount_from,t.asset_from)}</strong> ${new Date(t.tx_date)<today?'• histórico preservado':''}</p>`).join('');this.app.modals.openSheet('purchase-manager-sheet')}
+ openAccountHistory(id){
+  const acc=store.accounts.find(a=>a.id===id);
+  if(!acc)return;
+  this.historyAccountId=id;
+  const currentMonth=monthKey();
+  this._historyMonthFilter=currentMonth;
+  el('acc-history-month').value=currentMonth;
+  this.renderAccountHistory();
+  this.app.modals.openSheet('account-history-sheet');
+ }
+ renderAccountHistory(){
+  const acc=store.accounts.find(a=>a.id===this.historyAccountId);
+  if(!acc)return;
+  el('acc-history-title').textContent=acc.name;
+  const balEl=el('acc-history-balance');
+  if(acc.type==='CREDIT_CARD'){
+   const inv=acc.invoice_amount||0;
+   const free=Math.max(0,(acc.credit_limit||0)-inv);
+   balEl.textContent=`${t('vaults.total_debt')} ${money(inv,acc.default_currency)} • ${t('vaults.free')} ${money(free,acc.default_currency)}`;
+  }else if(acc.type==='CRYPTO_WALLET'){
+   const parts=Object.entries(acc.balances||{}).map(([ast,val])=>money(val,ast));
+   balEl.textContent=parts.length?parts.join(' + '):money(0,acc.default_currency);
+  }else{
+   balEl.textContent=money(acc.balances?.[acc.default_currency]||0,acc.default_currency);
+  }
+  const activeMonth=this._historyMonthFilter||'';
+  el('acc-history-all-btn').classList.toggle('active',!activeMonth);
+  const accMap=new Map(store.accounts.map(a=>[a.id,a]));
+  const catMap=new Map(store.categories.map(c=>[c.id,c]));
+  const rows=[];
+  const inflowByCurr=new Map();
+  const outflowByCurr=new Map();
+  for(const tx of store.transactions){
+   const isFrom=tx.account_from_id===acc.id;
+   const isTo=tx.account_to_id===acc.id;
+   if(!isFrom&&!isTo)continue;
+   const ts=Date.parse(tx.tx_date);
+   if(!Number.isFinite(ts))continue;
+   if(activeMonth&&monthKey(new Date(ts))!==activeMonth)continue;
+   const asset=isTo?tx.asset_to:tx.asset_from;
+   const amount=isTo?Number(tx.amount_to||0):(Number(tx.amount_from||0)+(tx.tx_type==='SWAP'?Number(tx.fee_amount||0):0));
+   if(!tx.adjustment){
+    if(isTo)inflowByCurr.set(asset,(inflowByCurr.get(asset)||0)+amount);
+    if(isFrom)outflowByCurr.set(asset,(outflowByCurr.get(asset)||0)+amount);
+   }
+   rows.push({tx,ts,isFrom,isTo,asset,amount});
+  }
+  rows.sort((a,b)=>b.ts-a.ts);
+  const periodLabel=activeMonth?new Date(`${activeMonth}-15T12:00:00`).toLocaleDateString(getLocale(),{month:'short',year:'numeric'}):t('history.all');
+  const fmtMap=(m,sign)=>{const list=[...m.entries()].filter(([,v])=>v>0);return list.length?list.map(([c,v])=>`${sign}${money(v,c)}`).join(' • '):`${sign}${money(0,acc.default_currency)}`;};
+  el('acc-history-summary').innerHTML=`<span><strong>${h(periodLabel)}</strong> • ${rows.length} ${h(t('timeline.entries_short'))}</span><span><span class="text-emerald sensitive-data">${h(fmtMap(inflowByCurr,'+'))}</span> <span style="color:var(--text-muted)">/</span> <span class="text-rose sensitive-data">${h(fmtMap(outflowByCurr,'-'))}</span></span>`;
+  el('acc-history-list').innerHTML=rows.length?rows.map(({tx,ts,isTo,asset,amount})=>{
+   const cat=catMap.get(tx.category_id);
+   const icon=tx.tx_type==='SWAP'?'🔄':(cat?cat.icon:(isTo?'💰':'💳'));
+   const otherId=isTo?tx.account_from_id:tx.account_to_id;
+   const otherAcc=otherId?accMap.get(otherId):null;
+   const title=tx.note||(cat?cat.name:(isTo?t('history.inflow'):t('history.outflow')));
+   const dateText=`${formatTimelineDate(tx.tx_date)} • ${formatTime(tx.tx_date)}`;
+   const sub=otherAcc?`${dateText} • ${isTo?'← ':'→ '}${otherAcc.name}`:dateText;
+   const sign=isTo?'+':'-';
+   const cls=isTo?'text-emerald':'text-rose';
+   return `<article class="acc-history-item" data-edit-tx="${h(tx.id)}"><div class="acc-history-item-main"><span class="acc-history-item-icon">${h(icon)}</span><div class="acc-history-item-info"><strong>${h(title)}</strong><p>${h(sub)}</p></div></div><span class="acc-history-item-val ${cls} sensitive-data">${h(sign+money(amount,asset))}</span></article>`;
+  }).join(''):`<p class="muted">${h(activeMonth?t('history.empty_month'):t('history.empty_all'))}</p>`;
+ }
 }

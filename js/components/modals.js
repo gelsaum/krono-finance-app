@@ -6,6 +6,7 @@
 import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
 import { escapeHtml, formatCurrency, parseFlexibleNumber } from '../utils/formatters.js';
+import { t } from '../utils/i18n.js';
 
 /**
  * Attaches real-time thousand separator dots to a text/number input
@@ -228,6 +229,13 @@ export class ModalsController {
           else if (type === 'CRYPTO_WALLET') balanceInput.placeholder = 'Ex: 0,0058';
           else balanceInput.placeholder = 'Ex: 1.500.000';
         }
+
+        const balanceHint = document.getElementById('new-acc-balance-hint');
+        if (balanceHint) {
+          if (isCard) balanceHint.textContent = t('account.hint_card');
+          else if (type === 'CRYPTO_WALLET') balanceHint.textContent = t('account.hint_crypto');
+          else balanceHint.textContent = t('account.hint_fiat');
+        }
       });
     }
 
@@ -337,8 +345,11 @@ export class ModalsController {
     });
   }
 
-  openAddAccountModal() {
+  openAddAccountModal(defaultType = null) {
     const typeSelect = document.getElementById('new-acc-type');
+    if (typeSelect && defaultType) {
+      typeSelect.value = defaultType;
+    }
     const type = typeSelect ? typeSelect.value : 'FIAT_BANK';
     this.updateAccountCurrencyOptions(type);
 
@@ -354,7 +365,16 @@ export class ModalsController {
     const balanceInput = document.getElementById('new-acc-balance');
     if (balanceInput) {
       balanceInput.value = '0';
-      balanceInput.placeholder = type === 'CRYPTO_WALLET' ? 'Ex: 0,0058' : 'Ex: 1.500.000';
+      if (type === 'CREDIT_CARD') balanceInput.placeholder = 'Ex: 0 ou 1.250.000';
+      else if (type === 'CRYPTO_WALLET') balanceInput.placeholder = 'Ex: 0,0058';
+      else balanceInput.placeholder = 'Ex: 1.500.000';
+    }
+
+    const balanceHint = document.getElementById('new-acc-balance-hint');
+    if (balanceHint) {
+      if (type === 'CREDIT_CARD') balanceHint.textContent = t('account.hint_card');
+      else if (type === 'CRYPTO_WALLET') balanceHint.textContent = t('account.hint_crypto');
+      else balanceHint.textContent = t('account.hint_fiat');
     }
 
     this.openSheet('add-account-sheet');
@@ -506,7 +526,7 @@ export class ModalsController {
         if (confirmed) {
           try { store.createLocalBackup('Antes de limpar'); } catch (err) { console.warn('Cópia preventiva ignorada:', err); }
           try {
-            store.clearAllData();
+            store.clearAllData(store.settings.baseCurrency, { empty: true });
             this.closeAll();
             this.app.showToast('App reiniciado do zero! Pronto para seus dados reais.', 'success');
           } catch (error) {
@@ -624,14 +644,14 @@ export class ModalsController {
     const hasPin = store.isAuthRequired();
 
     if (badge) {
-      badge.textContent = hasPin ? 'Ativo 🔒' : 'Desativado';
+      badge.textContent = hasPin ? t('settings.pin_active') : t('settings.pin_inactive');
       badge.style.background = hasPin ? 'rgba(0, 242, 150, 0.15)' : 'rgba(255, 255, 255, 0.08)';
       badge.style.color = hasPin ? 'var(--emerald-neon)' : 'var(--text-muted)';
       badge.style.borderColor = hasPin ? 'rgba(0, 242, 150, 0.3)' : 'var(--border-subtle)';
     }
 
     if (configBtn) {
-      configBtn.textContent = hasPin ? 'Alterar / Remover PIN' : 'Configurar PIN';
+      configBtn.textContent = hasPin ? t('settings.pin_change') : t('settings.pin_config');
     }
 
     if (lockBtn) {
@@ -641,6 +661,11 @@ export class ModalsController {
 
   openSettingsModal() {
     this.updateSettingsPinStatus();
+    const searchInput = document.getElementById('settings-search-input');
+    if (searchInput && searchInput.value) {
+      searchInput.value = '';
+      searchInput.dispatchEvent(new Event('input'));
+    }
     this.openSheet('settings-sheet');
   }
 

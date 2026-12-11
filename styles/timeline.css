@@ -107,6 +107,8 @@
 .period-summary-vals {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 10px;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -193,11 +195,11 @@
 .tx-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  padding: 12px 12px 10px 14px;
+  padding: 10px 12px 8px 14px;
   transition-property: border-color, background-color;
   transition-duration: 0.15s;
   position: relative;
@@ -352,9 +354,9 @@
 .tx-row-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
-  padding-top: 8px;
+  padding-top: 6px;
   border-top: 1px solid rgba(255, 255, 255, 0.05);
 }
 
@@ -478,5 +480,19 @@
   }
   .tx-amount {
     font-size: 0.88rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .timeline-period-summary {
+    padding: 7px 10px;
+    gap: 4px 8px;
+    font-size: 0.72rem;
+  }
+  .period-summary-vals {
+    width: 100%;
+    justify-content: space-between;
+    font-size: 0.74rem;
+    gap: 6px;
   }
 }

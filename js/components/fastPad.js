@@ -84,7 +84,7 @@ export class FastPadController {
     this.pygExactOverride = false;
     this.selectedCurrency = store.settings.baseCurrency || 'PYG';
     this.selectedAccountId = null;
-    this.selectedCategoryId = 'cat-food';
+    this.selectedCategoryId = null;
     this.selectedTags = new Set();
     this.noteText = '';
 
@@ -213,6 +213,10 @@ export class FastPadController {
     const accountPill = document.getElementById('fastpad-account-pill');
     if (accountPill) {
       accountPill.addEventListener('click', () => {
+        if (!store.accounts.some(a => !a.archived)) {
+          this.app.openAddAccountModal();
+          return;
+        }
         this.app.openAccountPicker((acc) => {
           this.selectedAccountId = acc.id;
           this.selectedCurrency = acc.default_currency;
@@ -243,6 +247,15 @@ export class FastPadController {
     const micBtn = document.getElementById('mic-voice-btn');
     if (micBtn) {
       micBtn.addEventListener('click', () => this.handleVoiceInput());
+    }
+
+    const onboardStep1 = document.getElementById('fastpad-onboard-step1');
+    if (onboardStep1) {
+      onboardStep1.addEventListener('click', () => this.app.openAddAccountModal());
+    }
+    const onboardStep2 = document.getElementById('fastpad-onboard-step2');
+    if (onboardStep2) {
+      onboardStep2.addEventListener('click', () => this.app.modals.openCategoryManagerModal());
     }
   }
 
@@ -378,16 +391,28 @@ export class FastPadController {
   }
 
   renderContext() {
+    const hasActiveAccount = store.accounts.some(a => !a.archived);
+    const onboardingBanner = document.getElementById('fastpad-onboarding-banner');
+    if (onboardingBanner) {
+      onboardingBanner.hidden = hasActiveAccount;
+    }
+    const submitBtn = document.getElementById('fastpad-submit-btn');
+    if (submitBtn) {
+      submitBtn.classList.toggle('is-muted', !hasActiveAccount);
+    }
+
     const pill = document.getElementById('fastpad-account-name');
     const installmentControl=document.getElementById('installment-control');
     if(installmentControl) installmentControl.hidden=this.txType!=='EXPENSE'||store.accounts.find(a=>a.id===this.selectedAccountId)?.type!=='CREDIT_CARD';
     const acc = store.accounts.find(a => a.id === this.selectedAccountId);
-    if (pill && acc) {
-      if (acc.type === 'CREDIT_CARD') {
+    if (pill) {
+      if (!acc) {
+        pill.textContent = t('fastpad.create_account');
+      } else if (acc.type === 'CREDIT_CARD') {
         const limit = acc.credit_limit || 0;
         const invoice = acc.invoice_amount || 0;
         const available = Math.max(0, limit - invoice);
-        pill.textContent = `${acc.name} • Livre: ${formatCurrency(available, acc.default_currency)}`;
+        pill.textContent = `${acc.name} • ${t('vaults.free')} ${formatCurrency(available, acc.default_currency)}`;
       } else {
         pill.textContent = acc.name;
       }
@@ -448,12 +473,7 @@ export class FastPadController {
 
   renderTags() {
     const row = document.querySelector('.tag-chips-row');
-    if (!row) return;
-    const tags = this.getSortedTags();
-    const selectedLower = new Set([...this.selectedTags].map(t => t.toLowerCase()));
-    row.innerHTML = tags.map(tag => `
-      <span class="tag-chip ${selectedLower.has(tag.toLowerCase()) ? 'active' : ''}" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</span>
-    `).join('');
+    if (row) row.innerHTML = '';
   }
 
   renderCategories() {
@@ -490,8 +510,9 @@ export class FastPadController {
       this.app.openSwapModal();
       return;
     }
-    if (!store.accounts.some(a => a.id === this.selectedAccountId)) {
-      this.app.showToast('Selecione uma conta válida.', 'error');
+    if (!this.selectedAccountId || !store.accounts.some(a => a.id === this.selectedAccountId && !a.archived)) {
+      this.app.showToast(t('fastpad.need_account'), 'info');
+      this.app.openAddAccountModal();
       return;
     }
     const amount = this.getNumericAmount();
@@ -511,7 +532,7 @@ export class FastPadController {
       category_id: this.txType === 'INCOME'
         ? (store.categories.find(c => c.id === 'cat-salary')?.id || store.categories[0]?.id || null)
         : (store.categories.find(c => c.id === this.selectedCategoryId)?.id || store.categories[0]?.id || null),
-      tags: Array.from(this.selectedTags),
+      tags: [],
       note: this.noteText || (this.txType === 'INCOME' ? 'Receita' : 'Despesa')
     };
 

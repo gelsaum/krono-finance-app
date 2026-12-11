@@ -24,14 +24,6 @@ export class VaultsView {
       });
     });
 
-    // Switch de Liquidez (Hold vs Giro)
-    const liquidityCheckbox = document.getElementById('liquidity-toggle-input');
-    if (liquidityCheckbox) {
-      liquidityCheckbox.addEventListener('change', (e) => {
-        store.toggleCryptoHoldLiquidity(e.target.checked);
-      });
-    }
-
     // Add Account Button
     const addBtn = document.getElementById('add-account-btn');
     if (addBtn) {
@@ -47,9 +39,33 @@ export class VaultsView {
         this.app.openAddAccountModal();
       });
     }
+
+    const onboardStep1 = document.getElementById('vaults-onboard-step1');
+    if (onboardStep1) {
+      onboardStep1.addEventListener('click', () => this.app.openAddAccountModal());
+    }
+    const onboardStep2 = document.getElementById('vaults-onboard-step2');
+    if (onboardStep2) {
+      onboardStep2.addEventListener('click', () => this.app.modals.openCategoryManagerModal());
+    }
+
+    const vaultsTab = document.getElementById('tab-vaults');
+    if (vaultsTab) {
+      vaultsTab.addEventListener('click', (e) => {
+        const quickBtn = e.target.closest('[data-quick-add-type]');
+        if (quickBtn) {
+          this.app.modals.openAddAccountModal(quickBtn.dataset.quickAddType);
+        }
+      });
+    }
   }
 
   render() {
+    const onboardingBanner = document.getElementById('vaults-onboarding-banner');
+    if (onboardingBanner) {
+      onboardingBanner.hidden = store.accounts.length > 0;
+    }
+
     const baseCurr = store.settings.baseCurrency;
 
     // Update active currency toggle button
@@ -57,18 +73,11 @@ export class VaultsView {
       btn.classList.toggle('active', btn.dataset.curr === baseCurr);
     });
 
-    // Update liquidity switch state
-    const liquidityCheckbox = document.getElementById('liquidity-toggle-input');
-    if (liquidityCheckbox) {
-      liquidityCheckbox.checked = store.settings.includeCryptoHold;
-    }
-
     // Calculate Net Worth and Group Totals
     let totalPortfolioBase = 0;
-    let fiatTotal = 0;
     let cryptoTotal = 0;
-    let creditTotal = 0;
-    let creditAvailableTotal = 0;
+    const fiatTotalsByCurrency = new Map();
+    const creditTotalsByCurrency = new Map();
 
     const fiatAccounts = [];
     const cryptoAccounts = [];
@@ -87,7 +96,9 @@ export class VaultsView {
       }
 
       if (acc.type === 'FIAT_BANK' || acc.type === 'CASH') {
-        fiatTotal += accValueBase;
+        Object.entries(acc.balances || {}).forEach(([asset, bal]) => {
+          fiatTotalsByCurrency.set(asset, (fiatTotalsByCurrency.get(asset) || 0) + (Number(bal) || 0));
+        });
         totalPortfolioBase += accValueBase;
         fiatAccounts.push({ ...acc, totalBase: accValueBase });
       } else if (acc.type === 'CRYPTO_WALLET') {
@@ -100,14 +111,15 @@ export class VaultsView {
         const limit = acc.credit_limit || 0;
         const available = Math.max(0, limit - invoice);
         const invoiceBase = ratesEngine.convert(invoice, acc.default_currency, baseCurr);
-        const availableBase = ratesEngine.convert(available, acc.default_currency, baseCurr);
         const positiveCredit = Math.max(0, acc.balances?.[acc.default_currency] || 0);
         const positiveCreditBase = positiveCredit > 0 ? ratesEngine.convert(positiveCredit, acc.default_currency, baseCurr) : 0;
-        creditTotal += invoiceBase;
-        creditAvailableTotal += availableBase;
+        const currBucket = creditTotalsByCurrency.get(acc.default_currency) || { invoice: 0, available: 0 };
+        currBucket.invoice += invoice;
+        currBucket.available += available;
+        creditTotalsByCurrency.set(acc.default_currency, currBucket);
         // Credit cards are liabilities (or positive credit if overpaid)
         totalPortfolioBase += positiveCreditBase - invoiceBase;
-        creditAccounts.push({ ...acc, invoiceBase, availableBase, available, invoice, limit });
+        creditAccounts.push({ ...acc, available, invoice, limit });
       }
     });
 
@@ -160,21 +172,35 @@ export class VaultsView {
     }
 
     // Render Groups
-    this.renderFiatGroup(fiatAccounts, fiatTotal, baseCurr);
+    this.renderFiatGroup(fiatAccounts, fiatTotalsByCurrency, baseCurr);
     this.renderCryptoGroup(cryptoAccounts, cryptoTotal, baseCurr);
-    this.renderCreditGroup(creditAccounts, creditTotal, creditAvailableTotal, baseCurr);
+    this.renderCreditGroup(creditAccounts, creditTotalsByCurrency, baseCurr);
   }
 
-  renderFiatGroup(accounts, total, baseCurr) {
+  renderFiatGroup(accounts, totalsByCurrency, baseCurr) {
     const totalEl = document.getElementById('fiat-group-total');
-    if (totalEl) totalEl.textContent = formatCurrency(total, baseCurr);
+    if (totalEl) {
+      const entries = [...totalsByCurrency.entries()].filter(([, val]) => Math.abs(val) > 1e-8 || totalsByCurrency.size === 1);
+      totalEl.textContent = entries.length
+        ? entries.map(([curr, val]) => formatCurrency(val, curr)).join(' • ')
+        : formatCurrency(0, baseCurr);
+    }
 
     const listEl = document.getElementById('fiat-accounts-list');
     if (!listEl) return;
 
+    if (accounts.length === 0) {
+      listEl.innerHTML = `<button type="button" class="vault-empty-cta" data-quick-add-type="FIAT_BANK">${escapeHtml(t('vaults.empty_add_fiat'))}</button>`;
+      return;
+    }
+
+    const editIconSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+
     listEl.innerHTML = accounts.map(acc => {
       const icon = acc.type === 'CASH' ? '💵' : '🏦';
       const balanceEntries = Object.entries(acc.balances || {});
+      const primaryBal = acc.balances?.[acc.default_currency] || 0;
+      const otherEntries = balanceEntries.filter(([ast, val]) => ast !== acc.default_currency && Math.abs(val) > 1e-8);
 
       const typeLabel = acc.type === 'CASH' ? t('vaults.type_cash') : t('vaults.type_bank');
       return `
@@ -188,15 +214,15 @@ export class VaultsView {
               </div>
             </div>
             <div class="account-balance-group">
-              <div class="account-balance-val sensitive-data">${escapeHtml(formatCurrency(acc.totalBase, baseCurr))}</div>
-              ${(acc.default_currency !== baseCurr || balanceEntries.length > 1) ? `
-                <div class="account-balance-sub">${balanceEntries.map(([ast, bal]) => escapeHtml(formatCurrency(bal, ast))).join(' + ')}</div>
+              <div class="account-balance-val sensitive-data">${escapeHtml(formatCurrency(primaryBal, acc.default_currency))}</div>
+              ${otherEntries.length > 0 ? `
+                <div class="account-balance-sub">${otherEntries.map(([ast, bal]) => escapeHtml(formatCurrency(bal, ast))).join(' + ')}</div>
               ` : ''}
             </div>
           </div>
           <div class="account-card-actions">
             ${!acc.archived ? `<button type="button" class="btn-secondary account-action" data-reconcile="${escapeHtml(acc.id)}">${escapeHtml(t('vaults.reconcile'))}</button>` : ''}
-            <button type="button" class="btn-secondary account-edit-btn" data-edit-account="${escapeHtml(acc.id)}" aria-label="${escapeHtml(t('vaults.edit'))} ${escapeHtml(acc.name)}">${escapeHtml(t('vaults.edit'))}</button>
+            <button type="button" class="btn-secondary account-edit-btn" data-edit-account="${escapeHtml(acc.id)}" aria-label="${escapeHtml(t('vaults.edit_label'))} ${escapeHtml(acc.name)}">${editIconSvg}<span>${escapeHtml(t('vaults.edit_label'))}</span></button>
           </div>
         </div>
       `;
@@ -209,6 +235,13 @@ export class VaultsView {
 
     const listEl = document.getElementById('crypto-accounts-list');
     if (!listEl) return;
+
+    if (accounts.length === 0) {
+      listEl.innerHTML = `<button type="button" class="vault-empty-cta" data-quick-add-type="CRYPTO_WALLET">${escapeHtml(t('vaults.empty_add_crypto'))}</button>`;
+      return;
+    }
+
+    const editIconSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 
     listEl.innerHTML = accounts.map(acc => {
       const isCold = !acc.include_in_daily_balance;
@@ -245,24 +278,34 @@ export class VaultsView {
           </div>
           <div class="account-card-actions">
             ${!acc.archived ? `<button type="button" class="btn-secondary account-action" data-reconcile="${escapeHtml(acc.id)}">${escapeHtml(t('vaults.reconcile'))}</button>` : ''}
-            <button type="button" class="btn-secondary account-edit-btn" data-edit-account="${escapeHtml(acc.id)}" aria-label="${escapeHtml(t('vaults.edit'))} ${escapeHtml(acc.name)}">${escapeHtml(t('vaults.edit'))}</button>
+            <button type="button" class="btn-secondary account-edit-btn" data-edit-account="${escapeHtml(acc.id)}" aria-label="${escapeHtml(t('vaults.edit_label'))} ${escapeHtml(acc.name)}">${editIconSvg}<span>${escapeHtml(t('vaults.edit_label'))}</span></button>
           </div>
         </div>
       `;
     }).join('');
   }
 
-  renderCreditGroup(accounts, totalInvoice, totalAvailable, baseCurr) {
+  renderCreditGroup(accounts, totalsByCurrency, baseCurr) {
     const totalEl = document.getElementById('credit-group-total');
     if (totalEl) {
-      totalEl.innerHTML = `
-        <span class="text-rose">${escapeHtml(formatCurrency(totalInvoice, baseCurr))}</span>
-        <span style="font-size: 0.72rem; color: var(--emerald-neon); font-weight: 600; margin-left: 6px;">(${escapeHtml(t('vaults.free'))} ${escapeHtml(formatCurrency(totalAvailable, baseCurr))})</span>
-      `;
+      const entries = [...totalsByCurrency.entries()];
+      totalEl.innerHTML = entries.length
+        ? entries.map(([curr, vals]) => `
+            <span class="text-rose">${escapeHtml(formatCurrency(vals.invoice, curr))}</span>
+            <span style="font-size: 0.72rem; color: var(--emerald-neon); font-weight: 600; margin-left: 4px;">(${escapeHtml(t('vaults.free'))} ${escapeHtml(formatCurrency(vals.available, curr))})</span>
+          `).join(' <span style="color:var(--text-muted)">•</span> ')
+        : `<span class="text-rose">${escapeHtml(formatCurrency(0, baseCurr))}</span>`;
     }
 
     const listEl = document.getElementById('credit-accounts-list');
     if (!listEl) return;
+
+    if (accounts.length === 0) {
+      listEl.innerHTML = `<button type="button" class="vault-empty-cta" data-quick-add-type="CREDIT_CARD">${escapeHtml(t('vaults.empty_add_credit'))}</button>`;
+      return;
+    }
+
+    const editIconSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 
     listEl.innerHTML = accounts.map(acc => {
       const invoice = acc.invoice !== undefined ? acc.invoice : (acc.invoice_amount || 0);
@@ -283,9 +326,7 @@ export class VaultsView {
               <div class="account-name-group">
                 <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px;">
                   <h3 style="margin: 0;">${escapeHtml(acc.name)}</h3>
-                  <span class="account-type-tag" style="background: rgba(16, 185, 129, 0.12); color: var(--emerald-neon); border: 1px solid rgba(16, 185, 129, 0.25); font-weight: 700; padding: 2px 7px; border-radius: 6px; font-size: 0.68rem;">
-                    ${escapeHtml(t('vaults.free_pct', { pct: percentFree }))}${acc.archived ? ` • ${escapeHtml(t('vaults.archived'))}` : ''}
-                  </span>
+                  ${acc.archived ? `<span class="account-type-tag">${escapeHtml(t('vaults.archived'))}</span>` : ''}
                 </div>
                 <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 3px;">
                   ${escapeHtml(t('vaults.total_limit'))} <strong style="color: var(--text-secondary);">${escapeHtml(formatCurrency(limit, acc.default_currency))}</strong>
@@ -306,15 +347,14 @@ export class VaultsView {
           </div>
           <div class="account-card-actions">
             ${!acc.archived ? `<button type="button" class="btn-secondary account-action" data-open-invoices="${escapeHtml(acc.id)}">${escapeHtml(t('vaults.view_invoices'))}</button>` : ''}
-            <button type="button" class="btn-secondary account-edit-btn" data-edit-account="${escapeHtml(acc.id)}" aria-label="${escapeHtml(t('vaults.edit'))} ${escapeHtml(acc.name)}">${escapeHtml(t('vaults.edit'))}</button>
+            <button type="button" class="btn-secondary account-edit-btn" data-edit-account="${escapeHtml(acc.id)}" aria-label="${escapeHtml(t('vaults.edit_label'))} ${escapeHtml(acc.name)}">${editIconSvg}<span>${escapeHtml(t('vaults.edit_label'))}</span></button>
           </div>
           <div class="card-limit-progress-bar" style="height: 7px; background: rgba(16, 185, 129, 0.18); border-radius: 999px; overflow: hidden; margin-top: 8px; border: 1px solid rgba(255,255,255,0.06);">
             <div class="card-limit-fill" style="width: ${percentUsed}%; background: linear-gradient(90deg, #f43f5e, #fb7185); height: 100%; border-radius: 999px;"></div>
           </div>
           <div class="card-dates-row" style="margin-top: 6px; font-size: 0.73rem;">
             <span>
-              <span style="color: var(--text-muted);">${escapeHtml(t('vaults.spent'))}</span> <strong style="color: ${percentUsed > 80 ? 'var(--rose-neon)' : 'var(--text-secondary)'};">${percentUsed}%</strong> 
-              • <span style="color: var(--emerald-neon); font-weight: 600;">${escapeHtml(t('vaults.free'))} ${escapeHtml(formatCurrency(available, acc.default_currency))}</span>
+              <span style="color: var(--text-muted);">${escapeHtml(t('vaults.spent'))}</span> <strong style="color: ${percentUsed > 80 ? 'var(--rose-neon)' : 'var(--text-secondary)'};">${percentUsed}%</strong>
             </span>
             <span style="color: var(--text-muted); font-weight: 500;">${escapeHtml(datesDisplay)}</span>
           </div>

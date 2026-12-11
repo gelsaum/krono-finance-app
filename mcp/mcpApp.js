@@ -70,7 +70,7 @@ const MUTATE_DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempot
 export function createKronoMcpServer(runtime) {
   const server = new McpServer({
     name: 'krono-finance',
-    version: '1.8.7'
+    version: '1.8.11'
   });
 
   // 1. Read-only query tools

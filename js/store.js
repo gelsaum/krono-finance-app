@@ -327,10 +327,10 @@ class Store {
         const customCurrenciesJson = localStorage.getItem('krono_custom_cryptos');
 
         this.customCurrencies = customCurrenciesJson ? JSON.parse(customCurrenciesJson) : structuredClone(DEFAULT_CUSTOM_CURRENCIES);
-        this.accounts = accountsJson ? JSON.parse(accountsJson) : structuredClone(SEED_ACCOUNTS);
-        this.transactions = txsJson ? JSON.parse(txsJson) : structuredClone(SEED_TRANSACTIONS);
-        this.fixedExpenses = fixedJson ? JSON.parse(fixedJson) : structuredClone(SEED_FIXED_EXPENSES);
-        this.categories = catsJson ? JSON.parse(catsJson) : structuredClone(DEFAULT_CATEGORIES);
+        this.accounts = accountsJson ? JSON.parse(accountsJson) : [];
+        this.transactions = txsJson ? JSON.parse(txsJson) : [];
+        this.fixedExpenses = fixedJson ? JSON.parse(fixedJson) : [];
+        this.categories = catsJson ? JSON.parse(catsJson) : [];
         this.settings = settingsJson ? { ...defaultSettings, ...JSON.parse(settingsJson) } : defaultSettings;
 
         // Ensure PYG is set as primary base currency as requested by the user
@@ -341,10 +341,10 @@ class Store {
       } catch (e) {
         console.error('Error loading state from localStorage:', e);
         this.customCurrencies = structuredClone(DEFAULT_CUSTOM_CURRENCIES);
-        this.accounts = structuredClone(SEED_ACCOUNTS);
-        this.transactions = structuredClone(SEED_TRANSACTIONS);
-        this.fixedExpenses = structuredClone(SEED_FIXED_EXPENSES);
-        this.categories = structuredClone(DEFAULT_CATEGORIES);
+        this.accounts = [];
+        this.transactions = [];
+        this.fixedExpenses = [];
+        this.categories = [];
         this.settings = defaultSettings;
       }
     }
@@ -859,20 +859,27 @@ class Store {
     return this.serializeState(true);
   }
 
-  clearAllData(initialCurrency = null) {
+  clearAllData(initialCurrency = null, { empty = false } = {}) {
     const curr = initialCurrency || this.settings.baseCurrency || 'PYG';
-    this.accounts = [
-      {
-        id: 'acc-main',
-        name: 'Carteira Principal',
-        type: 'FIAT_BANK',
-        default_currency: curr,
-        balances: { [curr]: 0 },
-        include_in_daily_balance: true
-      }
-    ];
-    this.transactions = [];
-    this.fixedExpenses = [];
+    if (empty) {
+      this.accounts = [];
+      this.transactions = [];
+      this.fixedExpenses = [];
+      this.categories = [];
+    } else {
+      this.accounts = [
+        {
+          id: 'acc-main',
+          name: 'Carteira Principal',
+          type: 'FIAT_BANK',
+          default_currency: curr,
+          balances: { [curr]: 0 },
+          include_in_daily_balance: true
+        }
+      ];
+      this.transactions = [];
+      this.fixedExpenses = [];
+    }
     this.save();
     try {
       localStorage.setItem('krono_clean_initialized', 'true');

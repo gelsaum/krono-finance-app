@@ -559,8 +559,64 @@
   border-radius: 14px;
   cursor: pointer;
   box-shadow: 0 4px 20px rgba(0, 242, 150, 0.35);
-  transition-property: transform, box-shadow;
+  transition-property: transform, box-shadow, opacity;
   transition-duration: 0.15s;
+}
+
+.submit-action-btn.is-muted {
+  opacity: 0.65;
+}
+
+/* Empty-State Onboarding Banner */
+.onboarding-banner {
+  background: linear-gradient(135deg, rgba(0, 242, 150, 0.08), rgba(0, 210, 255, 0.06));
+  border: 1px solid rgba(0, 242, 150, 0.28);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.onboarding-banner-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.onboarding-steps-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.onboarding-step-btn {
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--border-medium);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: var(--font-main);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 8px 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  transition-property: background-color, border-color, transform;
+  transition-duration: 0.15s;
+}
+
+.onboarding-step-btn.is-primary {
+  background: rgba(0, 242, 150, 0.14);
+  border-color: rgba(0, 242, 150, 0.42);
+  color: var(--emerald-neon);
+}
+
+.onboarding-step-btn:active {
+  transform: scale(0.97);
 }
 
 .submit-action-btn:hover {

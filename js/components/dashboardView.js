@@ -14,6 +14,14 @@ export class DashboardView {
   }
 
   bindEvents() {
+    // Switch de Liquidez (Hold vs Giro)
+    const liquidityCheckbox = document.getElementById('liquidity-toggle-input');
+    if (liquidityCheckbox) {
+      liquidityCheckbox.addEventListener('change', (e) => {
+        store.toggleCryptoHoldLiquidity(e.target.checked);
+      });
+    }
+
     // Fixed Expenses List delegate events
     const fixedList = document.getElementById('dashboard-fixed-expenses-list');
     if (fixedList) {
@@ -93,6 +101,10 @@ export class DashboardView {
 
   render() {
     const baseCurr = store.settings.baseCurrency;
+    const liquidityCheckbox = document.getElementById('liquidity-toggle-input');
+    if (liquidityCheckbox) {
+      liquidityCheckbox.checked = Boolean(store.settings.includeCryptoHold);
+    }
     const occurrences = store.getFixedOccurrences();
 
     // 1. Calculate Safe-to-Spend

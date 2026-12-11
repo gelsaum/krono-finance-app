@@ -153,7 +153,7 @@ export class TimelineView {
         if (!noteMatch && !tagMatch && !assetMatch && !amountMatch && !dateMatch && !catMatch && !accMatch) continue;
       }
 
-      if (selectedMonth && !tx.adjustment) {
+      if (!tx.adjustment) {
         const val = store.getTransactionValue(tx, baseCurr);
         if (tx.tx_type === 'INCOME') periodIncome += val;
         else if (tx.tx_type === 'EXPENSE') periodExpense += val;
@@ -168,16 +168,16 @@ export class TimelineView {
     }
 
     if (summaryEl) {
-      summaryEl.classList.toggle('hide', !selectedMonth);
-      if (selectedMonth) {
-        const label = new Date(`${selectedMonth}-15T12:00:00`).toLocaleDateString(getLocale(), { month: 'short', year: 'numeric' });
-        summaryEl.innerHTML =
-          `<span class="period-summary-title">${escapeHtml(label)} • ${filtered.length} ${escapeHtml(t('timeline.entries_short'))}</span>` +
-          `<span class="period-summary-vals">` +
-            `<span class="text-emerald sensitive-data">+${escapeHtml(formatCurrency(periodIncome, baseCurr))}</span>` +
-            `<span class="text-rose sensitive-data">-${escapeHtml(formatCurrency(periodExpense, baseCurr))}</span>` +
-          `</span>`;
-      }
+      summaryEl.classList?.toggle?.('hide', false);
+      const label = selectedMonth
+        ? new Date(`${selectedMonth}-15T12:00:00`).toLocaleDateString(getLocale(), { month: 'short', year: 'numeric' })
+        : t('timeline.all');
+      summaryEl.innerHTML =
+        `<span class="period-summary-title">${escapeHtml(label)} • ${filtered.length} ${escapeHtml(t('timeline.entries_short'))}</span>` +
+        `<span class="period-summary-vals">` +
+          `<span class="text-emerald sensitive-data">+${escapeHtml(formatCurrency(periodIncome, baseCurr))}</span>` +
+          `<span class="text-rose sensitive-data">-${escapeHtml(formatCurrency(periodExpense, baseCurr))}</span>` +
+        `</span>`;
     }
 
     if (filtered.length === 0) {
@@ -241,7 +241,6 @@ export class TimelineView {
         }
 
         const details = isSwap ? `<div class="tx-transfer-detail sensitive-data">${escapeHtml(t('timeline.received'))} `+escapeHtml(formatCurrency(tx.amount_to,tx.asset_to))+` • ${escapeHtml(t('timeline.fx_effective'))} 1 `+escapeHtml(tx.asset_from)+' = '+Number(tx.amount_to/tx.amount_from).toLocaleString(getLocale(),{maximumFractionDigits:8})+' '+escapeHtml(tx.asset_to)+(tx.fee_amount>0?` • ${escapeHtml(t('timeline.fee'))} `+escapeHtml(formatCurrency(tx.fee_amount,tx.asset_from)):'')+'</div>' : '';
-        const tagsHtml = (tx.tags || []).map(t => `<span class="tx-tag-badge">${escapeHtml(t)}</span>`).join('');
         const extraBadges = [
           details,
           tx.exchange_rate_snapshot ? `<span class="tx-rate-snapshot-badge" title="Cotação Histórica Gravada">⚡ ${escapeHtml(tx.exchange_rate_snapshot)}</span>` : ''
@@ -256,6 +255,7 @@ export class TimelineView {
                   <div class="tx-title">${escapeHtml(tx.note || (category ? category.name : 'Lançamento'))}</div>
                   <div class="tx-submeta">
                     <span class="tx-account-name">${escapeHtml(accountName)}</span>
+                    ${category ? `<span>•</span><span class="tx-category-name">${escapeHtml(category.name)}</span>` : ''}
                     <span>•</span>
                     <span>${escapeHtml(formatTime(tx.tx_date))}</span>
                     ${tx.installment_count ? `<span>• Parcela ${escapeHtml(tx.installment_number)}/${escapeHtml(tx.installment_count)}</span>` : ''}
@@ -270,7 +270,6 @@ export class TimelineView {
             </div>
             ${extraBadges ? `<div class="tx-extra-row">${extraBadges}</div>` : ''}
             <div class="tx-row-footer">
-              <div class="tx-tags-row">${tagsHtml}</div>
               <div class="tx-actions-hover">
                 ${tx.installment_group?`<button type="button" class="tx-btn-mini" data-manage-purchase="${escapeHtml(tx.installment_group)}" title="Gerenciar compra parcelada" aria-label="Gerenciar parcelas">☷</button>`:''}
                 <button type="button" class="tx-btn-mini edit" data-id="${escapeHtml(tx.id)}" title="Editar lançamento" aria-label="Editar">✎</button>

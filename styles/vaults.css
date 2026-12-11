@@ -258,6 +258,7 @@ input:checked + .slider:before {
   border-radius: var(--radius-md);
   padding: 14px;
   gap: 12px;
+  cursor: pointer;
   transition: var(--transition-fast);
 }
 
@@ -422,9 +423,29 @@ input:checked + .slider:before {
 
 .account-card-actions {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 8px;
   width: 100%;
+  margin-top: 2px;
+}
+
+.account-card-actions .account-action,
+.account-card-actions .account-edit-btn {
+  height: 40px;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1;
+  box-sizing: border-box;
+  transition-property: background-color, border-color, transform;
+  transition-duration: 0.15s;
 }
 
 .account-card-actions .account-action {
@@ -435,15 +456,64 @@ input:checked + .slider:before {
 .account-card-actions .account-edit-btn {
   flex: 0 0 auto;
   white-space: nowrap;
+}
+
+.account-card-actions .account-action:active,
+.account-card-actions .account-edit-btn:active {
+  transform: scale(0.97);
+}
+
+.account-card-actions .account-action:focus-visible,
+.account-card-actions .account-edit-btn:focus-visible {
+  outline: 2px solid var(--emerald-neon);
+  outline-offset: 2px;
+}
+
+.vault-empty-cta {
+  min-height: 44px;
+  width: 100%;
+  border-radius: 12px;
+  border: 1px dashed var(--border-medium);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-secondary);
+  font-family: var(--font-main);
+  font-size: 0.8rem;
+  font-weight: 600;
   padding: 8px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition-property: background-color, border-color, color;
+  transition-duration: 0.15s;
+}
+
+.vault-empty-cta:hover {
+  background: rgba(0, 242, 150, 0.06);
+  border-color: rgba(0, 242, 150, 0.38);
+  color: var(--emerald-neon);
 }
 
 .account-danger-zone {
   display: flex;
+  align-items: stretch;
   gap: 8px;
   margin-top: 14px;
   padding-top: 14px;
   border-top: 1px solid var(--border-subtle);
+}
+
+.account-danger-zone > button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 14px;
+  margin: 0;
+  line-height: 1;
+  box-sizing: border-box;
 }
 
 .btn-danger-outline {
@@ -452,7 +522,6 @@ input:checked + .slider:before {
   border: 1px solid rgba(244, 63, 94, 0.4);
   color: var(--rose-neon);
   border-radius: var(--radius-sm);
-  padding: 10px 12px;
   font-weight: 700;
   font-size: 0.84rem;
   cursor: pointer;
@@ -469,4 +538,71 @@ input:checked + .slider:before {
 
 .account-check-row[hidden] {
   display: none;
+}
+
+.acc-history-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin-top: 10px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+}
+
+.acc-history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.acc-history-item-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.acc-history-item-icon {
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.acc-history-item-info {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.acc-history-item-info strong {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acc-history-item-info p {
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.acc-history-item-val {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
 }

@@ -120,6 +120,15 @@
       <section id="tab-fastpad" class="tab-pane active">
         <div class="fastpad-container">
           
+          <!-- Empty-state Onboarding Banner (hidden once an active account exists) -->
+          <div id="fastpad-onboarding-banner" class="onboarding-banner" hidden>
+            <div class="onboarding-banner-title" data-i18n="onboarding.title">Primeiros passos no KRONO</div>
+            <div class="onboarding-steps-row">
+              <button type="button" id="fastpad-onboard-step1" class="onboarding-step-btn is-primary" data-i18n="onboarding.step1">1. Criar Conta/Cartão</button>
+              <button type="button" id="fastpad-onboard-step2" class="onboarding-step-btn" data-i18n="onboarding.step2">2. Criar Categorias</button>
+            </div>
+          </div>
+
           <!-- Transaction Type Switcher -->
           <div class="tx-type-selector">
             <button class="tx-type-btn active" data-type="EXPENSE" data-i18n="fastpad.type_expense">Despesa</button>
@@ -162,15 +171,7 @@
               </div>
             </div>
 
-            <!-- Tag Chips -->
-            <div class="tag-chips-row">
-              <span class="tag-chip" data-tag="#almoço">#almoço</span>
-              <span class="tag-chip" data-tag="#uber">#uber</span>
-              <span class="tag-chip" data-tag="#mercado">#mercado</span>
-              <span class="tag-chip" data-tag="#viagem">#viagem</span>
-              <span class="tag-chip" data-tag="#combustivel">#combustível</span>
-              <span class="tag-chip" data-tag="#trabalho">#trabalho</span>
-            </div>
+            <!-- Tag Chips removed per user request -->
 
             <!-- Category Carousel with Navigation Arrows -->
             <div class="category-carousel-wrapper">
@@ -232,21 +233,13 @@
             </div>
           </div>
 
-          <!-- Switch de Liquidez (Hold vs Giro) -->
-          <div class="liquidity-switch-card">
-            <div class="liquidity-info">
-              <div class="liquidity-icon">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-              </div>
-              <div class="liquidity-text">
-                <h4 data-i18n="vaults.liquidity_title">Switch de Liquidez</h4>
-                <p data-i18n="vaults.liquidity_desc">Incluir stablecoins de carteiras Hold no saldo livre</p>
-              </div>
+          <!-- Empty-state Onboarding Banner in Carteiras -->
+          <div id="vaults-onboarding-banner" class="onboarding-banner" hidden>
+            <div class="onboarding-banner-title" data-i18n="onboarding.title">Primeiros passos no KRONO</div>
+            <div class="onboarding-steps-row">
+              <button type="button" id="vaults-onboard-step1" class="onboarding-step-btn is-primary" data-i18n="onboarding.step1">1. Criar Conta/Cartão</button>
+              <button type="button" id="vaults-onboard-step2" class="onboarding-step-btn" data-i18n="onboarding.step2">2. Criar Categorias</button>
             </div>
-            <label class="switch">
-              <input type="checkbox" id="liquidity-toggle-input">
-              <span class="slider"></span>
-            </label>
           </div>
 
           <!-- Group 1: Contas Tradicionais (Fiat) -->
@@ -321,7 +314,7 @@
               <span data-i18n="dash.formula">(Fiat + Stablecoins) − Fixos Pendentes − Faturas</span>
             </div>
 
-            <!-- Formula Breakdown -->
+            <!-- Formula Breakdown (2x2 balanced grid) -->
             <div class="safe-spend-breakdown-row">
               <div class="breakdown-item">
                 <span class="breakdown-label" data-i18n="dash.fiat_balance">Saldo Fiat</span>
@@ -335,17 +328,33 @@
                 <span class="breakdown-label" data-i18n="dash.fixed_month">Fixos do Mês ⚙️</span>
                 <span id="safe-spend-breakdown-fixed" class="breakdown-val val-minus sensitive-data">-Gs. 0</span>
               </div>
-            </div>
-
-            <div class="breakdown-item" style="margin-bottom: 16px;">
-              <span class="breakdown-label" data-i18n="dash.card_invoices">Faturas de cartões</span>
-              <span id="safe-spend-breakdown-cards" class="breakdown-val sensitive-data">0</span>
+              <div class="breakdown-item">
+                <span class="breakdown-label" data-i18n="dash.card_invoices">Faturas de cartões</span>
+                <span id="safe-spend-breakdown-cards" class="breakdown-val val-minus sensitive-data">0</span>
+              </div>
             </div>
             <!-- Daily Safe Allowance -->
             <div class="daily-allowance-bar">
               <span class="daily-allowance-title" data-i18n="dash.daily_limit">Limite seguro sugerido:</span>
               <span id="daily-allowance-val" class="daily-allowance-figure sensitive-data">R$ 0,00/dia</span>
             </div>
+          </div>
+
+          <!-- Switch de Liquidez (Hold vs Giro) -->
+          <div class="liquidity-switch-card">
+            <div class="liquidity-info">
+              <div class="liquidity-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </div>
+              <div class="liquidity-text">
+                <h4 data-i18n="vaults.liquidity_title">Switch de Liquidez</h4>
+                <p data-i18n="vaults.liquidity_desc">Incluir stablecoins de carteiras Hold no saldo livre</p>
+              </div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="liquidity-toggle-input">
+              <span class="slider"></span>
+            </label>
           </div>
 
           <!-- Monthly Metrics Grid (Entradas vs Saídas & Taxa de Poupança) -->
@@ -431,7 +440,7 @@
           <!-- Search Box -->
           <div class="timeline-search-box">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="text" id="timeline-search-input" class="timeline-search-input" placeholder="Buscar descrição, valor, conta, #tag ou data (ex: 04/12)..." data-i18n-placeholder="timeline.search_placeholder">
+            <input type="text" id="timeline-search-input" class="timeline-search-input" placeholder="Buscar descrição, valor, conta, categoria ou data (ex: 04/12)..." data-i18n-placeholder="timeline.search_placeholder">
           </div>
 
           <!-- Month / History Jump Bar -->
@@ -451,7 +460,7 @@
             <button type="button" id="open-statement-import-timeline" class="filter-chip stmt-import-chip" title="Importar extrato CSV ou OFX" data-i18n="timeline.import">📄 Importar</button>
           </div>
 
-          <div id="timeline-period-summary" class="timeline-period-summary hide"></div>
+          <div id="timeline-period-summary" class="timeline-period-summary"></div>
 
           <!-- Grouped Transactions List -->
           <div id="timeline-groups-list" class="timeline-list">
@@ -574,8 +583,8 @@
         <div class="form-group">
           <label class="form-label" id="new-acc-balance-label">Saldo Inicial</label>
           <input type="text" inputmode="decimal" id="new-acc-balance" class="form-input" placeholder="Ex: 0,0058 ou 1.500.000" value="0">
-          <span style="font-size: 0.72rem; color: var(--text-muted); margin-top: 4px; display: block;">
-            Aceita decimais com vírgula ou ponto (ex: <strong>0,0058</strong>).
+          <span id="new-acc-balance-hint" style="font-size: 0.72rem; color: var(--text-muted); margin-top: 4px; display: block;">
+            Informe o saldo atual disponível (ex: 1.500.000 ou 250,50).
           </span>
         </div>
         <!-- Credit Card Specific Settings (Limit, Due Day, Closing Day) -->
@@ -653,73 +662,128 @@
         <h3 class="sheet-title" data-i18n="settings.title">Configurações & Backup</h3>
         <button class="sheet-close-btn">&times;</button>
       </div>
-      <div style="display: flex; flex-direction: column; gap: 14px;">
-      <div class="lang-switcher-card">
-        <span class="lang-switcher-label" data-i18n="settings.language">🌐 Idioma do aplicativo</span>
-        <div class="lang-toggle-row" role="group" aria-label="Idioma">
-          <button type="button" class="lang-btn active" data-lang="pt-BR">🇧🇷 PT</button>
-          <button type="button" class="lang-btn" data-lang="es">🇪🇸 ES</button>
-          <button type="button" class="lang-btn" data-lang="en">🇺🇸 EN</button>
-        </div>
+      <div class="settings-search-box">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="search" id="settings-search-input" class="settings-search-input" placeholder="Filtrar configurações (ex: PIN, backup, idioma)..." data-i18n-placeholder="settings.search_placeholder" autocomplete="off">
       </div>
-
-      <section style="padding: 0;">
-        <h4 data-i18n="settings.install_section">Instalar no celular</h4>
-        <p id="install-app-status" style="font-size: .82rem; color: var(--text-secondary); margin: 10px 0;" role="status"></p>
-        <button id="install-app-btn" type="button" class="btn-primary" data-i18n="settings.install_btn" hidden>Instalar KRONO</button>
-      </section>
-
-        <p style="font-size: 0.8rem; color: var(--text-muted);" data-i18n="settings.privacy_note">
-          Seus lançamentos ficam neste dispositivo. Após a primeira abertura online da versão publicada, o app pode abrir offline. Exporte um backup antes de mudar de endereço ou dispositivo.
-        </p>
-
-        <!-- Security & PIN Lock Card -->
-        <div class="settings-section-card">
-          <div style="font-weight: 700; font-size: 0.85rem; color: #fff; display: flex; align-items: center; justify-content: space-between;">
-            <span style="display: flex; align-items: center; gap: 6px;" data-i18n="settings.pin_title">🔐 Proteção por PIN</span>
-            <span id="pin-status-badge" class="brand-badge">Desativado</span>
+      <div class="settings-groups-stack">
+        <!-- 1. Geral & App -->
+        <section class="settings-section-card">
+          <div class="settings-section-title" data-i18n="settings.group_general">Geral & App</div>
+          <div class="lang-switcher-card">
+            <span class="lang-switcher-label" data-i18n="settings.language">🌐 Idioma do aplicativo</span>
+            <div class="lang-toggle-row" role="group" aria-label="Idioma">
+              <button type="button" class="lang-btn active" data-lang="pt-BR">🇧🇷 PT</button>
+              <button type="button" class="lang-btn" data-lang="es">🇪🇸 ES</button>
+              <button type="button" class="lang-btn" data-lang="en">🇺🇸 EN</button>
+            </div>
           </div>
-          <p style="font-size: 0.74rem; color: var(--text-muted); margin-top: 4px;" data-i18n="settings.pin_desc">
-            Exige PIN numérico para abrir o app no navegador e visualizar seus saldos e despesas.
+
+          <div class="settings-subcard">
+            <div class="settings-subcard-title" data-i18n="settings.install_section">Instalar no celular</div>
+            <p id="install-app-status" class="muted" role="status"></p>
+            <div class="settings-section-actions">
+              <button id="install-app-btn" type="button" class="btn-primary" data-i18n="settings.install_btn" hidden>Instalar KRONO</button>
+              <button id="open-install-overlay-btn" type="button" class="btn-secondary" data-i18n="settings.install_overlay_btn" hidden>📲 Instalar app no celular</button>
+            </div>
+          </div>
+
+          <p class="muted" data-i18n="settings.privacy_note">
+            Seus lançamentos ficam neste dispositivo. Após a primeira abertura online da versão publicada, o app pode abrir offline. Exporte um backup antes de mudar de endereço ou dispositivo.
           </p>
-          <div style="display: flex; gap: 8px; margin-top: 8px;">
-            <button type="button" id="btn-config-pin" class="btn-primary" style="flex: 1; padding: 8px; font-size: 0.8rem;" data-i18n="settings.pin_config">
-              Configurar PIN
-            </button>
-            <button type="button" id="btn-lock-now" class="btn-secondary" style="padding: 8px 12px; font-size: 0.8rem;" title="Bloquear tela agora" data-i18n="settings.pin_lock_now">
-              🔒 Bloquear
-            </button>
+
+          <div class="update-card">
+            <strong id="app-version">KRONO 1.8.10</strong>
+            <p id="app-update-status" class="muted" role="status">Verificando atualizações…</p>
+            <div class="settings-section-actions">
+              <button id="check-app-update" class="btn-secondary" data-i18n="settings.check_update">Verificar atualização</button>
+              <button id="open-changelog-btn" type="button" class="btn-secondary" data-i18n="settings.changelog_btn">✨ Ver novidades da versão</button>
+              <button id="apply-app-update" class="btn-primary" data-i18n="settings.apply_update" hidden>Atualizar agora</button>
+            </div>
           </div>
-        </div>
+        </section>
 
-        <button id="open-crypto-manager-btn" class="btn-secondary" style="display: flex; align-items: center; justify-content: center; gap: 8px;" data-i18n="settings.manage_crypto">
-          🪙 Gerenciar Criptomoedas & Ativos
-        </button>
+        <!-- 2. Segurança & Nuvem -->
+        <section class="settings-section-card">
+          <div class="settings-section-title" data-i18n="settings.group_security">Segurança & Nuvem</div>
+          <div class="settings-subcard">
+            <div style="font-weight: 700; font-size: 0.85rem; color: #fff; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <span style="display: flex; align-items: center; gap: 6px;" data-i18n="settings.pin_title">🔐 Proteção por PIN</span>
+              <span id="pin-status-badge" class="brand-badge" data-i18n="settings.pin_inactive">Desativado</span>
+            </div>
+            <p class="muted" style="margin-top: 4px;" data-i18n="settings.pin_desc">
+              Exige PIN numérico para abrir o app no navegador e visualizar seus saldos e despesas.
+            </p>
+            <div class="settings-inline-row">
+              <button type="button" id="btn-config-pin" class="btn-primary" style="flex: 1;" data-i18n="settings.pin_config">
+                Configurar PIN
+              </button>
+              <button type="button" id="btn-lock-now" class="btn-secondary" title="Bloquear tela agora" data-i18n="settings.pin_lock_now">
+                🔒 Bloquear
+              </button>
+            </div>
+          </div>
 
-        <button id="open-categories-settings-btn" class="btn-secondary" style="display: flex; align-items: center; justify-content: center; gap: 8px;" data-i18n="settings.manage_categories">
-          📂 Gerenciar Categorias & Orçamentos
-        </button>
+          <section class="sync-vault-card">
+            <strong data-i18n="settings.sync_title">☁️ Sincronização & Isolamento</strong>
+            <p id="sync-backup-status" class="muted" role="status"></p>
+            <div id="sync-multi-disconnected" class="sync-vault-controls" hidden>
+              <input id="sync-vault-key-input" class="form-input" type="text" placeholder="Cole sua chave pessoal (ex: krono_...)" data-i18n-placeholder="settings.sync_key_placeholder" autocomplete="off">
+              <button type="button" id="sync-generate-key-btn" class="btn-primary" data-i18n="settings.sync_create_key">🔑 Criar minha chave pessoal (Nuvem)</button>
+              <button type="button" id="sync-connect-key-btn" class="btn-secondary" data-i18n="settings.sync_connect_key">🔗 Conectar com chave existente</button>
+            </div>
+            <div id="sync-multi-connected" class="sync-vault-controls" hidden>
+              <p id="sync-vault-key-mask" class="muted"></p>
+              <button type="button" id="sync-copy-key-btn" class="btn-secondary" data-i18n="settings.sync_copy_key">📋 Copiar minha chave pessoal</button>
+              <button type="button" id="sync-copy-mcp-url-btn" class="btn-secondary" data-i18n="settings.sync_copy_mcp">🤖 Copiar link MCP (Claude celular)</button>
+              <button type="button" id="sync-disconnect-key-btn" class="btn-secondary" data-i18n="settings.sync_disconnect">🚪 Desconectar da nuvem</button>
+            </div>
+            <button id="trigger-daily-pc-backup" class="btn-secondary" data-i18n="settings.sync_daily_backup" hidden>Salvar backup diário no servidor</button>
+          </section>
+        </section>
 
-        <button id="export-json-btn" class="btn-secondary" style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span data-i18n="settings.export_json">Exportar Backup Completo (JSON)</span>
-        </button>
+        <!-- 3. Cadastros -->
+        <section class="settings-section-card">
+          <div class="settings-section-title" data-i18n="settings.group_catalogs">Cadastros</div>
+          <div class="settings-section-actions">
+            <button id="manage-accounts" class="btn-secondary" data-i18n="settings.manage_accounts">Gerenciar contas e cartões</button>
+            <button id="open-categories-settings-btn" class="btn-secondary" data-i18n="settings.manage_categories">
+              📂 Gerenciar Categorias & Orçamentos
+            </button>
+            <button id="open-crypto-manager-btn" class="btn-secondary" data-i18n="settings.manage_crypto">
+              🪙 Gerenciar Criptomoedas & Ativos
+            </button>
+            <button id="open-bank-profiles-settings" type="button" class="btn-secondary" data-i18n="settings.bank_profiles">🏦 Perfis de Banco (PDF/Extrato)</button>
+          </div>
+        </section>
 
-        <label class="btn-secondary" style="display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          <span data-i18n="settings.restore_json">Restaurar Backup (JSON)</span>
-          <input type="file" id="import-json-input" accept=".json" style="display: none;">
-        </label>
+        <!-- 4. Importação, Auditoria & Backup -->
+        <section class="settings-section-card">
+          <div class="settings-section-title" data-i18n="settings.group_data">Importação, Auditoria & Backup</div>
+          <div class="settings-section-actions">
+            <button id="open-statement-import" class="btn-secondary" data-i18n="settings.import_stmt">📄 Importar Extrato (PDF/CSV/OFX)</button>
+            <button id="open-reconcile" class="btn-secondary" data-i18n="settings.reconcile">✓ Conferir saldo das contas</button>
+            <button id="export-json-btn" class="btn-secondary">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span data-i18n="settings.export_json">Exportar Backup Completo (JSON)</span>
+            </button>
+            <label class="btn-secondary" style="cursor: pointer;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span data-i18n="settings.restore_json">Restaurar Backup (JSON)</span>
+              <input type="file" id="import-json-input" accept=".json" style="display: none;">
+            </label>
+            <button id="open-local-backups" class="btn-secondary" data-i18n="settings.local_backups">↩ Cópias de recuperação</button>
+          </div>
+          <p id="backup-export-reminder" class="muted" role="status"></p>
+        </section>
 
-        <!-- Data Reset & Clean Start -->
-        <div style="border-top: 1px solid var(--border-subtle); padding-top: 12px; display: flex; flex-direction: column; gap: 8px;">
-          <button id="clear-all-data-btn" class="btn-primary" style="background: linear-gradient(135deg, #ff3366, #e11d48); font-size: 0.85rem; font-weight: 700; box-shadow: 0 4px 15px rgba(255, 51, 102, 0.35);" data-i18n="settings.clear_all">
+        <!-- Zona de Perigo -->
+        <section class="settings-danger-card">
+          <div class="settings-section-title is-danger" data-i18n="settings.danger_zone">Zona de Perigo</div>
+          <button id="clear-all-data-btn" class="btn-danger-solid" data-i18n="settings.clear_all">
             🗑️ Limpar Tudo (Iniciar do Zero)
           </button>
-          <button id="reset-data-btn" class="btn-secondary" style="color: var(--text-muted); font-size: 0.78rem;" data-i18n="settings.reset_demo">
-            Restaurar Dados Padrão de Demonstração
-          </button>
-        </div>
+        </section>
       </div>
     </div>
 

@@ -248,13 +248,13 @@ async function main() {
     await page.click('.keypad-btn[data-key="7"]');
     await page.click('.keypad-btn[data-key="5"]');
     await page.click('.keypad-btn[data-key="000"]');
-    await page.click('.tag-chip[data-tag="#almoço"]');
+    await page.click('.category-item[data-id]');
     await page.fill('#fastpad-note-input', 'Café Teste QA');
     await page.click('#fastpad-submit-btn');
     await page.waitForTimeout(150);
     const visorAfter = await page.textContent('#visor-amount-text');
-    const activeTagsAfter = await page.locator('.tag-chip.active').count();
-    record('R8', 'Fast Pad adiciona lançamento, zera visor e limpa tags', visorAfter === '0' && activeTagsAfter === 0, `visor=${visorAfter}, activeTags=${activeTagsAfter}`);
+    const noteAfter = await page.inputValue('#fastpad-note-input');
+    record('R8', 'Fast Pad adiciona lançamento, zera visor e limpa nota', visorAfter === '0' && noteAfter === '', `visor=${visorAfter}, note=${noteAfter}`);
 
     await page.click('.nav-item[data-tab="timeline"]');
     await page.fill('#timeline-search-input', '1465000');
