@@ -39,6 +39,10 @@ export const enhancedMethods = {
     if(old.card_payment_period && (data.account_to_id && data.account_to_id!==old.account_to_id))throw new Error('Para mudar o cartão do pagamento, exclua e registre novamente.');
     if(old.adjustment)throw new Error('Para corrigir uma conciliação, exclua o ajuste e concilie novamente.');
     const draft={...old,...data};
+    if ((old.payable_id || old.receivable_id || old.subscription_id) &&
+      ['tx_type', 'account_from_id', 'account_to_id', 'asset_from', 'asset_to', 'amount_from', 'amount_to'].some(field => draft[field] !== old[field])) {
+      throw new Error('Estorne o lançamento vinculado antes de mudar a conta, a moeda ou o valor.');
+    }
     if(old.fixed_expense_id){const item=this.fixedExpenses.find(f=>f.id===old.fixed_expense_id),o=item?.occurrences?.find(o=>o.period===old.fixed_period);if(o){draft.fixed_paid_currency=o.currency;draft.fixed_paid_value=old.asset_from===draft.asset_from?this.fixedPaymentValue(old,o)*draft.amount_from/old.amount_from:ratesEngine.convert(draft.amount_from,draft.asset_from,o.currency);}}
     const updated=this.createTransaction(draft,id);updated.id=id;
     const income=old.tx_type==='INCOME';const asset=income?'asset_to':'asset_from';const amount=income?'amount_to':'amount_from';
@@ -50,10 +54,18 @@ export const enhancedMethods = {
     this.transactions[this.transactions.indexOf(old)]=updated;this.syncFixedExpenses();this.save();return updated;
   },
   restoreTransaction(deleted) {
-    const t=deleted.tx;if(this.transactions.some(row=>row.id===t.id))return;
-    if(!t)return;
+    const t=deleted?.tx;
+    if(!t || this.transactions.some(row=>row.id===t.id))return;
     if((t.account_from_id&&!this.accounts.some(a=>a.id===t.account_from_id))||(t.account_to_id&&!this.accounts.some(a=>a.id===t.account_to_id)))throw new Error('A conta original não existe.');
     this.validateTransactionRelations(t);
+    const links = (deleted.related || []).map(({ field, before, after }) => {
+      const index = this[field].findIndex(item => item.id === before.id);
+      if (index < 0 || JSON.stringify(this[field][index]) !== after) {
+        throw new Error('O registro vinculado mudou após o estorno. Confira o lançamento antes de registrá-lo novamente.');
+      }
+      return { field, index, before };
+    });
+    for (const { field, index, before } of links) this[field][index] = structuredClone(before);
     this.applyBalanceChange(t);this.transactions.splice(Math.min(deleted.index,this.transactions.length),0,t);
     this.syncFixedExpenses();
     this.save();
@@ -90,6 +102,11 @@ export const enhancedMethods = {
   createLocalBackup(label='Cópia manual',data=(this.serializeState?this.serializeState(false):this.exportJSON())) {
     const list=this.getLocalBackups();const backup={id:generateUUID(),at:new Date().toISOString(),label,data};
     list.unshift(backup);
+    if (this.settings.authEnabled && this._activePin && globalThis.crypto?.subtle) {
+      this._idbBackupsCache = list.slice(0, 30);
+      this._queueEncryptedSave(this.serializeState(false));
+      return backup;
+    }
     if (isIdbAvailable()) {
       this._idbBackupsCache = list.slice(0, 30);
       idbPutBackup(backup, 30).catch(err => console.warn('Falha ao salvar backup no IndexedDB:', err));

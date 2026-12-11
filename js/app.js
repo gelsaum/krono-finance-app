@@ -52,7 +52,8 @@ class App {
     this.bindKeyboardShortcuts();
 
     // 4. Check if App is Protected by PIN
-    if (store.isAuthRequired()) {
+    const initiallyProtected = store.isAuthRequired();
+    if (initiallyProtected) {
       this.lockApp();
     }
 
@@ -75,8 +76,10 @@ class App {
     this.syncLanguageUI();
 
     // 8. Hybrid Local Sync & IndexedDB Migration
-    this.localSync = new LocalSyncClient(this);
-    store.initIndexedDB();
+    void store.initIndexedDB().then(() => {
+      if (!initiallyProtected && store.isAuthRequired()) this.lockApp();
+      this.localSync = new LocalSyncClient(this);
+    });
     window.addEventListener('online', () => this.updateOfflineSyncIndicator());
     window.addEventListener('offline', () => this.updateOfflineSyncIndicator());
     this.updateOfflineSyncIndicator();
@@ -271,6 +274,7 @@ class App {
     this.enteredPin = '';
     const lockScreen = document.getElementById('lock-screen');
     if (lockScreen) lockScreen.classList.add('hide');
+    void this.localSync?.init();
     this.showToast('Acesso desbloqueado com sucesso!', 'info');
   }
 

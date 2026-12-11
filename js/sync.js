@@ -1,5 +1,5 @@
 import { store } from './store.js';
-import { mergeConflictingStates } from './utils/syncMerge.js';
+import { captureMergeBaseline, mergeConflictingStates } from './utils/syncMerge.js';
 
 const SYNC_ENDPOINT = '/api/krono/state';
 const HEALTH_ENDPOINT = '/api/krono/health';
@@ -55,6 +55,7 @@ export class LocalSyncClient {
     this.hasConflict = false;
     this.mutationSeq = 0;
     this.knownSyncedTxIds = new Set();
+    this.mergeBaseline = null;
     this.sessionGen = 0;
     this.isApplyingRemote = false;
     this.isSyncing = false;
@@ -71,7 +72,7 @@ export class LocalSyncClient {
     }
 
     this.unsubscribe = store.subscribe(() => {
-      if (this.isApplyingRemote) return;
+      if (this.isApplyingRemote || this.app?.isLocked) return;
       this.mutationSeq++;
       this.hasConflict = false;
       if (this.enabled || this.vaultKey || this.serverMode === 'single') {
@@ -138,6 +139,8 @@ export class LocalSyncClient {
       throw new Error('Chave inválida. Use entre 16 e 128 caracteres (letras, números, - ou _).');
     }
     this.sessionGen++;
+    this.mergeBaseline = null;
+    this.knownSyncedTxIds.clear();
     this.vaultKey = trimmed;
     const saved = writeStorage(VAULT_KEY_STORAGE, trimmed);
     if (!saved) {
@@ -154,6 +157,8 @@ export class LocalSyncClient {
 
   disconnectVaultKey() {
     this.sessionGen++;
+    this.mergeBaseline = null;
+    this.knownSyncedTxIds.clear();
     if (this.pushTimer) {
       clearTimeout(this.pushTimer);
       this.pushTimer = null;
@@ -191,6 +196,7 @@ export class LocalSyncClient {
   }
 
   async init() {
+    if (this.app?.isLocked) return;
     const gen = this.sessionGen;
     try {
       const healthRes = await fetch(this.healthEndpoint, {
@@ -260,10 +266,6 @@ export class LocalSyncClient {
           return;
         }
       } else if (this.dirty) {
-        if (data.revision) {
-          this.lastSyncedRevision = data.revision;
-          writeStorage(SYNC_REV_STORAGE, data.revision);
-        }
         const pushRes = await this.pushNow({ force: false });
         if (gen !== this.sessionGen) return;
         if (!pushRes?.ok) return;
@@ -344,11 +346,13 @@ export class LocalSyncClient {
   }
 
   applyRemoteState(state, revision) {
+    if (this.app?.isLocked) return false;
     this.isApplyingRemote = true;
     try {
-      const ok = store.importJSON(JSON.stringify(state));
+      const ok = store.importJSON(JSON.stringify(state), { preserveLocalPin: true });
       if (ok) {
         this.knownSyncedTxIds = new Set((state.transactions || []).map(t => t.id));
+        this.mergeBaseline = captureMergeBaseline(state);
         this.lastSyncedRevision = revision || null;
         this.lastSyncAt = new Date().toISOString();
         this.dirty = false;
@@ -403,7 +407,7 @@ export class LocalSyncClient {
   }
 
   async pushNow({ force = false, mergeAttempt = 0 } = {}) {
-    if (!this.enabled) return { ok: false };
+    if (!this.enabled || this.app?.isLocked) return { ok: false };
     if (this.isSyncing) {
       this.schedulePush();
       return { ok: false, deferred: true };
@@ -414,6 +418,8 @@ export class LocalSyncClient {
     this.setStatus('syncing');
     try {
       const state = JSON.parse(store.exportJSON());
+      const { authEnabled, pinHash, pinSalt, ...syncSettings } = state.settings;
+      state.settings = syncSettings;
       const res = await fetch(this.endpoint, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...this.getAuthHeaders() },
@@ -438,10 +444,15 @@ export class LocalSyncClient {
           this.setStatus(ok ? 'synced' : 'error');
           return { ok };
         }
+        if (this.mutationSeq !== seqAtStart) {
+          this.schedulePush();
+          return { ok: false, deferred: true };
+        }
         if (conflict?.currentState && conflict?.currentRevision && mergeAttempt < 2) {
-          const mergeRes = mergeConflictingStates(conflict.currentState, state, this.knownSyncedTxIds);
+          const mergeRes = mergeConflictingStates(conflict.currentState, state, this.knownSyncedTxIds, this.mergeBaseline);
           if (mergeRes.ok && mergeRes.changed && this.applyRemoteState(mergeRes.merged, conflict.currentRevision)) {
             this.knownSyncedTxIds = new Set((conflict.currentState.transactions || []).map(t => t.id));
+            this.mergeBaseline = captureMergeBaseline(conflict.currentState);
             this.dirty = true;
             writeStorage(SYNC_DIRTY_STORAGE, '1');
             this.isSyncing = false;
@@ -478,6 +489,7 @@ export class LocalSyncClient {
       this.lastSyncedRevision = data.revision;
       this.lastSyncAt = new Date().toISOString();
       this.knownSyncedTxIds = new Set((state.transactions || []).map(t => t.id));
+      this.mergeBaseline = captureMergeBaseline(state);
       writeStorage(SYNC_REV_STORAGE, data.revision);
 
       if (this.mutationSeq === seqAtStart) {

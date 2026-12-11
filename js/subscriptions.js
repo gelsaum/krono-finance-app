@@ -157,9 +157,13 @@ export const subscriptionMethods = {
     return true;
   },
 
-  confirmSubscriptionCharge(id, { accountId = null, date = null, amount = null } = {}) {
+  confirmSubscriptionCharge(id, { accountId = null, date = null, amount = null, expectedDueDate } = {}) {
     const sub = (this.subscriptions || []).find(s => s.id === id);
     if (!sub) throw new Error('Assinatura não encontrada.');
+    if (sub.status === 'paused') throw new Error('Reative a assinatura antes de confirmar a cobrança.');
+    if (expectedDueDate !== undefined && expectedDueDate !== sub.next_due_date) {
+      throw new Error('O vencimento desta cobrança mudou. Confira a assinatura antes de confirmar.');
+    }
 
     const cycle = cycleKeyForDate(sub.next_due_date, sub.frequency);
     const occurrences = Array.isArray(sub.occurrences) ? sub.occurrences : [];

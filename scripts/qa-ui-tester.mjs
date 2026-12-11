@@ -183,8 +183,11 @@ async function main() {
 
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await context.route('**/*', route => {
+      return new URL(route.request().url()).origin === server.url ? route.continue() : route.abort();
+    });
     const page = await context.newPage();
-    await page.goto(server.url, { waitUntil: 'networkidle' });
+    await page.goto(server.url, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#sync-status-pill:not(.hide)', { timeout: 5000 });
 
     // 1. Fast Pad (390x844)

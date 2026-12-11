@@ -324,6 +324,7 @@ class Store {
       pinHash: null
     };
     const complete = localStorage.getItem('krono_state_v2');
+    this._restoreIdbOnInit = !complete;
     let loadedFromComplete = false;
     if (complete && isEncryptedEnvelope(complete)) {
       this._encryptedEnvelope = JSON.parse(complete);
@@ -473,14 +474,7 @@ class Store {
         try {
           const data = JSON.parse(candidate);
           if (validateBackup(data)) {
-            Object.assign(this, {
-              accounts: data.accounts,
-              transactions: data.transactions,
-              fixedExpenses: data.fixedExpenses || [],
-              categories: data.categories || [],
-              settings: data.settings || this.settings,
-              customCurrencies: data.customCurrencies || this.customCurrencies
-            });
+            this._hydrateUnlockedState(data);
             break;
           }
         } catch (rollbackError) {
@@ -594,11 +588,28 @@ class Store {
     if (idx !== -1) {
       const tx = this.transactions[idx];
       deleted = { tx: structuredClone(tx), index: idx };
+      const subscription = this.subscriptions?.find(item => item.id === tx.subscription_id);
+      const occurrence = subscription?.occurrences?.find(item => item.transaction_id === id);
+      if (occurrence && subscription.occurrences.at(-1) !== occurrence) {
+        throw new Error('Estorne primeiro a cobrança mais recente desta assinatura.');
+      }
+      const related = [
+        ['payables', this.payables?.find(item => item.id === tx.payable_id && item.payments?.some(payment => payment.transaction_id === id))],
+        ['receivables', this.receivables?.find(item => item.id === tx.receivable_id && item.payments?.some(payment => payment.transaction_id === id))],
+        ['subscriptions', occurrence ? subscription : null]
+      ].filter(([, item]) => item);
+      deleted.related = related.map(([field, item]) => ({ field, before: structuredClone(item) }));
       // Revert balance change
       this.revertBalanceChange(tx);
       this.transactions.splice(idx, 1);
       this.revertPayablePaymentByTransactionId(id);
       this.revertReceivablePaymentByTransactionId(id);
+      if (occurrence) {
+        subscription.occurrences.pop();
+        subscription.next_due_date = occurrence.due_date;
+        subscription.updated_at = new Date().toISOString();
+      }
+      deleted.related.forEach((record, index) => { record.after = JSON.stringify(related[index][1]); });
       this.syncFixedExpenses();
       this.save();
     }
@@ -609,7 +620,8 @@ class Store {
     const orig = this.transactions.find(t => t.id === id);
     if (!orig) return null;
     if(orig.card_payment_period)throw new Error('Registre o pagamento pela tela da fatura para conferir seu saldo pendente.');
-    return this.addTransaction({ ...orig, source: null, external_id: null, fixed_expense_id: null, fixed_period: null, fixed_paid_value: null, fixed_paid_currency: null, installment_group: null, installment_number: null, installment_count: null, card_payment_period: null, tx_date: new Date().toISOString() });
+    const { payable_id, payable_installment_id, receivable_id, subscription_id, subscription_cycle, ...copy } = orig;
+    return this.addTransaction({ ...copy, source: null, external_id: null, fixed_expense_id: null, fixed_period: null, fixed_paid_value: null, fixed_paid_currency: null, installment_group: null, installment_number: null, installment_count: null, card_payment_period: null, tx_date: new Date().toISOString() });
   }
 
   reconcileCreditCards() {
@@ -969,17 +981,25 @@ class Store {
   resetData() {
     const authEnabled = Boolean(this.settings?.authEnabled);
     const pinHash = this.settings?.pinHash || null;
+    const pinSalt = this.settings?.pinSalt || null;
     const bankProfiles = this.getBankProfiles();
     this.accounts = structuredClone(SEED_ACCOUNTS);
     this.transactions = structuredClone(SEED_TRANSACTIONS);
     this.fixedExpenses = structuredClone(SEED_FIXED_EXPENSES);
     this.categories = structuredClone(DEFAULT_CATEGORIES);
+    this.institutionGroups = [];
+    this.payables = [];
+    this.receivables = [];
+    this.subscriptions = [];
+    this.notifications = [];
+    this.notificationSettings = structuredClone(DEFAULT_NOTIFICATION_SETTINGS);
     this.settings = {
       baseCurrency: 'PYG',
       includeCryptoHold: false,
       privacyMode: false,
       authEnabled,
       pinHash,
+      pinSalt,
       bankProfiles
     };
     this.reconcileCreditCards();
@@ -1028,26 +1048,27 @@ class Store {
     return this.serializeState(true);
   }
 
-  clearAllData(initialCurrency = null, { empty = false } = {}) {
+  clearAllData(initialCurrency = null, { empty = false, preserveLocalPin = false } = {}) {
     const curr = initialCurrency || this.settings.baseCurrency || 'PYG';
-    this._activePin = null;
-    this._isEncryptedLocked = false;
-    this._encryptedEnvelope = null;
-    if (this.settings) {
+    if (this._isEncryptedLocked) return;
+    if (this.settings && !preserveLocalPin) {
+      this._activePin = null;
+      this._encryptedEnvelope = null;
       this.settings.authEnabled = false;
       this.settings.pinHash = null;
       this.settings.pinSalt = null;
     }
+    this.transactions = [];
+    this.fixedExpenses = [];
+    this.institutionGroups = [];
+    this.payables = [];
+    this.notifications = [];
+    this.notificationSettings = structuredClone(DEFAULT_NOTIFICATION_SETTINGS);
+    this.subscriptions = [];
+    this.receivables = [];
     if (empty) {
       this.accounts = [];
-      this.transactions = [];
-      this.fixedExpenses = [];
       this.categories = [];
-      this.institutionGroups = [];
-      this.payables = [];
-      this.notifications = [];
-      this.subscriptions = [];
-      this.receivables = [];
     } else {
       this.accounts = [
         {
@@ -1059,8 +1080,6 @@ class Store {
           include_in_daily_balance: true
         }
       ];
-      this.transactions = [];
-      this.fixedExpenses = [];
     }
     this.save();
     try {
@@ -1105,7 +1124,7 @@ class Store {
 
   clearPinLockout() {
     try {
-      localStorage.removeItem(PIN_LOCKOUT_KEY);
+      localStorage.removeItem?.(PIN_LOCKOUT_KEY);
     } catch (e) {
       console.warn('Falha ao limpar lockout do PIN:', e);
     }
@@ -1115,20 +1134,27 @@ class Store {
     const pin = this._activePin;
     const salt = this.settings.pinSalt || generateSaltB64();
     this.settings.pinSalt = salt;
+    const payload = JSON.stringify({ ...JSON.parse(json), localRecoveryCopies: this.getLocalBackups() });
     this._saveChain = this._saveChain
       .catch(() => {})
       .then(async () => {
         if (!pin || this._isEncryptedLocked) return;
-        const envelope = await encryptVaultPayload(json, pin, salt);
+        const envelope = await encryptVaultPayload(payload, pin, salt);
         const envelopeJson = JSON.stringify(envelope);
         localStorage.setItem('krono_state_v2', envelopeJson);
         if (isIdbAvailable()) {
           await idbPutState(envelopeJson);
+          await idbReplaceBackups([]);
         }
+        for (const key of ['krono_local_backups', 'krono_accounts', 'krono_transactions', 'krono_fixed_expenses', 'krono_categories', 'krono_settings']) {
+          localStorage.removeItem?.(key);
+        }
+        return true;
       })
       .catch(err => {
         console.error('Erro ao salvar cofre criptografado:', err);
         if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('krono-storage-error'));
+        return false;
       });
     return this._saveChain;
   }
@@ -1139,7 +1165,7 @@ class Store {
       language: getLanguage(),
       includeCryptoHold: false,
       privacyMode: false,
-      authEnabled: true,
+      authEnabled: false,
       pinHash: null,
       pinSalt: null
     };
@@ -1182,7 +1208,10 @@ class Store {
   }
 
   async setPin(pin) {
+    if (this._isEncryptedLocked) throw new Error('Desbloqueie o cofre para alterar o PIN.');
     if (!pin) {
+      await this._saveChain;
+      const backups = this.getLocalBackups();
       this._activePin = null;
       this._isEncryptedLocked = false;
       this._encryptedEnvelope = null;
@@ -1191,6 +1220,8 @@ class Store {
       this.settings.authEnabled = false;
       this.clearPinLockout();
       this.save();
+      if (isIdbAvailable()) await idbReplaceBackups(backups);
+      if (backups.length) localStorage.setItem('krono_local_backups', JSON.stringify(backups.slice(0, isIdbAvailable() ? 2 : 10)));
       return;
     }
     const salt = generateSaltB64();
@@ -1205,9 +1236,10 @@ class Store {
     this.clearPinLockout();
 
     if (globalThis.crypto?.subtle) {
+      this._idbBackupsCache = this.getLocalBackups();
       const json = this.serializeState(false);
       this._lastSavedSnapshot = json;
-      await this._queueEncryptedSave(json);
+      if (!await this._queueEncryptedSave(json)) throw new Error('Não foi possível gravar o cofre local completo.');
       this.notify();
     } else {
       this.save();
@@ -1227,6 +1259,8 @@ class Store {
         this._encryptedEnvelope = null;
         this.clearPinLockout();
         this._hydrateUnlockedState(data);
+        this._idbBackupsCache = Array.isArray(data.localRecoveryCopies) ? data.localRecoveryCopies : this.getLocalBackups();
+        if (!Array.isArray(data.localRecoveryCopies)) await this._queueEncryptedSave(this.serializeState(false));
         this.notify();
         return true;
       } catch {
@@ -1255,6 +1289,7 @@ class Store {
     this._activePin = String(pin);
     // Transparent migration from legacy/unencrypted PIN to PBKDF2 + AES-GCM
     if (globalThis.crypto?.subtle && !String(this.settings.pinHash).startsWith('pbkdf2$')) {
+      this._idbBackupsCache = this.getLocalBackups();
       const salt = generateSaltB64();
       this.settings.pinSalt = salt;
       this.settings.pinHash = await hashPinSalted(pin, salt);
@@ -1287,7 +1322,7 @@ class Store {
           console.warn('Migração de backups para IndexedDB ignorada:', err);
         }
         localStorage.setItem('krono_idb_migrated', '1');
-      } else if (!lsState) {
+      } else if (!lsState || this._restoreIdbOnInit) {
         const idbState = await idbGetState();
         if (idbState) {
           localStorage.setItem('krono_state_v2', idbState);
@@ -1296,7 +1331,7 @@ class Store {
         }
       }
       const backups = await idbGetBackups();
-      if (Array.isArray(backups) && backups.length) {
+      if (!this._activePin && Array.isArray(backups) && backups.length) {
         this._idbBackupsCache = backups;
       }
     } catch (err) {
@@ -1304,7 +1339,8 @@ class Store {
     }
   }
 
-  importJSON(jsonString) {
+  importJSON(jsonString, { preserveLocalPin = Boolean(this._activePin) } = {}) {
+    if (this._isEncryptedLocked) return false;
     const prevRates = { ...ratesEngine.rates };
     const prevCustom = { ...ratesEngine.customCryptoPrices };
     const prevAssets = new Set(ratesEngine.cryptoAssets);
@@ -1332,7 +1368,12 @@ class Store {
           pinHash: null,
           bankProfiles: []
         };
-        this.settings = { ...defaultImportedSettings, ...(data.settings || {}) };
+        const localPin = preserveLocalPin ? {
+          authEnabled: this.settings.authEnabled,
+          pinHash: this.settings.pinHash,
+          pinSalt: this.settings.pinSalt
+        } : {};
+        this.settings = { ...defaultImportedSettings, ...(data.settings || {}), ...localPin };
         setI18nLanguage(this.settings.language);
         if (data.customCurrencies) {
           this.customCurrencies = data.customCurrencies;

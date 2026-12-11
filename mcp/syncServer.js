@@ -2,6 +2,7 @@ import { validateBackup } from '../js/utils/backup.js';
 import { constantTimeEquals, createVaultResolver } from './vaultManager.js';
 import {
   computeRevision,
+  createKronoRuntime,
   listDailyBackups,
   readStateFile,
   saveDailyBackup,
@@ -98,156 +99,9 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
     const rawUrl = req.url || '/';
     const pathname = rawUrl.split('?')[0];
 
-    if (!pathname.startsWith('/api/krono')) {
+    if (pathname === '/api/krono/rates/chaco' || !pathname.startsWith('/api/krono')) {
       if (typeof next === 'function') return await next();
-      if (pathname.startsWith('/api/krono/notifications')) {
-      try {
-        const { createKronoRuntime } = await import('./storage.js');
-        if (pathname === '/api/krono/notifications/settings' && req.method === 'GET') {
-          const rt = await createKronoRuntime({ dataFile: targetFile });
-          sendJson(res, 200, { settings: rt.store.getNotificationSettings() });
-          return;
-        }
-        if (pathname === '/api/krono/notifications' && req.method === 'GET') {
-          const url = new URL(req.url || '/', 'http://localhost');
-          const unreadOnly = url.searchParams.get('unread') === '1';
-          const rt = await createKronoRuntime({ dataFile: targetFile });
-          rt.store.evaluateNotifications(new Date());
-          const notifications = rt.store.getNotifications({ unreadOnly });
-          sendJson(res, 200, {
-            unread_count: rt.store.getNotifications({ unreadOnly: true, limit: 100 }).length,
-            notifications
-          });
-          return;
-        }
-        const body = await readJsonBody(req);
-        const result = await withFileLock(targetFile, async () => {
-          const rt = await createKronoRuntime({ dataFile: targetFile });
-          if (pathname === '/api/krono/notifications/settings' && (req.method === 'PUT' || req.method === 'PATCH')) {
-            const settings = rt.store.updateNotificationSettings(body);
-            return { status: 200, payload: { ok: true, settings } };
-          }
-          if (pathname === '/api/krono/notifications' && req.method === 'PATCH') {
-            if (body.id) {
-              return { status: 200, payload: { ok: rt.store.markNotificationRead(body.id) } };
-            }
-            return { status: 200, payload: { ok: true, marked: rt.store.markAllNotificationsRead() } };
-          }
-          if (pathname === '/api/krono/notifications/test' && req.method === 'POST') {
-            const notif = rt.store.addNotification({
-              type: 'test',
-              title: 'Teste de Notificação KRONO',
-              body: 'Seu dispositivo e cofre estão configurados para receber lembretes.',
-              idempotency_key: null
-            });
-            return { status: 201, payload: { ok: true, notification: notif } };
-          }
-          return { status: 405, payload: { error: 'Method Not Allowed' } };
-        });
-        sendJson(res, result.status, result.payload);
-      } catch (err) {
-        console.error('[krono-sync] Erro em /api/krono/notifications:', err);
-        sendJson(res, err.statusCode || 400, { error: err.message || 'Erro ao processar notificações.' });
-      }
-      return;
-    }
-
-    if (pathname === '/api/krono/subscriptions' || pathname === '/api/krono/subscriptions/confirm') {
-      try {
-        const { createKronoRuntime } = await import('./storage.js');
-        if (pathname === '/api/krono/subscriptions' && req.method === 'GET') {
-          const url = new URL(req.url || '/', 'http://localhost');
-          const status = url.searchParams.get('status') || null;
-          const rt = await createKronoRuntime({ dataFile: targetFile });
-          sendJson(res, 200, {
-            summary: rt.store.getSubscriptionsSummary(),
-            subscriptions: rt.store.getSubscriptions({ status })
-          });
-          return;
-        }
-        const body = await readJsonBody(req);
-        const result = await withFileLock(targetFile, async () => {
-          const rt = await createKronoRuntime({ dataFile: targetFile });
-          if (pathname === '/api/krono/subscriptions/confirm' && req.method === 'POST') {
-            const out = rt.store.confirmSubscriptionCharge(body.subscription_id, {
-              accountId: body.account_id || null,
-              date: body.date || null,
-              amount: body.amount ?? null
-            });
-            return { status: 200, payload: { ok: true, ...out } };
-          }
-          if (req.method === 'POST') {
-            const subscription = rt.store.addSubscription(body);
-            return { status: 201, payload: { ok: true, subscription } };
-          }
-          if (req.method === 'PATCH') {
-            const subscription = body.action === 'toggle_status'
-              ? rt.store.toggleSubscriptionStatus(body.id)
-              : rt.store.updateSubscription(body.id, body);
-            return { status: 200, payload: { ok: true, subscription } };
-          }
-          if (req.method === 'DELETE') {
-            return { status: 200, payload: { ok: rt.store.deleteSubscription(body.id) } };
-          }
-          return { status: 405, payload: { error: 'Method Not Allowed' } };
-        });
-        sendJson(res, result.status, result.payload);
-      } catch (err) {
-        console.error('[krono-sync] Erro em /api/krono/subscriptions:', err);
-        sendJson(res, err.statusCode || 400, { error: err.message || 'Erro ao processar assinatura.' });
-      }
-      return;
-    }
-
-    if (pathname === '/api/krono/receivables' || pathname === '/api/krono/receivables/receive') {
-      try {
-        const { createKronoRuntime } = await import('./storage.js');
-        if (pathname === '/api/krono/receivables' && req.method === 'GET') {
-          const url = new URL(req.url || '/', 'http://localhost');
-          const status = url.searchParams.get('status') || null;
-          const rt = await createKronoRuntime({ dataFile: targetFile });
-          sendJson(res, 200, {
-            summary: rt.store.getReceivablesSummary(),
-            receivables: rt.store.getReceivables({ status })
-          });
-          return;
-        }
-        const body = await readJsonBody(req);
-        const result = await withFileLock(targetFile, async () => {
-          const rt = await createKronoRuntime({ dataFile: targetFile });
-          if (pathname === '/api/krono/receivables/receive' && req.method === 'POST') {
-            const out = rt.store.receiveReceivable(body.receivable_id, {
-              accountId: body.account_id,
-              amount: body.amount ?? null,
-              date: body.date || null,
-              categoryId: body.category_id || null,
-              note: body.note || ''
-            });
-            return { status: 200, payload: { ok: true, ...out } };
-          }
-          if (req.method === 'POST') {
-            const receivable = rt.store.createReceivable(body);
-            return { status: 201, payload: { ok: true, receivable } };
-          }
-          if (req.method === 'PATCH') {
-            const receivable = rt.store.updateReceivable(body.id, body);
-            return { status: 200, payload: { ok: true, receivable } };
-          }
-          if (req.method === 'DELETE') {
-            const receivable = rt.store.cancelReceivable(body.id);
-            return { status: 200, payload: { ok: true, receivable } };
-          }
-          return { status: 405, payload: { error: 'Method Not Allowed' } };
-        });
-        sendJson(res, result.status, result.payload);
-      } catch (err) {
-        console.error('[krono-sync] Erro em /api/krono/receivables:', err);
-        sendJson(res, err.statusCode || 400, { error: err.message || 'Erro ao processar conta a receber.' });
-      }
-      return;
-    }
-
-    sendJson(res, 404, { error: 'Not found' });
+      sendJson(res, 404, { error: 'Not found' });
       return;
     }
 
@@ -470,6 +324,7 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
               updated_at: now
             };
             state.institutionGroups.push(group);
+            if (!validateBackup(state)) return { status: 400, payload: { error: 'Instituição inválida ou duplicada.' } };
             const written = await writeStateFileAtomic(targetFile, state);
             return { status: 201, payload: { ok: true, group, revision: written.revision } };
           }
@@ -483,6 +338,9 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
             } else if (body.account_id) {
               const acc = (state.accounts || []).find(a => a.id === body.account_id);
               if (!acc) return { status: 404, payload: { error: 'Conta não encontrada.' } };
+              if (body.group_id && !state.institutionGroups.some(group => group.id === body.group_id)) {
+                return { status: 404, payload: { error: 'Instituição não encontrada.' } };
+              }
               acc.institution_group_id = body.group_id || null;
             } else if (body.id) {
               const g = state.institutionGroups.find(x => x.id === body.id);
@@ -494,6 +352,7 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
             } else {
               return { status: 400, payload: { error: 'Parâmetros insuficientes para atualização.' } };
             }
+            if (!validateBackup(state)) return { status: 400, payload: { error: 'Dados da instituição inválidos.' } };
             const written = await writeStateFileAtomic(targetFile, state);
             return { status: 200, payload: { ok: true, revision: written.revision } };
           }
@@ -520,23 +379,26 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
     }
 
     if (pathname === '/api/krono/payables' || pathname === '/api/krono/payables/pay') {
+      if (pathname === '/api/krono/payables/pay' && req.method !== 'POST') {
+        sendJson(res, 405, { error: 'Method Not Allowed' });
+        return;
+      }
       try {
-        const { createKronoRuntime } = await import('./storage.js');
-        const rt = await createKronoRuntime({ dataFile: targetFile });
+        const runtime = await createKronoRuntime({ dataFile: targetFile });
         if (pathname === '/api/krono/payables' && req.method === 'GET') {
           const url = new URL(req.url || '/', 'http://localhost');
           const status = url.searchParams.get('status') || null;
           const type = url.searchParams.get('type') || null;
-          const summary = rt.store.getPayablesSummary();
-          const payables = rt.store.getPayables({ status, type });
-          sendJson(res, 200, { summary, payables });
+          sendJson(res, 200, await runtime.read(({ store }) => ({
+            summary: store.getPayablesSummary(),
+            payables: store.getPayables({ status, type })
+          })));
           return;
         }
         const body = await readJsonBody(req);
-        const result = await withFileLock(targetFile, async () => {
-          const lockedRt = await createKronoRuntime({ dataFile: targetFile });
+        const result = await runtime.write(({ store }) => {
           if (pathname === '/api/krono/payables/pay' && req.method === 'POST') {
-            const out = lockedRt.store.payPayable(body.payable_id, {
+            const out = store.payPayable(body.payable_id, {
               accountId: body.account_id,
               amount: body.amount,
               installmentId: body.installment_id,
@@ -547,17 +409,17 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
             return { status: 200, payload: { ok: true, ...out } };
           }
           if (req.method === 'POST') {
-            const payable = lockedRt.store.createPayable(body);
+            const payable = store.createPayable(body);
             return { status: 201, payload: { ok: true, payable } };
           }
           if (req.method === 'PATCH') {
             const payable = body.action === 'add_charge'
-              ? lockedRt.store.addPayableCharge(body.id, { amount: body.amount, note: body.note })
-              : lockedRt.store.updatePayable(body.id, body);
+              ? store.addPayableCharge(body.id, { amount: body.amount, note: body.note })
+              : store.updatePayable(body.id, body);
             return { status: 200, payload: { ok: true, payable } };
           }
           if (req.method === 'DELETE') {
-            const payable = lockedRt.store.cancelPayable(body.id);
+            const payable = store.cancelPayable(body.id);
             return { status: 200, payload: { ok: true, payable } };
           }
           return { status: 405, payload: { error: 'Method Not Allowed' } };
@@ -572,39 +434,34 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
 
     if (pathname.startsWith('/api/krono/notifications')) {
       try {
-        const { createKronoRuntime } = await import('./storage.js');
+        const runtime = await createKronoRuntime({ dataFile: targetFile });
         if (pathname === '/api/krono/notifications/settings' && req.method === 'GET') {
-          const rt = await createKronoRuntime({ dataFile: targetFile });
-          sendJson(res, 200, { settings: rt.store.getNotificationSettings() });
+          sendJson(res, 200, await runtime.read(({ store }) => ({ settings: store.getNotificationSettings() })));
           return;
         }
         if (pathname === '/api/krono/notifications' && req.method === 'GET') {
           const url = new URL(req.url || '/', 'http://localhost');
           const unreadOnly = url.searchParams.get('unread') === '1';
-          const rt = await createKronoRuntime({ dataFile: targetFile });
-          rt.store.evaluateNotifications(new Date());
-          const notifications = rt.store.getNotifications({ unreadOnly });
-          sendJson(res, 200, {
-            unread_count: rt.store.getNotifications({ unreadOnly: true, limit: 100 }).length,
-            notifications
-          });
+          sendJson(res, 200, await runtime.read(({ store }) => ({
+            unread_count: store.getNotifications({ unreadOnly: true, limit: 100 }).length,
+            notifications: store.getNotifications({ unreadOnly })
+          })));
           return;
         }
         const body = await readJsonBody(req);
-        const result = await withFileLock(targetFile, async () => {
-          const rt = await createKronoRuntime({ dataFile: targetFile });
+        const result = await runtime.write(({ store }) => {
           if (pathname === '/api/krono/notifications/settings' && (req.method === 'PUT' || req.method === 'PATCH')) {
-            const settings = rt.store.updateNotificationSettings(body);
+            const settings = store.updateNotificationSettings(body);
             return { status: 200, payload: { ok: true, settings } };
           }
           if (pathname === '/api/krono/notifications' && req.method === 'PATCH') {
             if (body.id) {
-              return { status: 200, payload: { ok: rt.store.markNotificationRead(body.id) } };
+              return { status: 200, payload: { ok: store.markNotificationRead(body.id) } };
             }
-            return { status: 200, payload: { ok: true, marked: rt.store.markAllNotificationsRead() } };
+            return { status: 200, payload: { ok: true, marked: store.markAllNotificationsRead() } };
           }
           if (pathname === '/api/krono/notifications/test' && req.method === 'POST') {
-            const notif = rt.store.addNotification({
+            const notif = store.addNotification({
               type: 'test',
               title: 'Teste de Notificação KRONO',
               body: 'Seu dispositivo e cofre estão configurados para receber lembretes.',
@@ -623,41 +480,47 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
     }
 
     if (pathname === '/api/krono/subscriptions' || pathname === '/api/krono/subscriptions/confirm') {
+      if (pathname === '/api/krono/subscriptions/confirm' && req.method !== 'POST') {
+        sendJson(res, 405, { error: 'Method Not Allowed' });
+        return;
+      }
       try {
-        const { createKronoRuntime } = await import('./storage.js');
+        const runtime = await createKronoRuntime({ dataFile: targetFile });
         if (pathname === '/api/krono/subscriptions' && req.method === 'GET') {
           const url = new URL(req.url || '/', 'http://localhost');
           const status = url.searchParams.get('status') || null;
-          const rt = await createKronoRuntime({ dataFile: targetFile });
-          sendJson(res, 200, {
-            summary: rt.store.getSubscriptionsSummary(),
-            subscriptions: rt.store.getSubscriptions({ status })
-          });
+          sendJson(res, 200, await runtime.read(({ store }) => ({
+            summary: store.getSubscriptionsSummary(),
+            subscriptions: store.getSubscriptions({ status })
+          })));
           return;
         }
         const body = await readJsonBody(req);
-        const result = await withFileLock(targetFile, async () => {
-          const rt = await createKronoRuntime({ dataFile: targetFile });
+        const result = await runtime.write(({ store }) => {
           if (pathname === '/api/krono/subscriptions/confirm' && req.method === 'POST') {
-            const out = rt.store.confirmSubscriptionCharge(body.subscription_id, {
+            if (typeof body.expected_due_date !== 'string' || !body.expected_due_date) {
+              return { status: 400, payload: { error: 'Informe o vencimento da cobrança.' } };
+            }
+            const out = store.confirmSubscriptionCharge(body.subscription_id, {
               accountId: body.account_id || null,
               date: body.date || null,
-              amount: body.amount ?? null
+              amount: body.amount ?? null,
+              expectedDueDate: body.expected_due_date
             });
             return { status: 200, payload: { ok: true, ...out } };
           }
           if (req.method === 'POST') {
-            const subscription = rt.store.addSubscription(body);
+            const subscription = store.addSubscription(body);
             return { status: 201, payload: { ok: true, subscription } };
           }
           if (req.method === 'PATCH') {
             const subscription = body.action === 'toggle_status'
-              ? rt.store.toggleSubscriptionStatus(body.id)
-              : rt.store.updateSubscription(body.id, body);
+              ? store.toggleSubscriptionStatus(body.id)
+              : store.updateSubscription(body.id, body);
             return { status: 200, payload: { ok: true, subscription } };
           }
           if (req.method === 'DELETE') {
-            return { status: 200, payload: { ok: rt.store.deleteSubscription(body.id) } };
+            return { status: 200, payload: { ok: store.deleteSubscription(body.id) } };
           }
           return { status: 405, payload: { error: 'Method Not Allowed' } };
         });
@@ -670,23 +533,25 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
     }
 
     if (pathname === '/api/krono/receivables' || pathname === '/api/krono/receivables/receive') {
+      if (pathname === '/api/krono/receivables/receive' && req.method !== 'POST') {
+        sendJson(res, 405, { error: 'Method Not Allowed' });
+        return;
+      }
       try {
-        const { createKronoRuntime } = await import('./storage.js');
+        const runtime = await createKronoRuntime({ dataFile: targetFile });
         if (pathname === '/api/krono/receivables' && req.method === 'GET') {
           const url = new URL(req.url || '/', 'http://localhost');
           const status = url.searchParams.get('status') || null;
-          const rt = await createKronoRuntime({ dataFile: targetFile });
-          sendJson(res, 200, {
-            summary: rt.store.getReceivablesSummary(),
-            receivables: rt.store.getReceivables({ status })
-          });
+          sendJson(res, 200, await runtime.read(({ store }) => ({
+            summary: store.getReceivablesSummary(),
+            receivables: store.getReceivables({ status })
+          })));
           return;
         }
         const body = await readJsonBody(req);
-        const result = await withFileLock(targetFile, async () => {
-          const rt = await createKronoRuntime({ dataFile: targetFile });
+        const result = await runtime.write(({ store }) => {
           if (pathname === '/api/krono/receivables/receive' && req.method === 'POST') {
-            const out = rt.store.receiveReceivable(body.receivable_id, {
+            const out = store.receiveReceivable(body.receivable_id, {
               accountId: body.account_id,
               amount: body.amount ?? null,
               date: body.date || null,
@@ -696,15 +561,15 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
             return { status: 200, payload: { ok: true, ...out } };
           }
           if (req.method === 'POST') {
-            const receivable = rt.store.createReceivable(body);
+            const receivable = store.createReceivable(body);
             return { status: 201, payload: { ok: true, receivable } };
           }
           if (req.method === 'PATCH') {
-            const receivable = rt.store.updateReceivable(body.id, body);
+            const receivable = store.updateReceivable(body.id, body);
             return { status: 200, payload: { ok: true, receivable } };
           }
           if (req.method === 'DELETE') {
-            const receivable = rt.store.cancelReceivable(body.id);
+            const receivable = store.cancelReceivable(body.id);
             return { status: 200, payload: { ok: true, receivable } };
           }
           return { status: 405, payload: { error: 'Method Not Allowed' } };

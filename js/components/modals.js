@@ -555,7 +555,7 @@ export class ModalsController {
         if (confirmed) {
           try { store.createLocalBackup('Antes de limpar'); } catch (err) { console.warn('Cópia preventiva ignorada:', err); }
           try {
-            store.clearAllData(store.settings.baseCurrency, { empty: true });
+            store.clearAllData(store.settings.baseCurrency, { empty: true, preserveLocalPin: true });
             this.closeAll();
             this.app.showToast('App reiniciado do zero! Pronto para seus dados reais.', 'success');
           } catch (error) {

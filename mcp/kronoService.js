@@ -848,7 +848,8 @@ export function confirmSubscriptionCharge(ctx, input = {}) {
   const result = ctx.store.confirmSubscriptionCharge(input.subscription_id, {
     accountId: input.account_id || null,
     date: input.date || null,
-    amount: input.amount ?? null
+    amount: input.amount ?? null,
+    expectedDueDate: input.expected_due_date
   });
   return { ok: true, ...result };
 }

@@ -47,7 +47,7 @@ function applySecurityHeaders(res) {
   res.setHeader('Permissions-Policy', 'camera=(), geolocation=()');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://open.er-api.com https://api.coingecko.com https://api.binance.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'"
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://open.er-api.com https://api.coingecko.com https://api.binance.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'"
   );
 }
 
@@ -239,8 +239,8 @@ async function startServer() {
   // Periodic background reminder evaluator (idempotent per day/rule)
   const runReminderSweep = async () => {
     try {
-      if (runtime?.store?.evaluateNotifications) {
-        runtime.store.evaluateNotifications(new Date());
+      if (runtime && fs.existsSync(dataFile)) {
+        await runtime.write(({ store }) => store.evaluateNotifications(new Date()), { skipUnchanged: true });
       } else if (mode === 'multi' && fs.existsSync(vaultResolver.vaultsDir)) {
         const entries = fs.readdirSync(vaultResolver.vaultsDir, { withFileTypes: true });
         for (const ent of entries) {
@@ -249,7 +249,7 @@ async function startServer() {
           if (!fs.existsSync(vaultFile)) continue;
           try {
             const rt = await createKronoRuntime({ dataFile: vaultFile });
-            rt.store.evaluateNotifications(new Date());
+            await rt.write(({ store }) => store.evaluateNotifications(new Date()), { skipUnchanged: true });
           } catch {}
         }
       }

@@ -444,7 +444,7 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
       });
     },
 
-    async write(fn) {
+    async write(fn, { skipUnchanged = false } = {}) {
       return await withRuntimeMutex(() =>
         withFileLock(resolvedDataFile, async () => {
           await syncFromDisk();
@@ -452,6 +452,9 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
           try {
             const result = await fn({ store, ratesEngine, NLPParser, dataFile: resolvedDataFile });
             const nextState = JSON.parse(store.exportJSON());
+            if (skipUnchanged && computeRevision(nextState) === computeRevision(JSON.parse(beforeJson))) {
+              return result;
+            }
             const written = await writeStateFileAtomic(resolvedDataFile, nextState);
             lastRevision = written.revision;
             activeOwner = ownerToken;

@@ -6,6 +6,24 @@
 
 import { validateBackup } from './backup.js';
 
+const COUPLED_FIELDS = ['payables', 'receivables', 'subscriptions', 'notifications', 'notificationSettings'];
+
+function comparableFields(state) {
+  return Object.fromEntries(COUPLED_FIELDS.map(field => [field, state[field] ?? (field === 'notificationSettings' ? null : [])]));
+}
+
+function groupAssignments(state) {
+  return Object.fromEntries(state.accounts.filter(account => account.institution_group_id)
+    .map(account => [account.id, account.institution_group_id]).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+export function captureMergeBaseline(state) {
+  return {
+    coupled: JSON.stringify(comparableFields(state)),
+    groups: JSON.stringify([state.institutionGroups || [], groupAssignments(state)])
+  };
+}
+
 function touchCard(account) {
   if (account?.type === 'CREDIT_CARD') {
     account.invoice_amount = Math.max(0, -(account.balances?.[account.default_currency] || 0));
@@ -54,7 +72,7 @@ function mergeById(target, source, key = 'id') {
  * @param {object} localState   Snapshot of this device (with unsynced edits).
  * @param {Set<string>} knownSyncedTxIds  Transaction ids both sides had at the last successful sync.
  */
-export function mergeConflictingStates(remoteState, localState, knownSyncedTxIds = new Set()) {
+export function mergeConflictingStates(remoteState, localState, knownSyncedTxIds = new Set(), baseline = null) {
   if (!remoteState || !localState
     || !Array.isArray(remoteState.accounts) || !Array.isArray(remoteState.transactions)
     || !Array.isArray(localState.accounts) || !Array.isArray(localState.transactions)) {
@@ -62,11 +80,29 @@ export function mergeConflictingStates(remoteState, localState, knownSyncedTxIds
   }
 
   const merged = structuredClone(remoteState);
+  const remote = captureMergeBaseline(remoteState);
+  const local = captureMergeBaseline(localState);
+  const takeLocal = {};
+  for (const section of ['coupled', 'groups']) {
+    if (local[section] === remote[section] || local[section] === baseline?.[section]) continue;
+    if (remote[section] !== baseline?.[section]) return { ok: false, reason: 'concurrent_edits' };
+    takeLocal[section] = true;
+  }
+
+  if (takeLocal.coupled) Object.assign(merged, structuredClone(comparableFields(localState)));
+
   const remoteAccIds = new Set(remoteState.accounts.map(a => a.id));
   const remoteTxIds = new Set(remoteState.transactions.map(t => t.id));
   const localTxIds = new Set(localState.transactions.map(t => t.id));
 
   const mergedAccountsCount = mergeById(merged.accounts, localState.accounts);
+  if (takeLocal.groups) {
+    merged.institutionGroups = structuredClone(localState.institutionGroups || []);
+    const assignments = groupAssignments(localState);
+    for (const account of merged.accounts) {
+      account.institution_group_id = Object.hasOwn(assignments, account.id) ? assignments[account.id] : null;
+    }
+  }
   const accountsById = new Map(merged.accounts.map(a => [a.id, a]));
 
   // Transactions deleted on this device after the last sync must not be resurrected.
@@ -112,6 +148,6 @@ export function mergeConflictingStates(remoteState, localState, knownSyncedTxIds
     mergedTransactionsCount,
     removedTransactionsCount,
     mergedAccountsCount,
-    changed: Boolean(mergedTransactionsCount || removedTransactionsCount || mergedAccountsCount || extras)
+    changed: Boolean(mergedTransactionsCount || removedTransactionsCount || mergedAccountsCount || extras || takeLocal.coupled || takeLocal.groups)
   };
 }

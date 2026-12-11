@@ -73,6 +73,47 @@ function validState(accountName, balance) {
   };
 }
 
+test('new REST writes persist financial records and stay within the selected vault', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'krono-ledger-rest-'));
+  const srv = await startMultiServer({ dataFile: path.join(dir, 'owner.json'), vaultsDir: path.join(dir, 'vaults') });
+  t.after(async () => {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const firstKey = 'test_vault_owner_123';
+  const secondKey = 'test_vault_other_456';
+  const request = (endpoint, { method = 'GET', body, key = firstKey } = {}) => fetch(`${srv.baseUrl}/api/krono/${endpoint}`, {
+    method,
+    headers: { ...(key ? { 'X-Krono-Vault': key } : {}), 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  assert.equal((await request('state', { method: 'PUT', body: { state: validState('Test', 1000) } })).status, 200);
+  for (const endpoint of ['payables', 'receivables', 'subscriptions', 'notifications']) {
+    assert.equal((await request(endpoint, { key: null })).status, 401);
+  }
+  const payable = (await (await request('payables', { method: 'POST', body: { title: 'Bill', total_amount: 100 } })).json()).payable;
+  const receivable = (await (await request('receivables', { method: 'POST', body: { title: 'Refund', total_amount: 50 } })).json()).receivable;
+  const subscription = (await (await request('subscriptions', { method: 'POST', body: {
+    name: 'Plan', amount: 25, account_id: 'acc-main', next_due_date: '2026-12-10'
+  } })).json()).subscription;
+  assert.equal((await request('payables/pay', { method: 'POST', body: { payable_id: payable.id, account_id: 'acc-main' } })).status, 200);
+  assert.equal((await request('receivables/receive', { method: 'POST', body: { receivable_id: receivable.id, account_id: 'acc-main' } })).status, 200);
+  const charge = { method: 'POST', body: { subscription_id: subscription.id, expected_due_date: subscription.next_due_date } };
+  assert.equal((await request('subscriptions/confirm', charge)).status, 200);
+  assert.equal((await request('subscriptions/confirm', charge)).status, 400);
+  assert.equal((await request('notifications/test', { method: 'POST', body: {} })).status, 201);
+
+  const { state } = await (await request('state')).json();
+  assert.equal(state.accounts[0].balances.PYG, 925);
+  assert.equal(state.transactions.length, 3);
+  assert.equal(state.payables[0].status, 'paid');
+  assert.equal(state.receivables[0].status, 'received');
+  assert.equal(state.subscriptions[0].occurrences.length, 1);
+  assert.equal((await (await request('payables', { key: secondKey })).json()).payables.length, 0);
+  assert.equal((await (await request('notifications', { key: secondKey })).json()).unread_count, 0);
+  assert.equal((await (await request('notifications')).json()).unread_count, 1);
+});
+
 test('multi-user mode enforces auth, isolates user vaults/backups and maps ownerKey', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'krono-multi-test-'));
   const dataFile = path.join(dir, 'owner-krono-data.json');

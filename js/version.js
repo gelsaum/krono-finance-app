@@ -1,7 +1,18 @@
-export const APP_VERSION = '1.8.11';
+export const APP_VERSION = '1.9.0';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
+  {
+   version: '1.9.0',
+   date: '2026-12-11',
+   title: 'Contas a pagar, contas a receber e assinaturas',
+   items: [
+    'Organize carteiras e cartões por instituição.',
+    'Acompanhe contas a pagar, parcelas, valores a receber e assinaturas com lançamentos vinculados ao extrato.',
+    'Configure lembretes de vencimento e de registro diário.',
+    'Abra o app offline após o primeiro acesso e proteja o cofre local e suas cópias de recuperação com PIN em navegadores compatíveis.'
+   ]
+  },
   {
    version: '1.8.11',
    date: '2026-12-11',
@@ -157,6 +168,17 @@ const RELEASE_NOTES_BY_LANG = {
  ],
  es: [
   {
+   version: '1.9.0',
+   date: '2026-12-11',
+   title: 'Cuentas por pagar, cuentas por cobrar y suscripciones',
+   items: [
+    'Organiza tus cuentas y tarjetas por institución.',
+    'Controla tus cuentas por pagar, cuotas, cobros y suscripciones con movimientos vinculados al historial.',
+    'Configura recordatorios de vencimiento y de registro diario.',
+    'Abre la aplicación sin conexión después del primer acceso y protege la bóveda local y sus copias de recuperación con un PIN en navegadores compatibles.'
+   ]
+  },
+  {
    version: '1.8.11',
    date: '2026-12-11',
    title: 'Alineación de botones, filtro en Configuración y micro-CTAs en Billeteras',
@@ -305,6 +327,17 @@ const RELEASE_NOTES_BY_LANG = {
   }
  ],
  en: [
+  {
+   version: '1.9.0',
+   date: '2026-12-11',
+   title: 'Bills, receivables, and subscriptions',
+   items: [
+    'Organize wallets and cards by institution.',
+    'Track bills, installments, receivables, and subscriptions with linked entries in your transaction history.',
+    'Set due-date and daily logging reminders.',
+    'Open the app offline after the first visit and protect the local vault and its recovery copies with a PIN in supported browsers.'
+   ]
+  },
   {
    version: '1.8.11',
    date: '2026-12-11',

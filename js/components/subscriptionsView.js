@@ -125,7 +125,9 @@ export class SubscriptionsView {
       const confirmBtn = e.target.closest('[data-sub-confirm]');
       if (confirmBtn) {
         try {
-          const res = store.confirmSubscriptionCharge(confirmBtn.dataset.subConfirm);
+          const res = store.confirmSubscriptionCharge(confirmBtn.dataset.subConfirm, {
+            expectedDueDate: confirmBtn.dataset.dueDate
+          });
           this.app.showToast(`Lançado no extrato (${res.occurrence.cycle})!`, 'success');
         } catch (err) {
           this.app.showToast(err.message, 'error');
@@ -200,7 +202,7 @@ export class SubscriptionsView {
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <strong class="sensitive-data" style="margin-right:4px;">${h(money(s.amount, s.currency))}</strong>
-            ${!isPaused ? `<button type="button" class="btn-secondary" data-sub-confirm="${h(s.id)}">Confirmar</button>` : ''}
+            ${!isPaused ? `<button type="button" class="btn-secondary" data-sub-confirm="${h(s.id)}" data-due-date="${h(s.next_due_date)}">Confirmar</button>` : ''}
             <button type="button" class="btn-secondary" data-sub-toggle="${h(s.id)}">${isPaused ? 'Reativar' : 'Pausar'}</button>
             <button type="button" class="btn-secondary" data-sub-edit="${h(s.id)}">Editar</button>
           </div>

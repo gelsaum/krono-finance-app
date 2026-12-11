@@ -259,6 +259,9 @@ export const billingMethods={
     if(linked.length>0&&!deleteTransactions){
       throw new Error(`Esta conta possui ${linked.length} lançamento(s). Confirme a exclusão com lançamentos ou arquive a conta para preservar o histórico.`);
     }
+    if (linked.some(tx => tx.payable_id || tx.receivable_id || tx.subscription_id)) {
+      throw new Error('Arquive a conta ou estorne primeiro os lançamentos vinculados a compromissos e assinaturas.');
+    }
     if(linked.length>0){
       try{this.createLocalBackup('Antes de excluir '+this.accounts[idx].name);}catch{}
       for(const t of linked)this.revertBalanceChange(t);

@@ -57,6 +57,7 @@ class RatesEngine {
 
   loadCachedRates() {
     try {
+      if (typeof localStorage === 'undefined') return;
       const cached = localStorage.getItem('krono_rates');
       if (cached) {
         this.rates = { ...this.rates, ...JSON.parse(cached) };
@@ -89,6 +90,7 @@ class RatesEngine {
 
   loadCustomCryptos() {
     try {
+      if (typeof localStorage === 'undefined') return;
       const stored = localStorage.getItem('krono_custom_cryptos');
       if (stored) {
         const list = JSON.parse(stored);

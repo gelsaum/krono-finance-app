@@ -84,7 +84,7 @@ const MUTATE_DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempot
 export function createKronoMcpServer(runtime) {
   const server = new McpServer({
     name: 'krono-finance',
-    version: '1.8.11'
+    version: '1.9.0'
   });
 
   // 1. Read-only query tools
@@ -577,10 +577,11 @@ export function createKronoMcpServer(runtime) {
   registerJsonTool(server, runtime, {
     name: 'confirm_subscription_charge',
     title: 'Confirmar Cobrança de Assinatura',
-    description: 'Lança a despesa real do ciclo atual da assinatura na conta/cartão vinculado com prevenção de duplicidade.',
+    description: 'Lança a despesa da assinatura. Use next_due_date obtido ao listar assinaturas como expected_due_date para impedir cobranças duplicadas.',
     mode: 'write',
     inputSchema: {
       subscription_id: z.string().min(1),
+      expected_due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       account_id: z.string().optional(),
       date: z.string().optional(),
       amount: z.number().positive().optional()

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeConflictingStates } from '../js/utils/syncMerge.js';
+import { captureMergeBaseline, mergeConflictingStates } from '../js/utils/syncMerge.js';
 import { validateBackup } from '../js/utils/backup.js';
 
 const atlas = balance => ({ id: 'acc-1', name: 'Banco Atlas', type: 'FIAT_BANK', default_currency: 'PYG', include_in_daily_balance: true, balances: { PYG: balance } });
@@ -20,6 +20,25 @@ function snapshot({ accounts, transactions }) {
 }
 
 const expense = (id, account, amount, date) => ({ id, tx_type: 'EXPENSE', account_from_id: account, asset_from: 'PYG', amount_from: amount, note: id, tx_date: date });
+
+test('keeps a local obligation and its payment together, and preserves both sides of an ambiguous conflict', () => {
+  const base = snapshot({ accounts: [atlas(1000)], transactions: [] });
+  const remote = structuredClone(base);
+  const local = structuredClone(base);
+  const payment = { ...expense('payment', 'acc-1', 100, '2026-12-10T12:00:00.000Z'), payable_id: 'bill' };
+  local.payables = [{ id: 'bill', title: 'Bill', type: 'open_balance', currency: 'PYG', total_amount: 100, remaining_amount: 0, status: 'paid', payments: [{ transaction_id: payment.id }] }];
+  local.transactions.push(payment);
+  local.accounts[0].balances.PYG = 900;
+
+  const baseline = captureMergeBaseline(base);
+  const { ok, merged } = mergeConflictingStates(remote, local, new Set(), baseline);
+  assert.equal(ok, true);
+  assert.equal(merged.payables[0].payments[0].transaction_id, merged.transactions[0].id);
+  assert.equal(merged.accounts[0].balances.PYG, 900);
+
+  remote.payables = [{ ...local.payables[0], status: 'open', remaining_amount: 100, payments: [] }];
+  assert.deepEqual(mergeConflictingStates(remote, local, new Set(), baseline), { ok: false, reason: 'concurrent_edits' });
+});
 
 test('merges simultaneous transactions from two devices without losing entries or corrupting balances', () => {
   const remote = snapshot({

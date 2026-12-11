@@ -9,6 +9,7 @@ const {parseFlexibleNumber, monthKey} = await import('../js/utils/formatters.js'
 const {FastPadController} = await import('../js/components/fastPad.js');
 const {DashboardView} = await import('../js/components/dashboardView.js');
 const {TimelineView} = await import('../js/components/timelineView.js');
+const {isEncryptedEnvelope} = await import('../js/utils/vaultCrypto.js');
 function reset() {
   store.listeners=[];
   store.clearAllData('BRL');store.settings.baseCurrency='BRL';store.customCurrencies=[];
@@ -23,6 +24,30 @@ function dom() {
 test('Parsing thousands, decimal currencies and malformed input',()=>{
  for(const [input,curr,want] of [['1.500.000','PYG',1500000],['1.500.000,50','BRL',1500000.5],['1,500,000.50','USD',1500000.5],['1500.50','BRL',1500.5],['0,0058','BTC',0.0058],['1.234','BTC',1.234],['1.500','PYG',1500]]) assert.equal(parseFlexibleNumber(input,curr),want,input);
  for(const value of ['1.2.3','42abc','Infinity','NaN']) assert.ok(Number.isNaN(parseFlexibleNumber(value)));
+});
+
+test('protects existing local recovery copies when enabling a PIN and preserves PIN on sync import', async () => {
+  memory.clear();
+  const localStore = new store.constructor();
+  localStorage.removeItem = key => memory.delete(key);
+  localStore.clearAllData('BRL');
+  const backup = localStore.createLocalBackup('Recovery copy');
+  await localStore.setPin('4938');
+  assert.equal(isEncryptedEnvelope(memory.get('krono_state_v2')), true);
+  assert.equal(memory.has('krono_local_backups'), false);
+
+  const restarted = new store.constructor();
+  assert.equal(restarted.isAuthRequired(), true);
+  assert.equal(await restarted.verifyPin('0000'), false);
+  assert.equal(await restarted.verifyPin('4938'), true);
+  assert.equal(restarted.getLocalBackups().some(item => item.id === backup.id), true);
+  const remote = JSON.parse(restarted.exportJSON());
+  remote.settings = { baseCurrency: 'BRL', authEnabled: false, pinHash: null };
+  assert.equal(restarted.importJSON(JSON.stringify(remote), { preserveLocalPin: true }), true);
+  await restarted._saveChain;
+  assert.equal(isEncryptedEnvelope(memory.get('krono_state_v2')), true);
+  await restarted.setPin(null);
+  assert.equal(JSON.parse(memory.get('krono_local_backups')).some(item => item.id === backup.id), true);
 });
 test('Expense, income, transfer and deletion preserve balances',()=>{
  reset();

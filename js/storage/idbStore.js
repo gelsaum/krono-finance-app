@@ -59,6 +59,7 @@ export async function idbPutState(payload) {
     });
     tx.oncomplete = () => resolve(true);
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
   });
 }
 
@@ -89,13 +90,23 @@ export async function idbReplaceBackups(list) {
     }
     tx.oncomplete = () => resolve(true);
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
   });
 }
 
 export async function idbPutBackup(entry, maxItems = 30) {
   const db = await openDb();
   if (!db) return false;
-  const current = await idbGetBackups();
-  const next = [entry, ...current.filter(b => b.id !== entry.id)].slice(0, maxItems);
-  return idbReplaceBackups(next);
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_BACKUPS, 'readwrite');
+    const backups = tx.objectStore(STORE_BACKUPS);
+    backups.put(entry);
+    const request = backups.getAll();
+    request.onsuccess = () => {
+      const sorted = request.result.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+      for (const item of sorted.slice(maxItems)) backups.delete(item.id);
+    };
+    tx.oncomplete = () => resolve(true);
+    tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
+  });
 }
