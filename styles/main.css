@@ -431,6 +431,49 @@ body.privacy-mode .tx-amount {
 }
 
 /* Generic Utility Classes */
+.section-create-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-create {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--emerald-neon);
+  border-radius: var(--radius-sm);
+  background: var(--emerald-neon);
+  color: var(--bg-darkest);
+  font: 700 0.85rem/1.25 var(--font-main);
+  text-align: center;
+  cursor: pointer;
+}
+
+.btn-create-secondary {
+  background: var(--bg-surface-elevated);
+  border-color: var(--border-medium);
+  color: var(--text-primary);
+}
+
+.btn-create:hover {
+  filter: brightness(1.12);
+}
+
+.btn-create:focus-visible {
+  outline: 2px solid var(--cyan-neon);
+  outline-offset: 2px;
+}
+
+@media (max-width: 520px) {
+  .section-create-actions {
+    width: 100%;
+  }
+}
+
 .text-emerald { color: var(--emerald-neon); }
 .text-rose { color: var(--rose-neon); }
 .text-cyan { color: var(--cyan-neon); }

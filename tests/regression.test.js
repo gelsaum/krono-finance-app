@@ -76,6 +76,12 @@ test('Fast Pad distinguishes exact and automatic thousands, and prefills a draft
   assert.equal(app.showToast.mock.calls.at(-1).arguments[1], 'error');
   assert.equal(store.transactions.length, 2);
 
+  fastPad.processNLP('Recebi 20 euros Carteira QA');
+  assert.equal(fastPad.selectedCurrency, 'PYG');
+  assert.equal(fastPad.getNumericAmount(), 0);
+  assert.deepEqual(store.accounts[0].balances, { BRL: 1000, PYG: 5035 });
+  assert.match(app.showToast.mock.calls.at(-1).arguments[0], /EUR/);
+
   fastPad.selectedCurrency = 'BRL';
   for (const key of ['2', '.', '5', '000']) fastPad.handleKeyPress(key);
   assert.equal(fastPad.getNumericAmount(), 2500);
@@ -130,6 +136,21 @@ test('Invalid transactions never change balances',()=>{
  assert.throws(()=>store.addTransaction({tx_type:'SWAP',account_from_id:'acc-main',asset_from:'BRL',amount_from:100}));
  assert.equal(store.transactions.length,0);assert.equal(store.accounts[0].balances.BRL,1000);
 });
+
+test('expenses and income require a currency already held by the selected account', () => {
+  reset();
+  const guarani = store.addAccount({ name: 'Conta PYG', default_currency: 'PYG', initial_balance: 1000 });
+  const euro = store.addAccount({ name: 'Conta EUR', default_currency: 'EUR', initial_balance: 0 });
+  assert.throws(() => store.addTransaction({ tx_type: 'EXPENSE', account_from_id: guarani.id, asset_from: 'EUR', amount_from: 25 }), /EUR/);
+  assert.throws(() => store.addTransaction({ tx_type: 'INCOME', account_to_id: guarani.id, asset_to: 'EUR', amount_to: 25 }), /EUR/);
+  assert.deepEqual(guarani.balances, { PYG: 1000 });
+  assert.equal(store.transactions.length, 0);
+  store.addTransaction({ tx_type: 'INCOME', account_to_id: euro.id, asset_to: 'EUR', amount_to: 25 });
+  assert.equal(euro.balances.EUR, 25);
+  guarani.balances.USD = 0;
+  store.addTransaction({ tx_type: 'INCOME', account_to_id: guarani.id, asset_to: 'USD', amount_to: 3 });
+  assert.deepEqual(guarani.balances, { PYG: 1000, USD: 3 });
+});
 test('Legacy and new credit cards retain opening debt after reload',()=>{
  reset();store.accounts=[{id:'old',name:'Old',type:'CREDIT_CARD',default_currency:'BRL',invoice_amount:1480,balances:{BRL:-1480}}];
  const tx=store.addTransaction({tx_type:'EXPENSE',account_from_id:'old',asset_from:'BRL',amount_from:100});
@@ -168,7 +189,8 @@ test('Monthly categories exclude past years and use saved exchange value',()=>{
  reset();const els=dom();store.categories=[{id:'food',name:'Food',icon:'X',budget:100,currency:'BRL'}];
  store.transactions=[{tx_type:'EXPENSE',category_id:'food',amount_from:50,asset_from:'BRL',tx_date:'2000-01-01T12:00:00Z'}];
  const view=Object.create(DashboardView.prototype);view.renderTopCategories('BRL');assert.equal(els.get('dashboard-categories-list').innerHTML.includes('R$ 50,00'),false);
- const tx=store.addTransaction({tx_type:'EXPENSE',account_from_id:'acc-main',asset_from:'USD',amount_from:10,category_id:'food'});ratesEngine.rates.BRL=10;
+ const dollarAccount=store.addAccount({name:'Conta USD',default_currency:'USD',initial_balance:100});
+ const tx=store.addTransaction({tx_type:'EXPENSE',account_from_id:dollarAccount.id,asset_from:'USD',amount_from:10,category_id:'food'});ratesEngine.rates.BRL=10;
  assert.equal(store.getTransactionValue(tx),50);view.renderTopCategories('BRL');assert.ok(els.get('dashboard-categories-list').innerHTML.includes('R$ 50,00'));
  const copy=store.duplicateTransaction(tx.id);assert.equal(store.getTransactionValue(copy),100);
 });

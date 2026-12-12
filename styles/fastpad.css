@@ -352,6 +352,11 @@
   width: 100%;
 }
 
+.category-carousel-wrapper > .btn-create {
+  flex-shrink: 0;
+  max-width: 48%;
+}
+
 .category-carousel {
   flex: 1;
   display: flex;

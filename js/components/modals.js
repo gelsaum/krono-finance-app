@@ -7,6 +7,7 @@ import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
 import { escapeHtml, formatCurrency, parseFlexibleNumber } from '../utils/formatters.js';
 import { t } from '../utils/i18n.js';
+import { optionsHtml } from '../utils/domHelpers.js';
 
 /**
  * Attaches real-time thousand separator dots to a text/number input
@@ -133,9 +134,9 @@ export class ModalsController {
   }
 
   // --- 2. Currency Picker ---
-  openCurrencyPicker(onSelect) {
+  openCurrencyPicker(codes, onSelect) {
     const container = document.getElementById('currency-picker-list');
-    if (!container) return;
+    if (!container || !codes.length) return;
 
     const currencies = [
       { code: 'PYG', name: 'Guarani Paraguaio', sym: 'Gs.' },
@@ -148,7 +149,10 @@ export class ModalsController {
       { code: 'SOL', name: 'Solana', sym: 'SOL' }
     ];
 
-    container.innerHTML = currencies.map(c => `
+    const options = codes.map(code => currencies.find(currency => currency.code === code) || {
+      code, name: store.customCurrencies.find(currency => currency.symbol === code)?.name || code, sym: ''
+    });
+    container.innerHTML = options.map(c => `
       <div class="picker-item-btn" data-code="${escapeHtml(c.code)}">
         <div style="font-family: var(--font-mono); font-weight: 800; font-size: 1.1rem; color: var(--cyan-neon);">${escapeHtml(c.code)}</div>
         <div>
@@ -162,10 +166,8 @@ export class ModalsController {
       const item = e.target.closest('.picker-item-btn');
       if (!item) return;
       const code = item.dataset.code;
-      if (onSelect) {
-        onSelect(code);
-        this.closeAll();
-      }
+      if (!codes.includes(code) || onSelect(code) === false) return;
+      this.closeAll();
     };
 
     this.openSheet('currency-picker-sheet');
@@ -718,13 +720,19 @@ export class ModalsController {
         return;
       }
 
-      store.addFixedExpense({
-        name,
-        amount,
-        currency,
-        due_day: dueDay,
-        category_id: categoryId
-      });
+      try {
+        store.addFixedExpense({
+          name,
+          amount,
+          currency,
+          due_day: dueDay,
+          category_id: categoryId,
+          payment_account_id: document.getElementById('new-fixed-payment-account').value
+        });
+      } catch (error) {
+        this.app.showToast(error.message, 'error');
+        return;
+      }
 
       form.reset();
       this.closeAll();
@@ -742,6 +750,13 @@ export class ModalsController {
         <option value="${escapeHtml(c.id)}">${escapeHtml(c.icon)} ${escapeHtml(c.name)}</option>
       `).join('');
     }
+    const accountSelect = document.getElementById('new-fixed-payment-account');
+    if (accountSelect) {
+      accountSelect.innerHTML = optionsHtml([
+        ['', t('fixed.automatic_account')],
+        ...store.getFixedPaymentAccounts().map(account => [account.id, `${account.name} · ${account.default_currency}`])
+      ]);
+    }
 
     this.openSheet('add-fixed-expense-sheet');
   }
@@ -750,6 +765,10 @@ export class ModalsController {
   bindCategoryForm() {
     const form = document.getElementById('add-category-form');
     if (!form) return;
+
+    document.getElementById('btn-show-category-form')?.addEventListener('click', () => {
+      this.setCategoryFormOpen(form.classList.contains('hide'));
+    });
 
     attachThousandSeparator(document.getElementById('new-cat-budget'));
 
@@ -818,9 +837,17 @@ export class ModalsController {
     `).join('');
   }
 
-  openCategoryManagerModal() {
+  setCategoryFormOpen(open) {
+    document.getElementById('add-category-form')?.classList.toggle('hide', !open);
+    document.getElementById('btn-show-category-form')?.setAttribute('aria-expanded', String(open));
+    if (open) document.getElementById('new-cat-name')?.focus();
+  }
+
+  openCategoryManagerModal({ create = false } = {}) {
     this.renderCategoryManagerList();
     this.openSheet('categories-sheet');
+    document.getElementById('categories-sheet')?.scrollTo(0, 0);
+    this.setCategoryFormOpen(create);
   }
 
   // --- 8. Custom Crypto Manager Modal ---

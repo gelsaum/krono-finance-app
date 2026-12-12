@@ -247,6 +247,12 @@
 }
 
 /* Category Manager Styles */
+.category-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .categories-manage-list {
   display: flex;
   flex-direction: column;

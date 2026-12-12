@@ -505,6 +505,10 @@
   gap: 5px;
 }
 
+.fixed-payment-account-name {
+  overflow-wrap: anywhere;
+}
+
 .fixed-item-right {
   display: flex;
   align-items: center;

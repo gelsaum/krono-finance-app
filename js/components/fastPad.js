@@ -95,9 +95,11 @@ export class FastPadController {
 
   initDefaultAccount() {
     const defaultAcc = store.accounts.find(a => !a.archived && a.default_currency === this.selectedCurrency) || store.accounts.find(a=>!a.archived);
-    if (defaultAcc) {
-      this.selectedAccountId = defaultAcc.id;
-    }
+    this.selectedAccountId = defaultAcc?.id ?? null;
+  }
+
+  getSelectedAccount() {
+    return store.accounts.find(a => a.id === this.selectedAccountId && !a.archived);
   }
 
   bindEvents() {
@@ -122,14 +124,12 @@ export class FastPadController {
     }
 
     // 3. Category Carousel & Drag / Wheel Scroll
+    document.getElementById('fastpad-manage-categories-btn')?.addEventListener('click', () => {
+      this.app.modals.openCategoryManagerModal({ create: true });
+    });
     const catCarousel = document.getElementById('category-carousel');
     if (catCarousel) {
       catCarousel.addEventListener('click', (e) => {
-        const manageBtn = e.target.closest('#fastpad-manage-categories-btn');
-        if (manageBtn) {
-          this.app.openCategoryManagerModal();
-          return;
-        }
         const item = e.target.closest('.category-item');
         if (!item || !item.dataset.id) return;
         this.selectedCategoryId = item.dataset.id;
@@ -201,7 +201,13 @@ export class FastPadController {
     const currencyBtn = document.getElementById('visor-currency-btn');
     if (currencyBtn) {
       currencyBtn.addEventListener('click', () => {
-        this.app.openCurrencyPicker((curr) => {
+        const account = this.getSelectedAccount();
+        if (!account) {
+          this.app.openAddAccountModal();
+          return;
+        }
+        this.app.openCurrencyPicker(store.getAccountCurrencies(account), (curr) => {
+          if (!store.getAccountCurrencies(this.getSelectedAccount()).includes(curr)) return false;
           this.selectedCurrency = curr;
           this.pygExactOverride = false;
           this.renderVisor();
@@ -498,12 +504,7 @@ export class FastPadController {
       </div>
     `).join('');
 
-    container.innerHTML = itemsHtml + `
-      <div class="category-item" id="fastpad-manage-categories-btn" style="border: 1px dashed var(--emerald-neon); color: var(--emerald-neon);" title="Criar ou Gerenciar Categorias">
-        <span class="cat-icon">＋</span>
-        <span>Nova Categoria</span>
-      </div>
-    `;
+    container.innerHTML = itemsHtml;
   }
 
   submitTransaction() {
@@ -511,9 +512,14 @@ export class FastPadController {
       this.app.openSwapModal();
       return;
     }
-    if (!this.selectedAccountId || !store.accounts.some(a => a.id === this.selectedAccountId && !a.archived)) {
+    const account = this.getSelectedAccount();
+    if (!account) {
       this.app.showToast(t('fastpad.need_account'), 'info');
       this.app.openAddAccountModal();
+      return;
+    }
+    if (!store.getAccountCurrencies(account).includes(this.selectedCurrency)) {
+      this.app.showToast(t('fastpad.currency_unavailable', { currency: this.selectedCurrency, account: account.name }), 'error');
       return;
     }
     const amount = this.getNumericAmount();
@@ -539,8 +545,7 @@ export class FastPadController {
 
     try {
       const count=Number(document.getElementById('fastpad-installments')?.value||1);
-      const card=store.accounts.find(a=>a.id===this.selectedAccountId)?.type==='CREDIT_CARD';
-      if(card&&this.txType==='EXPENSE'&&count>1)store.addInstallments(txData,count);else store.addTransaction(txData);
+      if(account.type==='CREDIT_CARD'&&this.txType==='EXPENSE'&&count>1)store.addInstallments(txData,count);else store.addTransaction(txData);
       const selector=document.getElementById('fastpad-installments');if(selector)selector.value='1';
     }
     catch (error) { this.app.showToast(error.message, 'error'); return; }
@@ -566,9 +571,23 @@ export class FastPadController {
     const parsed = NLPParser.parse(text);
     if (!parsed) return;
 
+    const account = parsed.account_from_id
+      ? store.accounts.find(a => a.id === parsed.account_from_id && !a.archived)
+      : this.getSelectedAccount();
+    const currency = parsed.asset_from || (parsed.account_from_id ? account?.default_currency : this.selectedCurrency);
+    if (parsed.tx_type !== 'SWAP') {
+      if (!account) {
+        this.app.showToast(t('fastpad.need_account'), 'info');
+        return;
+      }
+      if (!store.getAccountCurrencies(account).includes(currency)) {
+        this.app.showToast(t('fastpad.currency_unavailable', { currency, account: account.name }), 'error');
+        return;
+      }
+    }
     if (parsed.tx_type) this.setTxType(parsed.tx_type);
-    if (parsed.asset_from) {
-      this.selectedCurrency = parsed.asset_from;
+    if (account && store.getAccountCurrencies(account).includes(currency)) {
+      this.selectedCurrency = currency;
     }
     if (parsed.amount_from) {
       const amtStr = parsed.amount_from < 1e-6 || String(parsed.amount_from).includes('e')
@@ -653,7 +672,13 @@ export class FastPadController {
   }
 
   render() {
-    if (!store.accounts.some(a => !a.archived && a.id === this.selectedAccountId)) this.initDefaultAccount();
+    if (!this.getSelectedAccount()) this.initDefaultAccount();
+    const account = this.getSelectedAccount();
+    if (account && !store.getAccountCurrencies(account).includes(this.selectedCurrency)) {
+      this.selectedCurrency = account.default_currency;
+      this.rawAmountStr = '0';
+      this.pygExactOverride = false;
+    }
     this.renderCategories();
     this.renderTags();
     this.renderContext();

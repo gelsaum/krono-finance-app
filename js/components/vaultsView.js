@@ -25,22 +25,6 @@ export class VaultsView {
       });
     });
 
-    // Add Account Button
-    const addBtn = document.getElementById('add-account-btn');
-    if (addBtn) {
-      addBtn.addEventListener('click', () => {
-        this.app.openAddAccountModal();
-      });
-    }
-
-    // Quick Add Bank Button in Fiat group header
-    const quickAddBank = document.getElementById('btn-quick-add-bank');
-    if (quickAddBank) {
-      quickAddBank.addEventListener('click', () => {
-        this.app.openAddAccountModal();
-      });
-    }
-
     const onboardStep1 = document.getElementById('vaults-onboard-step1');
     if (onboardStep1) {
       onboardStep1.addEventListener('click', () => this.app.openAddAccountModal());
@@ -122,7 +106,6 @@ export class VaultsView {
         totalPortfolioBase += accValueBase;
         fiatAccounts.push({ ...acc, totalBase: accValueBase });
       } else if (acc.type === 'CRYPTO_WALLET') {
-        // If it's a long-term hold and liquidity switch is OFF, we still show in portfolio total, but can distinguish in daily balance
         cryptoTotal += accValueBase;
         totalPortfolioBase += accValueBase;
         cryptoAccounts.push({ ...acc, totalBase: accValueBase, tokenValues });
@@ -259,8 +242,9 @@ export class VaultsView {
     const listEl = document.getElementById('fiat-accounts-list');
     if (!listEl) return;
 
+    document.getElementById('fiat-accounts-empty')?.classList.toggle('hide', accounts.length > 0);
     if (accounts.length === 0) {
-      listEl.innerHTML = `<button type="button" class="vault-empty-cta" data-quick-add-type="FIAT_BANK">${escapeHtml(t('vaults.empty_add_fiat'))}</button>`;
+      listEl.innerHTML = '';
       return;
     }
 
@@ -315,23 +299,21 @@ export class VaultsView {
     if (!listEl) return;
 
     if (accounts.length === 0) {
-      listEl.innerHTML = `<button type="button" class="vault-empty-cta" data-quick-add-type="CRYPTO_WALLET">${escapeHtml(t('vaults.empty_add_crypto'))}</button>`;
+      listEl.innerHTML = `<p class="vault-group-empty">${escapeHtml(t('vaults.empty_crypto'))}</p>`;
       return;
     }
 
     const editIconSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 
     const renderCryptoCard = acc => {
-      const isCold = !acc.include_in_daily_balance;
-      const icon = isCold ? '🔒' : '🪙';
       const balanceEntries = Object.entries(acc.balances || {});
 
-      const cryptoLabel = isCold ? t('vaults.type_cold') : t('vaults.type_hot');
+      const cryptoLabel = t('vaults.type_crypto');
       return `
         <div class="account-card${acc.archived ? ' is-archived' : ''}" data-id="${escapeHtml(acc.id)}">
           <div class="card-main-row">
             <div class="account-brand-info">
-              <div class="account-icon-wrapper">${escapeHtml(icon)}</div>
+              <div class="account-icon-wrapper">🪙</div>
               <div class="account-name-group">
                 <h3>${escapeHtml(acc.name)}</h3>
                 <span class="account-type-tag">${escapeHtml(cryptoLabel)}${acc.archived ? ` • ${escapeHtml(t('vaults.archived'))}` : ''}</span>
@@ -387,7 +369,7 @@ export class VaultsView {
     if (!listEl) return;
 
     if (accounts.length === 0) {
-      listEl.innerHTML = `<button type="button" class="vault-empty-cta" data-quick-add-type="CREDIT_CARD">${escapeHtml(t('vaults.empty_add_credit'))}</button>`;
+      listEl.innerHTML = `<p class="vault-group-empty">${escapeHtml(t('vaults.empty_credit'))}</p>`;
       return;
     }
 

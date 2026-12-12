@@ -1,6 +1,7 @@
 import { ratesEngine } from './rates.js';
 import { monthKey } from './utils/formatters.js';
 import { addMonthsClamped, invoicePeriod, periodDate } from './finance.js';
+import { t } from './utils/i18n.js';
 const EPS=1e-7;
 function indexFixedPayments(transactions,ignoreId=null){
   const map=new Map();
@@ -113,9 +114,23 @@ export const billingMethods={
   getPendingFixedExpensesTotal(currency='PYG'){
     return this.getFixedOccurrences().reduce((sum,o)=>sum+ratesEngine.convert(o.remaining,o.currency,currency),0);
   },
+  getFixedPaymentAccounts() {
+    return this.accounts.filter(account => !account.archived && account.type !== 'CREDIT_CARD');
+  },
+  validateFixedPaymentAccount(accountId) {
+    const account = this.getFixedPaymentAccounts().find(candidate => candidate.id === accountId);
+    if (!account) throw new Error(t('fixed.account_unavailable_error'));
+    return account;
+  },
+  setFixedExpensePaymentAccount(id, accountId) {
+    const item = this.fixedExpenses.find(expense => expense.id === id);
+    if (!item) throw new Error('Despesa fixa não encontrada.');
+    item.payment_account_id = accountId ? this.validateFixedPaymentAccount(accountId).id : null;
+    this.save();
+  },
   payFixedExpense(id,period,accountId,amount){
     this.rollFixedExpenses();const item=this.fixedExpenses.find(f=>f.id===id),o=item?.occurrences.find(o=>o.period===period);
-    const account=this.accounts.find(a=>a.id===accountId&&!a.archived&&a.type!=='CREDIT_CARD');
+    const account=this.getFixedPaymentAccounts().find(a=>a.id===accountId);
     if(!o||!account||!Number.isFinite(amount)||amount<=0||amount>this.occurrenceState(item,o).remaining+EPS)throw new Error('Confira a conta e o valor pendente desta despesa.');
     return this.addTransaction({tx_type:'EXPENSE',account_from_id:account.id,asset_from:account.default_currency,amount_from:ratesEngine.convert(amount,o.currency,account.default_currency),category_id:item.category_id,note:item.name+' • '+period,fixed_expense_id:id,fixed_period:period,fixed_paid_value:amount,fixed_paid_currency:o.currency});
   },
@@ -344,10 +359,11 @@ export const billingMethods={
     if(!o)throw new Error('Despesa fixa não encontrada.');
     const state=this.occurrenceState(item,o);
     if(!state.paid){
-      const candidates=this.accounts.filter(a=>!a.archived&&a.type!=='CREDIT_CARD');
+      const candidates=this.getFixedPaymentAccounts();
       const isFiatCurrency=['PYG','BRL','USD','EUR'].includes(o.currency);
       const preferred=preferredAccountId&&candidates.find(a=>a.id===preferredAccountId&&(!isFiatCurrency||a.type==='FIAT_BANK'||a.type==='CASH'));
-      const account=preferred
+      const savedAccount = item.payment_account_id ? this.validateFixedPaymentAccount(item.payment_account_id) : null;
+      const account=savedAccount || preferred
         ||candidates.find(a=>a.default_currency===o.currency)
         ||candidates.find(a=>a.type==='FIAT_BANK'||a.type==='CASH')
         ||candidates[0];

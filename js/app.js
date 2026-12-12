@@ -430,8 +430,8 @@ class App {
     this.modals.openAccountPicker(cb);
   }
 
-  openCurrencyPicker(cb) {
-    this.modals.openCurrencyPicker(cb);
+  openCurrencyPicker(codes, cb) {
+    this.modals.openCurrencyPicker(codes, cb);
   }
 
   openAddAccountModal() {

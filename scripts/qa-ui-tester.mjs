@@ -288,6 +288,27 @@ async function main() {
     const countAfterDel = await page.locator('.fixed-expense-item').count();
     record('R10', 'Despesa fixa paga/estorna em 1 toque e exclui duplicada definitivamente', isCheckedNow && isUncheckedBack && countAfterDel === countBeforeDel - 1, `before=${countBeforeDel}, after=${countAfterDel}`);
 
+    await page.click('.nav-item[data-tab="fastpad"]');
+    const selectAccount = async id => {
+      await page.click('#fastpad-account-pill');
+      await page.click(`#account-picker-list [data-id="${id}"]`);
+    };
+    const openCurrencies = async () => {
+      await page.click('#visor-currency-btn');
+      const options = page.locator('#currency-picker-list [data-code]');
+      await options.first().waitFor();
+      return options.evaluateAll(items => items.map(item => item.dataset.code));
+    };
+    await selectAccount('acc-atlas');
+    const bankCurrencies = await openCurrencies();
+    await page.click('#currency-picker-sheet .sheet-close-btn');
+    await selectAccount('acc-cash');
+    const cashCurrencies = await openCurrencies();
+    await page.click('#currency-picker-list [data-code="USD"]');
+    const selectedCurrency = await page.textContent('#visor-currency-label');
+    record('Moedas', 'Seletor usa as moedas da conta escolhida e preserva carteiras multimoeda',
+      bankCurrencies.join() === 'PYG' && cashCurrencies.join() === 'BRL,USD' && selectedCurrency === 'USD');
+
     console.log('\n=== KRONO UI/UX QA SCORECARD ===');
     let failed = 0;
     for (const r of results) {

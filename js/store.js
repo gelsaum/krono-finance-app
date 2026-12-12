@@ -14,7 +14,7 @@ import { subscriptionMethods } from './subscriptions.js';
 import { receivableMethods } from './receivables.js';
 import { invoicePeriod, roundForAsset } from './finance.js';
 import { normalizeBankProfile } from './utils/bankProfiles.js';
-import { getLanguage, normalizeLanguage, setLanguage as setI18nLanguage } from './utils/i18n.js';
+import { getLanguage, normalizeLanguage, setLanguage as setI18nLanguage, t } from './utils/i18n.js';
 import {
   isEncryptedEnvelope,
   generateSaltB64,
@@ -512,10 +512,15 @@ class Store {
       throw new Error('Lançamento inválido: confira contas, moedas e valores.');
     }
     for (const side of ['from', 'to']) {
+      if ((type === 'EXPENSE' && side === 'to') || (type === 'INCOME' && side === 'from')) continue;
       const account = this.accounts.find(a => a.id === txData['account_' + side + '_id']);
+      const asset = txData['asset_' + side];
       if(account?.archived && !ignoreId)throw new Error('Esta conta está arquivada. Reative-a para novos lançamentos.');
-      if (account?.type === 'CREDIT_CARD' && account.default_currency !== txData['asset_' + side]) {
+      if (account.type === 'CREDIT_CARD' && account.default_currency !== asset) {
         throw new Error('Registre o valor convertido na moeda do cartão: ' + account.default_currency);
+      }
+      if (type !== 'SWAP' && !this.getAccountCurrencies(account).includes(asset)) {
+        throw new Error(t('fastpad.currency_unavailable', { currency: asset, account: account.name }));
       }
     }
     if (txData.fee_amount != null && (!Number.isFinite(Number(txData.fee_amount)) || Number(txData.fee_amount) < 0 || (Number(txData.fee_amount)>0 && type !== 'SWAP'))) throw new Error('Tarifa inválida.');
@@ -852,6 +857,13 @@ class Store {
   }
 
   // --- Currencies & Custom Cryptos API ---
+  getAccountCurrencies(account) {
+    if (!account) return [];
+    const currencies = [account.default_currency];
+    if (account.type !== 'CREDIT_CARD') currencies.push(...Object.keys(account.balances || {}));
+    return [...new Set(currencies.filter(code => /^[A-Z0-9]{2,20}$/.test(code || '')))];
+  }
+
   getAvailableCurrencies(accountType = 'FIAT_BANK') {
     if (accountType === 'CRYPTO_WALLET') {
       const baseCryptos = [
@@ -931,6 +943,7 @@ class Store {
       due_day: dueDay,
       paid: false,
       payment_tx_id: null,
+      payment_account_id: item.payment_account_id ? this.validateFixedPaymentAccount(item.payment_account_id).id : null,
       period: currentPeriod,
       category_id: item.category_id || 'cat-housing',
       occurrences: [{ period: currentPeriod, amount: Number(item.amount) || 0, currency, due_day: dueDay, legacy_paid_amount: 0 }]

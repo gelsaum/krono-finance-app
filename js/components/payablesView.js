@@ -4,8 +4,24 @@
 
 import { store } from '../store.js';
 import { escapeHtml as h, formatCurrency as money, parseFlexibleNumber as num } from '../utils/formatters.js';
+import { t } from '../utils/i18n.js';
 
 const el = id => document.getElementById(id);
+
+function selectGroupButton(group, button) {
+  group.querySelectorAll('button').forEach(candidate => {
+    const active = candidate === button;
+    candidate.classList.toggle('active', active);
+    candidate.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function renderPendingSummary(prefix, count, overdueTotal, currency) {
+  el(`${prefix}-kpi-upcoming`).textContent = String(count);
+  const overdue = el(`${prefix}-kpi-overdue`);
+  overdue.textContent = overdueTotal > 0 ? t('payables.overdue_amount', { amount: money(overdueTotal, currency) }) : '';
+  overdue.hidden = overdueTotal <= 0;
+}
 
 export class PayablesView {
   constructor(app) {
@@ -28,15 +44,15 @@ export class PayablesView {
       <div id="add-payable-sheet" class="bottom-sheet maintenance-sheet hide" role="dialog" aria-modal="true">
         <div class="sheet-drag-handle"></div>
         <div class="sheet-header">
-          <h3>Nova Conta / Parcelamento</h3>
+          <h3 data-i18n="payables.form_title">Nova conta / parcelamento</h3>
           <button type="button" class="sheet-close-btn" aria-label="Fechar">×</button>
         </div>
         <form id="add-payable-form" class="enhance-form">
           <label class="form-group">
-            <span class="form-label">Modalidade</span>
+            <span class="form-label" data-i18n="payables.form_type">Modalidade</span>
             <select id="new-payable-type" class="form-select">
-              <option value="open_balance">Conta Aberta / Fiado (pagamentos parciais)</option>
-              <option value="installment">Compra / Serviço Parcelado (ex: 3x)</option>
+              <option value="open_balance" data-i18n="payables.form_fiado">Conta aberta / Fiado (pagamentos parciais)</option>
+              <option value="installment" data-i18n="payables.form_installment">Compra / serviço parcelado (ex.: 3x)</option>
             </select>
           </label>
           <label class="form-group">
@@ -71,7 +87,7 @@ export class PayablesView {
             <span class="form-label">Observações (opcional)</span>
             <input id="new-payable-notes" type="text" class="form-input" placeholder="Ex: Peças e mão de obra">
           </label>
-          <button type="submit" class="btn-primary">Registrar Compromisso</button>
+          <button type="submit" class="btn-primary" data-i18n="payables.form_save">Registrar compromisso</button>
         </form>
       </div>
 
@@ -124,7 +140,7 @@ export class PayablesView {
       <div id="add-receivable-sheet" class="bottom-sheet maintenance-sheet hide" role="dialog" aria-modal="true">
         <div class="sheet-drag-handle"></div>
         <div class="sheet-header">
-          <h3>Nova Conta a Receber</h3>
+          <h3 data-i18n="payables.form_receivable_title">Nova conta a receber</h3>
           <button type="button" class="sheet-close-btn" aria-label="Fechar">×</button>
         </div>
         <form id="add-receivable-form" class="enhance-form">
@@ -158,7 +174,7 @@ export class PayablesView {
             <span class="form-label">Observações (opcional)</span>
             <input id="new-rec-notes" type="text" class="form-input" placeholder="Ex: Combinado para sexta-feira">
           </label>
-          <button type="submit" class="btn-primary">Registrar A Receber</button>
+          <button type="submit" class="btn-primary" data-i18n="payables.form_receivable_save">Registrar conta a receber</button>
         </form>
       </div>
 
@@ -200,7 +216,7 @@ export class PayablesView {
         const chip = e.target.closest('[data-payables-mode]');
         if (!chip) return;
         this.viewMode = chip.dataset.payablesMode;
-        modeSwitch.querySelectorAll('[data-payables-mode]').forEach(b => b.classList.toggle('active', b === chip));
+        selectGroupButton(modeSwitch, chip);
         if (el('payables-pane')) el('payables-pane').hidden = this.viewMode !== 'payables';
         if (el('receivables-pane')) el('receivables-pane').hidden = this.viewMode !== 'receivables';
         this.render();
@@ -213,7 +229,7 @@ export class PayablesView {
       const chip = e.target.closest('[data-receivable-filter]');
       if (!chip) return;
       this.receivableFilter = chip.dataset.receivableFilter;
-      el('receivables-filter-bar').querySelectorAll('[data-receivable-filter]').forEach(b => b.classList.toggle('active', b === chip));
+      selectGroupButton(e.currentTarget, chip);
       this.renderReceivables();
     });
 
@@ -274,10 +290,8 @@ export class PayablesView {
       }
     });
 
-    const newBtn = el('btn-add-payable');
-    if (newBtn) {
-      newBtn.addEventListener('click', () => this.openAddPayableModal());
-    }
+    el('btn-add-fiado')?.addEventListener('click', () => this.openAddPayableModal());
+    el('btn-add-payable')?.addEventListener('click', () => this.openAddPayableModal('installment'));
 
     const typeSel = el('new-payable-type');
     if (typeSel) {
@@ -293,7 +307,7 @@ export class PayablesView {
         const chip = e.target.closest('[data-payable-filter]');
         if (!chip) return;
         this.filterStatus = chip.dataset.payableFilter;
-        filters.querySelectorAll('[data-payable-filter]').forEach(b => b.classList.toggle('active', b === chip));
+        selectGroupButton(filters, chip);
         this.render();
       });
     }
@@ -394,15 +408,16 @@ export class PayablesView {
     }
   }
 
-  openAddPayableModal() {
+  openAddPayableModal(type = 'open_balance') {
     const currSel = el('new-payable-currency');
     if (currSel) currSel.value = store.settings.baseCurrency === 'USD' ? 'USD' : 'PYG';
     const dueEl = el('new-payable-due');
     if (dueEl) dueEl.value = new Date().toISOString().slice(0, 10);
     const typeSel = el('new-payable-type');
-    if (typeSel) typeSel.value = 'open_balance';
-    const countWrap = el('new-payable-count-wrap');
-    if (countWrap) countWrap.hidden = true;
+    if (typeSel) {
+      typeSel.value = type;
+      typeSel.dispatchEvent(new Event('change'));
+    }
     this.app.modals.openSheet('add-payable-sheet');
   }
 
@@ -466,15 +481,11 @@ export class PayablesView {
     const summary = store.getReceivablesSummary();
     if (el('receivables-kpi-open')) el('receivables-kpi-open').textContent = money(summary.totalToReceive, summary.currency);
     if (el('receivables-kpi-month')) el('receivables-kpi-month').textContent = money(summary.expectedThisMonth, summary.currency);
-    if (el('receivables-kpi-upcoming')) {
-      el('receivables-kpi-upcoming').textContent = summary.overdueTotal > 0
-        ? `${summary.pendingCount} (${money(summary.overdueTotal, summary.currency)} venc.)`
-        : `${summary.pendingCount} pendente(s)`;
-    }
+    renderPendingSummary('receivables', summary.pendingCount, summary.overdueTotal, summary.currency);
 
     const items = store.getReceivables({ status: this.receivableFilter });
     if (!items.length) {
-      listEl.innerHTML = `<div class="empty-state" style="padding: 24px; text-align: center; color: var(--text-muted);">Nenhuma conta a receber neste filtro.</div>`;
+      listEl.innerHTML = `<div class="empty-state" style="padding: 24px; text-align: center; color: var(--text-muted);">${h(t('payables.empty_receive'))}</div>`;
       return;
     }
 
@@ -523,8 +534,8 @@ export class PayablesView {
           ` : ''}
           ${!done ? `
             <div class="payable-actions">
-              <button type="button" class="btn-secondary" data-receive-rec="${h(r.id)}">Registrar recebimento</button>
-              <button type="button" class="btn-secondary" data-cancel-rec="${h(r.id)}">Cancelar</button>
+              <button type="button" class="btn-secondary" data-receive-rec="${h(r.id)}">${h(t('payables.record_receipt'))}</button>
+              <button type="button" class="btn-secondary payable-action-quiet" data-cancel-rec="${h(r.id)}">${h(t('payables.cancel'))}</button>
             </div>
           ` : ''}
         </article>
@@ -543,15 +554,11 @@ export class PayablesView {
     const summary = store.getPayablesSummary();
     if (el('payables-kpi-open')) el('payables-kpi-open').textContent = money(summary.totalOpen, summary.currency);
     if (el('payables-kpi-month')) el('payables-kpi-month').textContent = money(summary.dueThisMonth, summary.currency);
-    if (el('payables-kpi-upcoming')) {
-      el('payables-kpi-upcoming').textContent = summary.overdueTotal > 0
-        ? `${summary.upcomingCount} (${money(summary.overdueTotal, summary.currency)} venc.)`
-        : `${summary.upcomingCount} pendente(s)`;
-    }
+    renderPendingSummary('payables', summary.upcomingCount, summary.overdueTotal, summary.currency);
 
     const items = store.getPayables({ status: this.filterStatus });
     if (!items.length) {
-      listEl.innerHTML = `<div class="empty-state" style="padding: 24px; text-align: center; color: var(--text-muted);">Nenhum compromisso encontrado neste filtro.</div>`;
+      listEl.innerHTML = `<div class="empty-state" style="padding: 24px; text-align: center; color: var(--text-muted);">${h(t('payables.empty_pay'))}</div>`;
       return;
     }
 
@@ -581,9 +588,9 @@ export class PayablesView {
                       <strong>${inst.installment_number}/${p.installment_count}</strong> • <span>${h(inst.due_date)}</span>
                       <span class="payable-badge ${badgeClass}">${badgeLabel}</span>
                     </div>
-                    <div style="display:flex;align-items:center;gap:6px;">
+                    <div class="payable-installment-action">
                       <strong class="sensitive-data">${h(money(inst.amount, p.currency))}</strong>
-                      ${inst.status === 'pending' && !isPaidOrCancelled ? `<button type="button" class="btn-secondary" style="padding:4px 8px;font-size:0.72rem;" data-pay-payable="${h(p.id)}" data-installment-id="${h(inst.id)}">Pagar parcela</button>` : ''}
+                      ${inst.status === 'pending' && !isPaidOrCancelled ? `<button type="button" class="btn-secondary" data-pay-payable="${h(p.id)}" data-installment-id="${h(inst.id)}">${h(t('payables.pay_installment'))}</button>` : ''}
                     </div>
                   </div>
                 `;
@@ -638,8 +645,8 @@ export class PayablesView {
           ${bodyHtml}
           ${!isPaidOrCancelled ? `
             <div class="payable-actions">
-              ${p.type === 'open_balance' ? `<button type="button" class="btn-secondary" data-pay-payable="${h(p.id)}">Abater valor</button><button type="button" class="btn-secondary" data-charge-payable="${h(p.id)}">+ Acréscimo</button>` : ''}
-              <button type="button" class="btn-secondary" data-cancel-payable="${h(p.id)}">Cancelar</button>
+              ${p.type === 'open_balance' ? `<button type="button" class="btn-secondary" data-pay-payable="${h(p.id)}">${h(t('payables.apply_payment'))}</button><button type="button" class="btn-secondary" data-charge-payable="${h(p.id)}">${h(t('payables.add_charge'))}</button>` : ''}
+              <button type="button" class="btn-secondary payable-action-quiet" data-cancel-payable="${h(p.id)}">${h(t('payables.cancel'))}</button>
             </div>
           ` : ''}
         </article>

@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { APP_VERSION } from '../js/version.js';
 import {
   addFixedExpense,
   addInstallments,
@@ -84,7 +85,7 @@ const MUTATE_DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempot
 export function createKronoMcpServer(runtime) {
   const server = new McpServer({
     name: 'krono-finance',
-    version: '1.9.0'
+    version: APP_VERSION
   });
 
   // 1. Read-only query tools

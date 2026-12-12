@@ -154,12 +154,20 @@ test('MCP protocol end-to-end: tools, resources, prompts, Safe-to-Spend, cards, 
       name: 'krono_get_summary',
       arguments: { currency: 'PYG' }
     }));
+    const expectedSafeToSpend = 4500000 - 200000 - 900000;
+    assert.equal(summary.safeToSpend.breakdown.stablecoinsLiquid, 0);
+    assert.ok(Math.abs(summary.safeToSpend.amount - expectedSafeToSpend) < 1e-6);
+
+    await runtime.write(({ store }) => store.toggleCryptoHoldLiquidity(true));
+    const withUsdt = parseToolJson(await client.callTool({
+      name: 'krono_get_summary',
+      arguments: { currency: 'PYG' }
+    }));
     const rates = parseToolJson(await client.callTool({
       name: 'krono_get_rates',
       arguments: { from: 'USDT', to: 'PYG', amount: 100 }
     }));
-    const expectedSafeToSpend = (4500000 + rates.conversion.converted) - 200000 - 900000;
-    assert.ok(Math.abs(summary.safeToSpend.amount - expectedSafeToSpend) < 1e-6);
+    assert.ok(Math.abs(withUsdt.safeToSpend.amount - expectedSafeToSpend - rates.conversion.converted) < 1e-6);
 
     // 5. Pay fixed expense and reconcile balance
     parseToolJson(await client.callTool({

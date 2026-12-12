@@ -21,6 +21,21 @@ function snapshot({ accounts, transactions }) {
 
 const expense = (id, account, amount, date) => ({ id, tx_type: 'EXPENSE', account_from_id: account, asset_from: 'PYG', amount_from: amount, note: id, tx_date: date });
 
+test('merges fixed expense account changes without overwriting a concurrent choice', () => {
+  const base = snapshot({ accounts: [atlas(1000)], transactions: [] });
+  base.fixedExpenses = [{ id: 'fixed-1', name: 'Internet', paid: false, amount: 100, currency: 'PYG', due_day: 10 }];
+  const remote = structuredClone(base);
+  const local = structuredClone(base);
+  local.fixedExpenses[0].payment_account_id = 'acc-1';
+  const baseline = captureMergeBaseline(base);
+  const result = mergeConflictingStates(remote, local, new Set(), baseline);
+  assert.equal(result.changed, true);
+  assert.equal(result.merged.fixedExpenses[0].payment_account_id, 'acc-1');
+
+  remote.fixedExpenses[0].payment_account_id = 'acc-2';
+  assert.deepEqual(mergeConflictingStates(remote, local, new Set(), baseline), { ok: false, reason: 'concurrent_edits' });
+});
+
 test('keeps a local obligation and its payment together, and preserves both sides of an ambiguous conflict', () => {
   const base = snapshot({ accounts: [atlas(1000)], transactions: [] });
   const remote = structuredClone(base);

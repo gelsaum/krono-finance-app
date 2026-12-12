@@ -41,6 +41,7 @@ export function validateBackup(data) {
     && (o.legacy_paid_amount==null || (number(o.legacy_paid_amount)&&o.legacy_paid_amount>=0));
   const validFixed = f => (f.archived==null||typeof f.archived==='boolean') && text(f.name) && number(f.amount) && f.amount>=0 && currency(f.currency)
     && number(f.due_day) && f.due_day>=1 && f.due_day<=31 && typeof f.paid==='boolean'
+    && optionalText(f.payment_account_id)
     && (f.occurrences==null || (Array.isArray(f.occurrences) && f.occurrences.every(validOccurrence)
       && new Set(f.occurrences.map(o=>o.period)).size===f.occurrences.length));
   if(data.fixedExpenses!=null && (!Array.isArray(data.fixedExpenses)||!unique(data.fixedExpenses)||!data.fixedExpenses.every(validFixed)))return false;

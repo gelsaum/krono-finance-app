@@ -53,10 +53,8 @@ export function getFinancialSummary(ctx, { currency, period } = {}) {
       for (const [asset, bal] of Object.entries(acc.balances || {})) {
         totalCryptoAll += ratesEngine.convert(bal, asset, baseCurr);
       }
-      if (acc.include_in_daily_balance || store.settings.includeCryptoHold) {
-        if (acc.balances?.USDT) {
-          stablecoinsGiro += ratesEngine.convert(acc.balances.USDT, 'USDT', baseCurr);
-        }
+      if (store.settings.includeCryptoHold && acc.balances?.USDT) {
+        stablecoinsGiro += ratesEngine.convert(acc.balances.USDT, 'USDT', baseCurr);
       }
     } else if (acc.type === 'CREDIT_CARD') {
       cardDebt += ratesEngine.convert(acc.invoice_amount || 0, acc.default_currency, baseCurr);

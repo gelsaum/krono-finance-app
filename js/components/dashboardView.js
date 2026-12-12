@@ -7,6 +7,7 @@ import { store } from '../store.js';
 import { ratesEngine, MARKET_TICKERS } from '../rates.js';
 import { escapeHtml, formatCurrency, formatPercent } from '../utils/formatters.js';
 import { calculateSavingsRate } from '../finance.js';
+import { t } from '../utils/i18n.js';
 
 export class DashboardView {
   constructor(app) {
@@ -15,7 +16,7 @@ export class DashboardView {
   }
 
   bindEvents() {
-    // Switch de Liquidez (Hold vs Giro)
+    // Incluir USDT no cálculo do saldo livre
     const liquidityCheckbox = document.getElementById('liquidity-toggle-input');
     if (liquidityCheckbox) {
       liquidityCheckbox.addEventListener('change', (e) => {
@@ -34,7 +35,7 @@ export class DashboardView {
           const period = checkbox.dataset.period;
           try {
             const res = store.quickToggleFixedOccurrence(id, period, this.app.fastPad?.selectedAccountId);
-            this.app.showToast(res.paid ? `✓ Pago via ${res.accountName}` : 'Despesa marcada como pendente.', res.paid ? 'success' : 'info');
+            this.app.showToast(res.paid ? t('fixed.paid_via', { account: res.accountName }) : t('fixed.marked_pending'), res.paid ? 'success' : 'info');
           } catch (err) {
             checkbox.checked = !checkbox.checked;
             this.app.showToast(err.message, 'error');
@@ -74,6 +75,10 @@ export class DashboardView {
       });
     }
 
+    document.getElementById('btn-add-category')?.addEventListener('click', () => {
+      this.app.modals.openCategoryManagerModal({ create: true });
+    });
+
     // Add Fixed Expense button
     const addFixedBtn = document.getElementById('btn-add-fixed-expense');
     if (addFixedBtn) {
@@ -109,9 +114,8 @@ export class DashboardView {
     const occurrences = store.getFixedOccurrences();
 
     // 1. Calculate Safe-to-Spend
-    // Saldo Livre = (Saldo Fiat + Stablecoins de Giro) - Despesas Fixas Pendentes do Mês
     let saldoFiat = 0;
-    let stablecoinsGiro = 0;
+    let saldoUsdt = 0;
     let cardDebt = 0;
 
     const assetSide = baseCurr === 'PYG' ? 'buy' : 'mid';
@@ -125,10 +129,9 @@ export class DashboardView {
             saldoFiat += ratesEngine.convert(bal, asset, baseCurr, bal >= 0 ? assetSide : debtSide);
           });
         }
-      } else if (acc.type === 'CRYPTO_WALLET' && (acc.include_in_daily_balance || store.settings.includeCryptoHold)) {
-        // Only consider stablecoins / liquid giro
-        if (acc.balances && acc.balances.USDT) {
-          stablecoinsGiro += ratesEngine.convert(acc.balances.USDT, 'USDT', baseCurr, assetSide);
+      } else if (acc.type === 'CRYPTO_WALLET' && store.settings.includeCryptoHold) {
+        if (acc.balances?.USDT) {
+          saldoUsdt += ratesEngine.convert(acc.balances.USDT, 'USDT', baseCurr, assetSide);
         }
       } else if (acc.type === 'CREDIT_CARD') {
         cardDebt += ratesEngine.convert(acc.invoice_amount || 0, acc.default_currency, baseCurr, debtSide);
@@ -136,7 +139,7 @@ export class DashboardView {
     });
 
     const fixedPending = occurrences.reduce((sum, o) => sum + ratesEngine.convert(o.remaining, o.currency, baseCurr), 0);
-    const balanceAfterReservations=(saldoFiat+stablecoinsGiro)-fixedPending-cardDebt;
+    const balanceAfterReservations=(saldoFiat+saldoUsdt)-fixedPending-cardDebt;
     const safeToSpend = Math.max(0,balanceAfterReservations);
     const shortfall=document.getElementById('safe-spend-shortfall');if(shortfall)shortfall.textContent=balanceAfterReservations<0?'Faltam '+formatCurrency(-balanceAfterReservations,baseCurr)+' para cobrir as reservas.':'';
     const cardEl = document.getElementById('safe-spend-breakdown-cards');
@@ -156,7 +159,7 @@ export class DashboardView {
     if (breakdownFiatEl) breakdownFiatEl.textContent = formatCurrency(saldoFiat, baseCurr);
 
     const breakdownStableEl = document.getElementById('safe-spend-breakdown-stable');
-    if (breakdownStableEl) breakdownStableEl.textContent = formatCurrency(stablecoinsGiro, baseCurr);
+    if (breakdownStableEl) breakdownStableEl.textContent = formatCurrency(saldoUsdt, baseCurr);
 
     const breakdownFixedEl = document.getElementById('safe-spend-breakdown-fixed');
     if (breakdownFixedEl) breakdownFixedEl.textContent = `-${formatCurrency(fixedPending, baseCurr)}`;
@@ -227,7 +230,7 @@ export class DashboardView {
     if (!store.fixedExpenses || store.fixedExpenses.length === 0) {
       listEl.innerHTML = `
         <div style="font-size: 0.8rem; color: var(--text-muted); text-align: center; padding: 12px;">
-          Nenhuma despesa fixa cadastrada. Clique em "+ Nova Fixa" acima.
+          ${escapeHtml(t('fixed.empty'))}
         </div>
       `;
       return;
@@ -235,12 +238,15 @@ export class DashboardView {
 
     const fixedMap = new Map(store.fixedExpenses.map(f => [f.id, f]));
     const catMap = new Map(store.categories.map(c => [c.id, c]));
+    const paymentAccounts = new Map(store.getFixedPaymentAccounts().map(account => [account.id, account.name]));
 
     listEl.innerHTML = occurrences.filter(o => {
       const tpl = fixedMap.get(o.template_id);
       return (!tpl?.archived && o.period === tpl?.period) || !o.paid;
     }).map(item => {
       const category = catMap.get(item.category_id);
+      const accountId = fixedMap.get(item.template_id)?.payment_account_id;
+      const accountName = paymentAccounts.get(accountId);
       const icon = category ? category.icon : '📌';
       const baseVal = ratesEngine.convert(item.remaining, item.currency, baseCurr);
 
@@ -259,6 +265,7 @@ export class DashboardView {
                   ${item.paid ? '✓ Pago' : (item.paidAmount>0?'◐ Parcial':'⏳ Pendente')}
                 </span>
               </div>
+              ${accountId ? `<div class="fixed-meta fixed-payment-account-name">${escapeHtml(accountName ? t('fixed.default_account_name', { account: accountName }) : t('fixed.default_account_unavailable'))}</div>` : ''}
             </div>
           </div>
 
@@ -269,7 +276,7 @@ export class DashboardView {
                 <div style="font-size: 0.68rem; color: var(--text-muted); font-family: var(--font-mono);">≈ ${escapeHtml(formatCurrency(baseVal, baseCurr))}</div>
               ` : ''}
             </div>
-            <button class="tx-btn-mini fixed-details-btn" data-id="${escapeHtml(item.template_id)}" data-period="${escapeHtml(item.period)}" title="Escolher conta ou pagamento parcial">⋯</button>
+            <button class="tx-btn-mini fixed-details-btn" data-id="${escapeHtml(item.template_id)}" data-period="${escapeHtml(item.period)}" title="${escapeHtml(t('fixed.details_hint'))}">⋯</button>
             <button class="tx-btn-mini fixed-btn-delete" data-id="${escapeHtml(item.template_id)}" title="Excluir despesa fixa" aria-label="Excluir despesa fixa">🗑️</button>
           </div>
         </div>

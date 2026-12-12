@@ -80,6 +80,36 @@ test('quickToggleFixedOccurrence marks paid in 1 click and reverses cleanly', ()
   assert.equal(store.getPendingFixedExpensesTotal('PYG'), 200000);
 });
 
+test('fixed expenses use the saved payment account after reload and never substitute an unavailable account', () => {
+  resetStore();
+  const firstId = store.accounts[0].id;
+  const bank = store.addAccount({ name: 'Banco da despesa', default_currency: 'PYG', initial_balance: 500000 });
+  const expense = store.addFixedExpense({
+    name: 'Energia',
+    amount: 200000,
+    currency: 'PYG',
+    payment_account_id: bank.id
+  });
+  store.loadState();
+
+  const paid = store.quickToggleFixedOccurrence(expense.id, expense.period, firstId);
+  assert.equal(paid.transaction.account_from_id, bank.id);
+  assert.equal(store.accounts.find(account => account.id === firstId).balances.PYG, 1000000);
+  assert.equal(store.accounts.find(account => account.id === bank.id).balances.PYG, 300000);
+
+  store.setFixedExpensePaymentAccount(expense.id, firstId);
+  store.quickToggleFixedOccurrence(expense.id, expense.period, firstId);
+  assert.equal(store.accounts.find(account => account.id === bank.id).balances.PYG, 500000);
+  assert.equal(store.accounts.find(account => account.id === firstId).balances.PYG, 1000000);
+
+  store.setFixedExpensePaymentAccount(expense.id, bank.id);
+  store.archiveAccount(bank.id);
+  assert.throws(() => store.quickToggleFixedOccurrence(expense.id, expense.period, firstId), /indisponível/);
+  assert.equal(store.transactions.length, 0);
+  store.setFixedExpensePaymentAccount(expense.id, null);
+  assert.equal(store.quickToggleFixedOccurrence(expense.id, expense.period, firstId).transaction.account_from_id, firstId);
+});
+
 test('writeStateFileAtomic saves daily backup and prunes beyond maxDays', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'krono-daily-bkp-'));
   const dataFile = path.join(dir, 'krono-data.json');

@@ -5,8 +5,69 @@
 .payables-container {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   padding: 14px 16px 24px;
+}
+
+.payables-mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg-darkest);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.payables-mode-switch button {
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 700 0.88rem var(--font-main);
+  cursor: pointer;
+}
+
+.payables-mode-switch button:hover {
+  background: var(--bg-surface);
+}
+
+.payables-mode-switch button.active {
+  border-color: var(--border-medium);
+  background: var(--bg-surface-elevated);
+  color: var(--emerald-neon);
+}
+
+.payables-mode-switch button:focus-visible,
+.payables-filters button:focus-visible {
+  outline: 2px solid var(--cyan-neon);
+  outline-offset: 2px;
+}
+
+.payables-pane {
+  display: grid;
+  gap: 16px;
+}
+
+.payables-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.payables-heading h2 {
+  font-size: 1.15rem;
+  line-height: 1.3;
+}
+
+.payables-create-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .payables-summary-grid {
@@ -19,38 +80,48 @@
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  padding: 10px 10px;
+  padding: 10px 8px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
 .payables-kpi-label {
-  font-size: 0.68rem;
+  font-size: 0.72rem;
+  line-height: 1.25;
+  min-height: 2lh;
   color: var(--text-muted);
   font-weight: 600;
 }
 
 .payables-kpi-val {
   font-family: var(--font-mono);
-  font-size: 0.88rem;
+  font-size: clamp(0.76rem, 3.1vw, 0.95rem);
+  font-variant-numeric: tabular-nums;
   font-weight: 800;
   color: var(--text-primary);
-  word-break: break-word;
 }
 
-.payables-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+.payables-kpi-note {
+  font-size: 0.72rem;
+  color: var(--rose-neon);
 }
 
 .payables-filters {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+}
+
+.payables-filters .filter-chip {
+  min-height: 36px;
+  padding-inline: 10px;
+}
+
+.payables-filters .filter-chip.active {
+  background: var(--emerald-muted);
+  border-color: var(--emerald-neon);
+  color: var(--text-primary);
 }
 
 .payables-list {
@@ -78,6 +149,11 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
+}
+
+.payable-card-head > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .payable-title {
@@ -129,6 +205,27 @@
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.payable-actions .btn-secondary,
+.payable-installment-action .btn-secondary {
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+}
+
+.payable-actions .payable-action-quiet {
+  margin-left: auto;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.payable-actions .payable-action-quiet:hover {
+  color: var(--rose-neon);
 }
 
 .payable-badge {
@@ -175,6 +272,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
   padding: 7px 10px;
   background: rgba(7, 9, 14, 0.55);
   border: 1px solid var(--border-subtle);
@@ -182,8 +280,17 @@
   font-size: 0.78rem;
 }
 
-@media (max-width: 420px) {
-  .payables-summary-grid {
-    grid-template-columns: 1fr;
+.payable-installment-action {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 520px) {
+  .payables-create-actions,
+  .payables-heading > .btn-create {
+    width: 100%;
   }
 }

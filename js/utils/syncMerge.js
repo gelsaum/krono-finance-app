@@ -17,10 +17,15 @@ function groupAssignments(state) {
     .map(account => [account.id, account.institution_group_id]).sort(([a], [b]) => a.localeCompare(b)));
 }
 
+function fixedPaymentAccounts(state) {
+  return new Map((state.fixedExpenses || []).map(expense => [expense.id, expense.payment_account_id || null]));
+}
+
 export function captureMergeBaseline(state) {
   return {
     coupled: JSON.stringify(comparableFields(state)),
-    groups: JSON.stringify([state.institutionGroups || [], groupAssignments(state)])
+    groups: JSON.stringify([state.institutionGroups || [], groupAssignments(state)]),
+    fixedPaymentAccounts: fixedPaymentAccounts(state)
   };
 }
 
@@ -127,6 +132,17 @@ export function mergeConflictingStates(remoteState, localState, knownSyncedTxIds
   merged.categories = merged.categories || [];
   merged.fixedExpenses = merged.fixedExpenses || [];
   merged.customCurrencies = merged.customCurrencies || [];
+  let fixedPaymentAccountChanged = false;
+  for (const expense of merged.fixedExpenses) {
+    if (!local.fixedPaymentAccounts.has(expense.id)) continue;
+    const localAccount = local.fixedPaymentAccounts.get(expense.id);
+    const remoteAccount = remote.fixedPaymentAccounts.get(expense.id);
+    const baseAccount = baseline?.fixedPaymentAccounts?.get(expense.id);
+    if (localAccount === remoteAccount || localAccount === baseAccount) continue;
+    if (remoteAccount !== baseAccount) return { ok: false, reason: 'concurrent_edits' };
+    expense.payment_account_id = localAccount;
+    fixedPaymentAccountChanged = true;
+  }
   const extras = mergeById(merged.categories, localState.categories)
     + mergeById(merged.fixedExpenses, localState.fixedExpenses)
     + mergeById(merged.customCurrencies, localState.customCurrencies, 'symbol');
@@ -148,6 +164,7 @@ export function mergeConflictingStates(remoteState, localState, knownSyncedTxIds
     mergedTransactionsCount,
     removedTransactionsCount,
     mergedAccountsCount,
-    changed: Boolean(mergedTransactionsCount || removedTransactionsCount || mergedAccountsCount || extras || takeLocal.coupled || takeLocal.groups)
+    changed: Boolean(mergedTransactionsCount || removedTransactionsCount || mergedAccountsCount || extras
+      || fixedPaymentAccountChanged || takeLocal.coupled || takeLocal.groups)
   };
 }

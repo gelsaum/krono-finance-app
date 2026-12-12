@@ -223,6 +223,25 @@ input:checked + .slider:before {
   padding: 0 4px;
 }
 
+.vault-group-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1 1 225px;
+}
+
+.vault-group-empty {
+  flex-basis: 100%;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.vault-group-header > .vault-group-empty:not(.hide) + .section-create-actions {
+  flex-basis: 100%;
+}
+
 .group-title {
   display: flex;
   align-items: center;
@@ -394,29 +413,6 @@ input:checked + .slider:before {
   color: var(--text-muted);
 }
 
-/* Add Account Button */
-.add-account-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: var(--bg-surface);
-  border: 1px dashed var(--border-medium);
-  border-radius: var(--radius-md);
-  padding: 12px;
-  color: var(--text-secondary);
-  font-size: 0.85rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: var(--transition-fast);
-}
-
-.add-account-btn:hover {
-  background: var(--bg-surface-elevated);
-  border-color: var(--emerald-neon);
-  color: var(--emerald-neon);
-}
-
 .account-card.is-archived {
   opacity: 0.65;
 }
@@ -467,32 +463,6 @@ input:checked + .slider:before {
 .account-card-actions .account-edit-btn:focus-visible {
   outline: 2px solid var(--emerald-neon);
   outline-offset: 2px;
-}
-
-.vault-empty-cta {
-  min-height: 44px;
-  width: 100%;
-  border-radius: 12px;
-  border: 1px dashed var(--border-medium);
-  background: rgba(255, 255, 255, 0.02);
-  color: var(--text-secondary);
-  font-family: var(--font-main);
-  font-size: 0.8rem;
-  font-weight: 600;
-  padding: 8px 12px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  cursor: pointer;
-  transition-property: background-color, border-color, color;
-  transition-duration: 0.15s;
-}
-
-.vault-empty-cta:hover {
-  background: rgba(0, 242, 150, 0.06);
-  border-color: rgba(0, 242, 150, 0.38);
-  color: var(--emerald-neon);
 }
 
 .account-danger-zone {

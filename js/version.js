@@ -1,7 +1,19 @@
-export const APP_VERSION = '1.9.0';
+export const APP_VERSION = '1.9.1';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
+  {
+   version: APP_VERSION,
+   date: '2026-12-11',
+   title: 'Cadastros mais visíveis e conta padrão para despesas fixas',
+   items: [
+    'Encontre os botões de cadastro no topo das seções de carteiras, categorias, despesas fixas e assinaturas.',
+    'Abra direto o formulário de fiado ou de parcelamento e use filtros separados nas listas de contas a pagar e a receber.',
+    'Salve a conta padrão de cada despesa fixa para usar ao marcar a cobrança como paga.',
+    'Use um único controle no Safe-Spend para incluir o USDT de todas as carteiras no Saldo Livre.',
+    'Escolha no Fast Pad entre as moedas disponíveis na conta selecionada.'
+   ]
+  },
   {
    version: '1.9.0',
    date: '2026-12-11',
@@ -168,6 +180,18 @@ const RELEASE_NOTES_BY_LANG = {
  ],
  es: [
   {
+   version: APP_VERSION,
+   date: '2026-12-11',
+   title: 'Altas más visibles y cuenta predeterminada para gastos fijos',
+   items: [
+    'Encuentra las acciones de alta en la parte superior de las secciones de billeteras, categorías, gastos fijos y suscripciones.',
+    'Abre directamente el formulario de fiado o de compra en cuotas y usa filtros separados en las listas de cuentas por pagar y por cobrar.',
+    'Guarda la cuenta de pago predeterminada de cada gasto fijo para usarla al marcar el pago.',
+    'Usa un solo control en Safe-Spend para incluir el USDT de todas las billeteras en el saldo libre.',
+    'Elige en Fast Pad entre las monedas disponibles en la cuenta seleccionada.'
+   ]
+  },
+  {
    version: '1.9.0',
    date: '2026-12-11',
    title: 'Cuentas por pagar, cuentas por cobrar y suscripciones',
@@ -327,6 +351,18 @@ const RELEASE_NOTES_BY_LANG = {
   }
  ],
  en: [
+  {
+   version: APP_VERSION,
+   date: '2026-12-11',
+   title: 'Easier-to-find add buttons and default accounts for fixed expenses',
+   items: [
+    'Find add buttons at the top of the Wallets, Categories, Fixed Expenses, and Subscriptions sections.',
+    'Open the credit purchase or installment form directly, and use separate filters for bills and receivables.',
+    'Save a default payment account for each fixed expense to use when marking it as paid.',
+    'Use one Safe-Spend switch to include USDT from all wallets in the available balance.',
+    'Choose from the currencies available in the selected account when using Fast Pad.'
+   ]
+  },
   {
    version: '1.9.0',
    date: '2026-12-11',
