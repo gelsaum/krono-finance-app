@@ -1,3 +1,4 @@
+import { households } from './households.js';
 import { createHmac, randomBytes } from 'node:crypto';
 import { OAuth2Client } from 'google-auth-library';
 
@@ -6,20 +7,21 @@ const sessionCookie = '__Host-krono-session';
 const flowCookie = '__Host-krono-flow';
 const random = () => randomBytes(32).toString('base64url');
 const lifetime = 8 * 3600;
-const syncPaths = new Set(['/api/krono/health', '/api/krono/state', '/api/krono/backups']);
+const syncPaths = new Set(['/api/krono/health', '/api/krono/state', '/api/krono/backups', '/api/krono/activity']);
 const cookie = (name, value, seconds) =>
   name + '=' + value + '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=' + seconds;
 function readCookie(req, name) {
   return req.headers.cookie?.split(/; */).find(v => v.startsWith(name + '='))?.slice(name.length + 1);
 }
 
-export function createGoogleLogin({ mode, env = process.env, provider, clock = Date.now }) {
+export function createGoogleLogin({ mode, env = process.env, provider, vaultsDir, clock = Date.now }) {
   const { KRONO_GOOGLE_CLIENT_ID: clientId, KRONO_GOOGLE_CLIENT_SECRET: clientSecret,
     KRONO_PUBLIC_ORIGIN: origin, KRONO_GOOGLE_VAULT_SECRET: secret } = env;
   const enabled = Boolean(mode === 'multi' && clientId && clientSecret && secret?.length >= 32
     && origin?.startsWith('https://') && new URL(origin).origin === origin);
   const redirectUri = origin + root + '/callback';
   const google = provider || new OAuth2Client({ clientId, clientSecret, redirectUri });
+  const groups = enabled && vaultsDir ? households(vaultsDir, clock) : null;
   const flows = new Map();
   const sessions = new Map();
 
@@ -57,7 +59,7 @@ export function createGoogleLogin({ mode, env = process.env, provider, clock = D
       const flow = random();
       flows.set(flow, { state, nonce, expires: now + 300000 });
       res.setHeader('Set-Cookie', cookie(flowCookie, flow, 300));
-      return redirect(google.generateAuthUrl({ scope: ['openid'], state, nonce, prompt: 'select_account' }));
+      return redirect(google.generateAuthUrl({ scope: ['openid', 'profile'], state, nonce, prompt: 'select_account' }));
     }
     if (path === root + '/callback' && req.method === 'GET') {
       const flow = readCookie(req, flowCookie);
@@ -72,9 +74,13 @@ export function createGoogleLogin({ mode, env = process.env, provider, clock = D
         const claims = ticket.getPayload();
         if (!claims?.sub || claims.nonce !== pending.nonce) return redirect('/?login=failed');
         const key = createHmac('sha256', secret).update('google:' + claims.sub).digest('base64url');
+        const actor = {
+          id: createHmac('sha256', secret).update('actor:' + claims.sub).digest('hex').slice(0, 24),
+          name: claims.name?.trim().slice(0, 80) || 'Conta Google'
+        };
         const next = random();
         sessions.delete(sid);
-        sessions.set(next, { key, binding: random(), expires: clock() + lifetime * 1000 });
+        sessions.set(next, { key, actor, binding: random(), expires: clock() + lifetime * 1000 });
         res.setHeader('Set-Cookie', [cookie(sessionCookie, next, lifetime), cookie(flowCookie, '', 0)]);
         return redirect('/?cloud=1');
       } catch {
@@ -88,9 +94,20 @@ export function createGoogleLogin({ mode, env = process.env, provider, clock = D
       res.setHeader('Set-Cookie', cookie(sessionCookie, '', 0));
       return reply(200, { ok: true });
     }
+    if (groups && path === root + '/family') {
+      if (req.method === 'GET') return reply(200, { actor: session.actor, family: groups.current(session.actor) || null });
+      if (req.method !== 'POST') return reply(405, {});
+      const result = await groups.change(req.headers['x-family-action'], session.actor, req.headers['x-family-code']);
+      return result ? reply(200, result) : reply(409, {});
+    }
     if (!syncPaths.has(path) || req.headers.authorization || req.headers['x-krono-vault']
       || req.headers['x-krono-token']) return reply(403, {});
-    req.headers['x-krono-vault'] = session.key;
+    const familyId = req.headers['x-krono-family'];
+    if (familyId !== undefined) {
+      if (!familyId || groups?.current(session.actor)?.id !== familyId) return reply(401, {});
+      req.headers['x-krono-vault'] = createHmac('sha256', secret).update('family:' + familyId).digest('base64url');
+    } else req.headers['x-krono-vault'] = session.key;
+    req.kronoActor = session.actor;
     return false;
   };
 }

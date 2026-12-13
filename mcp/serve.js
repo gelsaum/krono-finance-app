@@ -156,7 +156,7 @@ async function startServer() {
   const syncMiddleware = createSyncMiddleware({ dataFile, mode, vaultResolver });
   const ratesProxyMiddleware = createRatesProxyMiddleware();
 
-  const googleLogin = createGoogleLogin({ mode });
+  const googleLogin = createGoogleLogin({ mode, vaultsDir: vaultResolver.vaultsDir });
   const server = http.createServer(async (req, res) => {
     try {
       applySecurityHeaders(res);

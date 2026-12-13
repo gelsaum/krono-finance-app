@@ -447,7 +447,7 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
     async write(fn, { skipUnchanged = false } = {}) {
       return await withRuntimeMutex(() =>
         withFileLock(resolvedDataFile, async () => {
-          await syncFromDisk();
+          const disk = await syncFromDisk();
           const beforeJson = store.exportJSON();
           try {
             const result = await fn({ store, ratesEngine, NLPParser, dataFile: resolvedDataFile });
@@ -455,6 +455,8 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
             if (skipUnchanged && computeRevision(nextState) === computeRevision(JSON.parse(beforeJson))) {
               return result;
             }
+            // The browser export excludes the server-owned ledger, including on reminder sweeps.
+            if (disk.state?.activityLog) nextState.activityLog = disk.state.activityLog;
             const written = await writeStateFileAtomic(resolvedDataFile, nextState);
             lastRevision = written.revision;
             activeOwner = ownerToken;

@@ -154,3 +154,14 @@ test('daily backup restores all currencies, obligations and records into an empt
   assert.deepEqual(readStateFile(source).state, state);
   t.diagnostic('Restauração local em ms: ' + (performance.now() - start).toFixed(2));
 });
+
+test('background writes keep the server-owned activity history across runtime reloads', async t => {
+  const dir = makeTempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const dataFile = path.join(dir, 'account.json');
+  const history = [{ actor: { id: 'a', name: 'Ana' }, action: 'delete', id: 'test' }];
+  await writeStateFileAtomic(dataFile, { accounts: [], transactions: [], settings: { baseCurrency: 'PYG' }, activityLog: history });
+  const rt = await createKronoRuntime({ dataFile, offline: true });
+  await rt.write(({ store }) => store.evaluateNotifications(new Date()));
+  assert.deepEqual(readStateFile(dataFile).state.activityLog, history);
+});

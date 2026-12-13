@@ -1,3 +1,4 @@
+import { appendActivity } from './activity.js';
 import { validateBackup } from '../js/utils/backup.js';
 import { constantTimeEquals, createVaultResolver } from './vaultManager.js';
 import {
@@ -165,6 +166,11 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
       return;
     }
     const targetFile = resolved.filePath;
+    if (pathname === '/api/krono/activity' && req.method === 'GET') {
+      if (!req.kronoActor) return sendJson(res, 403, {});
+      const disk = readStateFile(targetFile);
+      return sendJson(res, 200, { revision: disk.revision, events: disk.state?.activityLog || [] });
+    }
 
     if (pathname === '/api/krono/state' && req.method === 'GET') {
       try {
@@ -185,7 +191,7 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
         sendJson(
           res,
           200,
-          { exists: true, revision: disk.revision, state: disk.state },
+          { exists: true, revision: disk.revision, state: { ...disk.state, activityLog: undefined } },
           { ETag: `"${disk.revision}"` }
         );
       } catch (err) {
@@ -211,7 +217,7 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
 
       const incomingState = body?.state;
       const baseRevision = body?.baseRevision ?? null;
-      const force = Boolean(body?.force);
+      const force = !req.kronoActor && Boolean(body?.force);
 
       if (!validateBackup(incomingState)) {
         sendJson(res, 400, { error: 'Estado inválido pelo schema validateBackup().' });
@@ -221,6 +227,12 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
       try {
         const result = await withFileLock(targetFile, async () => {
           const current = readStateFile(targetFile);
+          delete incomingState.activityLog;
+          if (req.kronoActor) {
+            incomingState.activityLog = appendActivity(current.state, incomingState, req.kronoActor);
+          } else if (current.state?.activityLog) {
+            incomingState.activityLog = current.state.activityLog;
+          }
           const incomingRevision = computeRevision(incomingState);
 
           if (current.exists && !force && baseRevision !== current.revision) {
@@ -232,7 +244,7 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
               payload: {
                 error: 'Conflict',
                 currentRevision: current.revision,
-                currentState: current.state
+                currentState: { ...current.state, activityLog: undefined }
               }
             };
           }

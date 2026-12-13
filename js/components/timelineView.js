@@ -1,3 +1,4 @@
+import { creatorLabel } from '../activity.js';
 /* ==========================================================================
    TIMELINE (EXTRATO) VIEW (TIMELINEVIEW.JS)
    Section 2.4 of Architecture: Chronological Timeline with Rate Snapshots
@@ -253,6 +254,7 @@ export class TimelineView {
                 <div class="tx-icon-box">${escapeHtml(icon)}</div>
                 <div class="tx-main-info">
                   <div class="tx-title">${escapeHtml(tx.note || (category ? category.name : 'Lançamento'))}</div>
+                  <div class="tx-creator">${escapeHtml(creatorLabel(tx.id))}</div>
                   <div class="tx-submeta">
                     <span class="tx-account-name">${escapeHtml(accountName)}</span>
                     ${category ? `<span>•</span><span class="tx-category-name">${escapeHtml(category.name)}</span>` : ''}

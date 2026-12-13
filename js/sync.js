@@ -1,4 +1,4 @@
-import { accountStorage as localStorage, sessionBinding, cloudMode } from './storage/account.js';
+import { accountStorage as localStorage, sessionBinding, cloudMode, cloudHeaders } from './storage/account.js';
 import { store } from './store.js';
 import { captureMergeBaseline, mergeConflictingStates } from './utils/syncMerge.js';
 
@@ -114,6 +114,7 @@ export class LocalSyncClient {
           enabled: this.enabled,
           serverMode: this.serverMode,
           hasVaultKey: Boolean(this.vaultKey),
+          revision: this.lastSyncedRevision,
           status: this.status,
           lastSyncAt: this.lastSyncAt,
           dailyBackupsCount: this.dailyBackupsCount,
@@ -124,7 +125,7 @@ export class LocalSyncClient {
   }
 
   getAuthHeaders() {
-    if (cloudMode) return { 'X-Krono-Session': sessionBinding || 'unbound' };
+    if (cloudMode) return cloudHeaders();
     return this.vaultKey ? { 'X-Krono-Vault': this.vaultKey } : {};
   }
 

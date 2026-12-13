@@ -93,6 +93,7 @@
         <div class="brand-logo-icon">⚡</div>
         <div>
           <div class="brand-title">KRONO</div>
+          <small id="vault-context" hidden></small>
         </div>
         <span id="sync-status-pill" class="sync-status-pill hide" title="Sincronização local ativa"></span>
       </div>
@@ -469,6 +470,15 @@
       <section id="tab-timeline" class="tab-pane">
         <div class="timeline-container">
           
+          <details id="activity" hidden>
+            <summary>Histórico de movimentações · <span id="activity-scope"></span></summary>
+            <p class="muted">Horário da sincronização. O nome identifica a conta que enviou a mudança.</p>
+            <div class="activity-actions">
+              <select id="activity-person" class="form-input" aria-label="Filtrar por pessoa"></select>
+              <button id="activity-refresh" type="button" class="btn-secondary">Atualizar</button>
+            </div>
+            <div id="activity-list" role="status">Carregando…</div>
+          </details>
           <!-- Search Box -->
           <div class="timeline-search-box">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -851,6 +861,22 @@
             <form method="post" action="/api/krono/google/start" id="google-start">
               <button class="btn-primary" type="submit">Continuar com Google</button>
             </form>
+            <div id="family-controls" hidden>
+              <strong>Compartilhar em casal</strong>
+              <p id="family-info" class="muted"></p>
+              <div id="family-pair">
+                <button type="button" id="family-invite" class="btn-secondary">Gerar convite</button>
+                <p hidden id="family-instruction">Copie o código e envie em particular. Vale por 10 minutos e só pode ser usado uma vez.</p>
+                <input id="family-code" class="form-input" aria-label="Código para compartilhar" readonly hidden>
+                <button type="button" id="family-check" class="btn-secondary">Verificar aceite</button>
+                <input id="family-input" class="form-input" aria-label="Convite recebido" placeholder="Cole o convite recebido" autocomplete="off">
+                <button type="button" id="family-join" class="btn-primary">Aceitar convite</button>
+              </div>
+              <div id="family-linked" hidden>
+                <button type="button" id="family-switch" class="btn-primary"></button>
+                <button type="button" id="family-leave" class="btn-secondary">Encerrar compartilhamento</button>
+              </div>
+            </div>
             <button type="button" class="btn-secondary" id="google-end" hidden>Sair da conta Google</button>
           </section>
           <section class="sync-vault-card">

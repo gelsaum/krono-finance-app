@@ -1,3 +1,4 @@
+import { prepareFamily, enableActivity } from './activity.js';
 import { bindSession, sessionBinding } from './storage/account.js';
 
 const api = '/api/krono/google/';
@@ -33,6 +34,7 @@ export async function startCloud(createApp) {
   try {
     const config = await session();
     bindSession(config?.binding);
+    const group = await prepareFamily();
     const app = createApp();
     await app.syncReady;
     const sync = app.localSync;
@@ -42,6 +44,7 @@ export async function startCloud(createApp) {
     el('google-title').textContent = 'Cofre Google conectado';
     el('google-note').textContent = 'Aguarde a sincronização antes de fechar. Alterações pendentes ficam apenas nesta aba.';
     el('google-start').remove();
+    enableActivity(app, group);
     const logout = el('google-end');
     logout.hidden = false;
     const leave = () => {

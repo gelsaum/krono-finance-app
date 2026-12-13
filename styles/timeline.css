@@ -496,3 +496,21 @@
     gap: 6px;
   }
 }
+
+#activity {
+  flex: none;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  margin-bottom: 10px;
+  font-size: .84rem;
+}
+#activity summary { cursor: pointer; font-weight: 700; }
+#activity p, #family-controls p { margin: 8px 0; font-size: .8rem; }
+.activity-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+#activity-list { overflow: auto; max-height: 35dvh; margin-top: 8px; overflow-wrap: anywhere; }
+#activity-list article { padding: 10px 0; border-top: 1px solid var(--border-subtle); line-height: 1.5; }
+#activity-list small, .tx-creator { color: var(--text-muted); font-size: .74rem; }
+.tx-creator { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.tx-creator:empty { display: none; }
+#family-pair, #family-linked { display: grid; gap: 8px; min-width: 0; }

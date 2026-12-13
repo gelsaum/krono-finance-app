@@ -20,3 +20,8 @@ export function bindSession(value) {
   if (!cloudMode || !value || sessionBinding) throw new Error('Sessão indisponível');
   sessionBinding = value;
 }
+
+export const familyId = cloudMode ? new URLSearchParams(window.location.search).get('family') : null;
+export function cloudHeaders() {
+  return { 'X-Krono-Session': sessionBinding || 'unbound', ...(familyId ? { 'X-Krono-Family': familyId } : {}) };
+}
