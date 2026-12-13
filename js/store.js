@@ -1,3 +1,4 @@
+import { accountStorage as localStorage } from './storage/account.js';
 /* ==========================================================================
    STORE & OFFLINE-FIRST PERSISTENCE (STORE.JS)
    Implements Database Schema from Section 5 of the Architecture Document

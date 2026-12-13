@@ -1,3 +1,4 @@
+import { accountStorage as localStorage } from './storage/account.js';
 import { ratesEngine } from './rates.js';
 import { monthKey } from './utils/formatters.js';
 import { addMonthsClamped, invoicePeriod, periodDate } from './finance.js';

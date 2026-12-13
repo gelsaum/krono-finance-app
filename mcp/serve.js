@@ -1,3 +1,4 @@
+import { createGoogleLogin } from './googleLogin.js';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -43,7 +44,7 @@ function safeDecodeURIComponent(value) {
 function applySecurityHeaders(res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('Permissions-Policy', 'camera=(), geolocation=()');
   res.setHeader(
     'Content-Security-Policy',
@@ -155,6 +156,7 @@ async function startServer() {
   const syncMiddleware = createSyncMiddleware({ dataFile, mode, vaultResolver });
   const ratesProxyMiddleware = createRatesProxyMiddleware();
 
+  const googleLogin = createGoogleLogin({ mode });
   const server = http.createServer(async (req, res) => {
     try {
       applySecurityHeaders(res);
@@ -165,6 +167,7 @@ async function startServer() {
         return;
       }
 
+      if (await googleLogin(req, res)) return;
       await httpMcpMiddleware(req, res, async () => {
         await ingestMiddleware(req, res, async () => {
           await syncMiddleware(req, res, async () => {

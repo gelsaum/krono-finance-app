@@ -1,3 +1,4 @@
+import { cloudMode } from './account.js';
 /* ==========================================================================
    INDEXEDDB PERSISTENCE LAYER (STATE & LOCAL BACKUPS)
    ========================================================================== */
@@ -10,7 +11,7 @@ const STORE_BACKUPS = 'backups';
 let dbPromise = null;
 
 export function isIdbAvailable() {
-  return typeof indexedDB !== 'undefined';
+  return !cloudMode && typeof indexedDB !== 'undefined';
 }
 
 function openDb() {

@@ -62,6 +62,8 @@ Usar dados fictícios independentes, sem outras reservas, com USD a Gs. 7.400 na
 
 ## 2.0 • Contas opcionais e isolamento
 
+**Piloto implementado em feat/google-login** — [configuração, testes e limites](GOOGLE.md). Entrada opcional, cofres separados e saída passaram em simulação. CTA-01 e CTA-02 continuam abertas até a validação real e a conclusão dos fluxos de migração e isolamento.
+
 ### Proposta de entrada com Google
 
 1. Oferecer **Continuar com Google** e **Usar neste aparelho**. O modo local permanece disponível sem rede. Não solicitar acesso a Drive, Gmail ou contatos.

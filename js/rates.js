@@ -1,3 +1,4 @@
+import { accountStorage as localStorage } from './storage/account.js';
 /* ==========================================================================
    EXCHANGE RATES ENGINE (RATES.JS)
    Fiat & Crypto Conversion, Real-time Ticker & Offline-First Cache

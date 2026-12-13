@@ -24,6 +24,7 @@
   "type": "module",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "google-auth-library": "^11.4.0",
     "pdfjs-dist": "^6.5.438",
     "zod": "^4.6.7"
   }

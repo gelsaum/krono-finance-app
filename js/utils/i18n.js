@@ -1,3 +1,4 @@
+import { accountStorage as localStorage } from '../storage/account.js';
 /* ==========================================================================
    INTERNATIONALIZATION (I18N.JS) — Português (pt-BR), Español (es), English (en)
    ========================================================================== */

@@ -1,3 +1,4 @@
+import { accountStorage as localStorage, sessionBinding, cloudMode } from './storage/account.js';
 import { store } from './store.js';
 import { captureMergeBaseline, mergeConflictingStates } from './utils/syncMerge.js';
 
@@ -75,7 +76,7 @@ export class LocalSyncClient {
       if (this.isApplyingRemote || this.app?.isLocked) return;
       this.mutationSeq++;
       this.hasConflict = false;
-      if (this.enabled || this.vaultKey || this.serverMode === 'single') {
+      if (sessionBinding || this.enabled || this.vaultKey || this.serverMode === 'single') {
         this.dirty = true;
         writeStorage(SYNC_DIRTY_STORAGE, '1');
         if (this.enabled) {
@@ -85,7 +86,7 @@ export class LocalSyncClient {
     });
 
     this.startListeners();
-    this.init();
+    this.ready = this.init();
   }
 
   setStatus(status) {
@@ -123,6 +124,7 @@ export class LocalSyncClient {
   }
 
   getAuthHeaders() {
+    if (cloudMode) return { 'X-Krono-Session': sessionBinding || 'unbound' };
     return this.vaultKey ? { 'X-Krono-Vault': this.vaultKey } : {};
   }
 
@@ -227,7 +229,7 @@ export class LocalSyncClient {
       this.dailyBackupsCount = Number(health.dailyBackupsCount) || 0;
       this.lastDailyBackup = health.lastDailyBackup || null;
 
-      if (this.serverMode === 'multi' && (!this.vaultKey || !health.authenticated)) {
+      if (this.serverMode === 'multi' && (!(this.vaultKey || sessionBinding) || !health.authenticated)) {
         this.enabled = false;
         this.setStatus('offline');
         return;
@@ -309,8 +311,8 @@ export class LocalSyncClient {
 
     const onReconnectOrFocus = () => {
       if (!this.enabled) {
-        if (this.vaultKey || this.serverMode !== 'multi') {
-          this.init();
+        if (sessionBinding || this.vaultKey || this.serverMode !== 'multi') {
+          this.ready = this.init();
         }
         return;
       }
@@ -382,6 +384,7 @@ export class LocalSyncClient {
       if (res.status === 401) {
         this.enabled = false;
         this.setStatus('offline');
+        if (cloudMode) window.dispatchEvent(new Event('krono-session-ended'));
         return;
       }
       if (res.status === 304) return;
@@ -434,6 +437,7 @@ export class LocalSyncClient {
       if (res.status === 401) {
         this.enabled = false;
         this.setStatus('offline');
+        if (cloudMode) window.dispatchEvent(new Event('krono-session-ended'));
         return { ok: false };
       }
 

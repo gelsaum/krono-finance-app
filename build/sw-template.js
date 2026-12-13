@@ -21,6 +21,7 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
+  if (url.pathname.startsWith("/api/krono/google/")) return;
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   const navigation = request.mode === 'navigate' && url.href.startsWith(self.registration.scope);
   if (!navigation && !coreURLs.has(url.href)) return;

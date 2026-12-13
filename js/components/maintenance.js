@@ -1,3 +1,4 @@
+import { accountStorage as localStorage, cloudMode } from '../storage/account.js';
 import { APP_VERSION, getReleaseNotes } from '../version.js';
 import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
@@ -405,8 +406,8 @@ export class Maintenance {
   const discBox=el('sync-multi-disconnected');const connBox=el('sync-multi-connected');const keyMask=el('sync-vault-key-mask');
   if(syncEl&&syncBtn){
    const isMulti=sync?.serverMode==='multi';
-   if(discBox)discBox.hidden=!(isMulti&&!sync?.enabled);
-   if(connBox)connBox.hidden=!(isMulti&&sync?.enabled);
+   if(discBox)discBox.hidden=cloudMode||!(isMulti&&!sync?.enabled);
+   if(connBox)connBox.hidden=cloudMode||!(isMulti&&sync?.enabled);
    if(keyMask&&sync?.vaultKey){
     const tail=sync.vaultKey.slice(-6);
     keyMask.textContent=`Chave ativa: krono_••••${tail} (isolada neste servidor)`;

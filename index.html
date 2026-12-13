@@ -845,6 +845,14 @@
             </div>
           </div>
 
+          <section id="google-account" class="sync-vault-card" hidden>
+            <strong id="google-title">Conta Google</strong>
+            <p class="muted" id="google-note">Abra um cofre separado na nuvem. Os dados deste aparelho ficam aqui.</p>
+            <form method="post" action="/api/krono/google/start" id="google-start">
+              <button class="btn-primary" type="submit">Continuar com Google</button>
+            </form>
+            <button type="button" class="btn-secondary" id="google-end" hidden>Sair da conta Google</button>
+          </section>
           <section class="sync-vault-card">
             <strong data-i18n="settings.sync_title">☁️ Sincronização & Isolamento</strong>
             <p id="sync-backup-status" class="muted" role="status"></p>

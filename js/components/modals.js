@@ -1,3 +1,4 @@
+import { accountStorage as localStorage } from '../storage/account.js';
 /* ==========================================================================
    MODALS CONTROLLER (MODALS.JS)
    Account Picker, Currency Picker, New Account, Swap, Categories & Backup

@@ -1,3 +1,5 @@
+import { cloudMode, accountStorage as localStorage } from './storage/account.js';
+import { startCloud, showLogin } from './googleAccount.js';
 /* ==========================================================================
    APP COORDINATOR & BOOTSTRAP (APP.JS)
    Zero-Friction Financial App (Fiat + Cripto)
@@ -76,9 +78,10 @@ class App {
     this.syncLanguageUI();
 
     // 8. Hybrid Local Sync & IndexedDB Migration
-    void store.initIndexedDB().then(() => {
+    this.syncReady = store.initIndexedDB().then(() => {
       if (!initiallyProtected && store.isAuthRequired()) this.lockApp();
       this.localSync = new LocalSyncClient(this);
+      return this.localSync.ready;
     });
     window.addEventListener('online', () => this.updateOfflineSyncIndicator());
     window.addEventListener('offline', () => this.updateOfflineSyncIndicator());
@@ -481,5 +484,7 @@ class App {
 
 // Instantiate on DOM ready
 document.addEventListener('DOMContentLoaded', () => {
+  if (cloudMode) return startCloud(() => (window.app = new App()));
   window.app = new App();
+  void showLogin(window.app);
 });
