@@ -439,6 +439,7 @@ export class LocalSyncClient {
 
       if (res.status === 409) {
         const conflict = await res.json().catch(() => null);
+        if (gen !== this.sessionGen) return { ok: false };
         if (this.mutationSeq === seqAtStart && !this.dirty && conflict?.currentState) {
           const ok = this.applyRemoteState(conflict.currentState, conflict.currentRevision);
           this.setStatus(ok ? 'synced' : 'error');
@@ -448,7 +449,7 @@ export class LocalSyncClient {
           this.schedulePush();
           return { ok: false, deferred: true };
         }
-        if (conflict?.currentState && conflict?.currentRevision && mergeAttempt < 2) {
+        if (this.mergeBaseline && conflict?.currentState && conflict?.currentRevision && mergeAttempt < 2) {
           const mergeRes = mergeConflictingStates(conflict.currentState, state, this.knownSyncedTxIds, this.mergeBaseline);
           if (mergeRes.ok && mergeRes.changed && this.applyRemoteState(mergeRes.merged, conflict.currentRevision)) {
             this.knownSyncedTxIds = new Set((conflict.currentState.transactions || []).map(t => t.id));
@@ -466,7 +467,7 @@ export class LocalSyncClient {
         this.hasConflict = true;
         this.setStatus('error');
         this.app?.showToast?.(
-          'Conflito de sincronização com o servidor. Exporte um backup ou recarregue.',
+          'Sincronização pausada por conflito. Exporte o backup local antes de comparar as versões.',
           'error'
         );
         return { ok: false, conflict: true };

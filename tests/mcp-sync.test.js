@@ -5,6 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createSyncMiddleware } from '../mcp/syncServer.js';
+import { captureMergeBaseline, mergeConflictingStates } from '../js/utils/syncMerge.js';
 
 function startTestServer(options) {
   const middleware = createSyncMiddleware(options);
@@ -185,4 +186,128 @@ test('sync API enforces optional Bearer token', async () => {
     await srv.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('two offline devices reconnect in either order and replay without duplicate debits', async t => {
+  for (const order of [[100, 200], [200, 100]]) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'krono-offline-'));
+    const srv = await startTestServer({ dataFile: path.join(dir, 'data.json') });
+    t.after(async () => { await srv.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+    const url = srv.baseUrl + '/api/krono/state';
+    const put = async (state, baseRevision, expected = 200) => {
+      const res = await fetch(url, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state, baseRevision })
+      });
+      assert.equal(res.status, expected);
+      return res.json();
+    };
+    const base = validState();
+    const { revision } = await put(base, null);
+    const [first, second] = order.map(amount => {
+      const state = structuredClone(base);
+      state.accounts[0].balances.PYG -= amount;
+      state.transactions.push({
+        id: 'tx-' + amount, tx_type: 'EXPENSE', account_from_id: 'acc-main',
+        amount_from: amount, asset_from: 'PYG', tx_date: '2026-12-10T12:00:00Z'
+      });
+      return state;
+    });
+    await put(first, revision);
+    const conflict = await put(second, revision, 409);
+    const result = mergeConflictingStates(conflict.currentState, second, new Set(), captureMergeBaseline(base));
+    assert.equal(result.ok, true);
+    await put(result.merged, conflict.currentRevision);
+    assert.equal((await put(result.merged, conflict.currentRevision)).unchanged, true);
+    const { state } = await (await fetch(url)).json();
+    assert.deepEqual(state.transactions.map(tx => tx.id).sort(), ['tx-100', 'tx-200']);
+    assert.equal(state.accounts[0].balances.PYG, 700);
+  }
+});
+
+test('client pauses on an ambiguous 409 and preserves pending changes after a restart', async t => {
+  const { LocalSyncClient } = await import('../js/sync.js');
+  const { store } = await import('../js/store.js');
+  const local = validState(900);
+  local.transactions.push({ id: 'offline', tx_type: 'EXPENSE', account_from_id: 'acc-main',
+    amount_from: 100, asset_from: 'PYG', tx_date: '2026-12-10T12:00:00Z' });
+  const notices = [];
+  const client = new LocalSyncClient({ showToast: text => notices.push(text) });
+  client.enabled = client.dirty = true;
+  client.lastSyncedRevision = 'previous';
+  const request = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ currentState: validState(), currentRevision: 'other' }, { status: 409 }));
+  t.mock.method(store, 'exportJSON', () => JSON.stringify(local));
+  const apply = t.mock.method(client, 'applyRemoteState', () => false);
+  assert.deepEqual(await client.pushNow(), { ok: false, conflict: true });
+  assert.equal(request.mock.callCount(), 1);
+  assert.equal(apply.mock.callCount(), 0);
+  assert.equal(client.dirty, true);
+  assert.equal(client.hasConflict, true);
+  assert.equal(client.lastSyncedRevision, 'previous');
+  assert.match(notices[0], /backup local/);
+});
+
+test('client connects, pushes, pulls, backs up and disconnects a test vault', async t => {
+  const { LocalSyncClient } = await import('../js/sync.js');
+  const { store } = await import('../js/store.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'krono-client-'));
+  const srv = await startTestServer({ dataFile: path.join(dir, 'state.json') });
+  const endpoint = srv.baseUrl + '/api/krono/state';
+  const client = new LocalSyncClient({}, {
+    endpoint, healthEndpoint: srv.baseUrl + '/api/krono/health',
+    backupsEndpoint: srv.baseUrl + '/api/krono/backups'
+  });
+  t.after(async () => {
+    client.destroy();
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  let local = validState(500);
+  t.mock.method(store, 'exportJSON', () => JSON.stringify(local));
+  t.mock.method(store, 'importJSON', json => { local = JSON.parse(json); return true; });
+  await assert.rejects(client.connectVaultKey('bad'), /inválida/);
+  const key = client.generateVaultKey();
+  await client.connectVaultKey(key);
+  assert.equal(client.status, 'synced');
+  assert.equal(client.getAuthHeaders()['X-Krono-Vault'], key);
+  await client.pullIfChanged();
+  const response = await fetch(endpoint, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ state: validState(800), baseRevision: client.lastSyncedRevision })
+  });
+  assert.equal(response.status, 200);
+  await client.pullIfChanged();
+  assert.equal(local.accounts[0].balances.PYG, 800);
+  client.dirty = true;
+  local.accounts[0].balances.PYG = 750;
+  await client.triggerDailyBackup();
+  await client.refreshHealthInfo();
+  assert.equal(client.dailyBackupsCount, 1);
+  assert.equal((await (await fetch(endpoint)).json()).state.accounts[0].balances.PYG, 750);
+  client.disconnectVaultKey();
+  assert.equal(client.status, 'offline');
+  assert.equal(client.mergeBaseline, null);
+  assert.equal(client.lastSyncedRevision, null);
+  await assert.rejects(client.triggerDailyBackup(), /indisponível/);
+});
+
+test('a delayed conflict response is discarded after the vault changes', async t => {
+  const { LocalSyncClient } = await import('../js/sync.js');
+  const { store } = await import('../js/store.js');
+  const client = new LocalSyncClient({});
+  client.enabled = client.dirty = true;
+  t.mock.method(store, 'exportJSON', () => JSON.stringify(validState()));
+  const apply = t.mock.method(client, 'applyRemoteState', () => true);
+  t.mock.method(globalThis, 'fetch', async () => ({
+    status: 409,
+    async json() {
+      client.disconnectVaultKey();
+      return { currentState: validState(100), currentRevision: 'old' };
+    }
+  }));
+  assert.deepEqual(await client.pushNow(), { ok: false });
+  assert.equal(client.status, 'offline');
+  assert.equal(client.hasConflict, false);
+  assert.equal(apply.mock.callCount(), 0);
 });

@@ -116,3 +116,26 @@ test('merges a brand-new local account and its transaction without double-counti
   assert.equal(res.merged.transactions.length, 2);
   assert.equal(validateBackup(res.merged), true);
 });
+
+test('edits cannot be silently lost to deletion on either device', () => {
+  const tx = expense('old', 'acc-1', 100, '2026-12-10T12:00:00Z');
+  const base = snapshot({ accounts: [atlas(900)], transactions: [tx] });
+  const edited = structuredClone(base);
+  edited.transactions[0].note = 'corrigido';
+  const deleted = snapshot({ accounts: [atlas(1000)], transactions: [] });
+  const baseline = captureMergeBaseline(base);
+  const merge = (a, b) => mergeConflictingStates(a, b, new Set(['old']), baseline);
+  for (const [a,b] of [[edited,deleted], [deleted,edited], [base,edited]]) {
+    assert.deepEqual(merge(a,b), { ok: false, reason: 'concurrent_edits' });
+  }
+  assert.equal(merge(edited, base).merged.transactions[0].note, 'corrigido');
+  assert.equal(merge(base, deleted).merged.accounts[0].balances.PYG, 1000);
+  assert.equal(merge(deleted, base).merged.transactions.length, 0);
+});
+
+test('different new records with the same ID cannot be merged', () => {
+  const a = snapshot({ accounts: [atlas(900)], transactions: [expense('same', 'acc-1', 100, '2026-12-10T12:00:00Z')] });
+  const b = structuredClone(a);
+  b.transactions[0].note = 'outro';
+  assert.equal(mergeConflictingStates(a, b).reason, 'concurrent_edits');
+});

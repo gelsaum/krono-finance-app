@@ -21,8 +21,17 @@ function fixedPaymentAccounts(state) {
   return new Map((state.fixedExpenses || []).map(expense => [expense.id, expense.payment_account_id || null]));
 }
 
+function transactionVersions(state) {
+  return new Map((state.transactions || []).map(tx =>
+    [tx.id, JSON.stringify(tx, (_, value) =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
+        : value)]));
+}
+
 export function captureMergeBaseline(state) {
   return {
+    transactions: transactionVersions(state),
     coupled: JSON.stringify(comparableFields(state)),
     groups: JSON.stringify([state.institutionGroups || [], groupAssignments(state)]),
     fixedPaymentAccounts: fixedPaymentAccounts(state)
@@ -87,6 +96,21 @@ export function mergeConflictingStates(remoteState, localState, knownSyncedTxIds
   const merged = structuredClone(remoteState);
   const remote = captureMergeBaseline(remoteState);
   const local = captureMergeBaseline(localState);
+  // Remote balances already include remote edits. Never discard a local edit
+  // or reverse an edited remote transaction without explicit reconciliation.
+  for (const [id, version] of local.transactions) {
+    const other = remote.transactions.get(id);
+    if (version === other) continue;
+    if (knownSyncedTxIds.has(id) ? version !== baseline?.transactions?.get(id) : other !== undefined) {
+      return { ok: false, reason: 'concurrent_edits' };
+    }
+  }
+  for (const [id, version] of remote.transactions) {
+    if (knownSyncedTxIds.has(id) && !local.transactions.has(id)
+      && baseline?.transactions && version !== baseline.transactions.get(id)) {
+      return { ok: false, reason: 'concurrent_edits' };
+    }
+  }
   const takeLocal = {};
   for (const section of ['coupled', 'groups']) {
     if (local[section] === remote[section] || local[section] === baseline?.[section]) continue;

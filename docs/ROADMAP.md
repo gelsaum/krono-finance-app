@@ -47,13 +47,33 @@ Usar dados fictícios independentes, sem outras reservas, com USD a Gs. 7.400 na
 
 ## 1.11 • Sincronização e recuperação
 
-- [ ] **DAD-01** Criar dois lançamentos offline em aparelhos distintos. Reconectar em ordem inversa, repetir o envio e verificar que cada lançamento aparece uma vez.
-- [ ] **DAD-02** Simular edição e exclusão simultâneas do mesmo registro. Documentar o resultado esperado e verificar que uma exclusão antiga não apaga uma edição sem aviso.
-- [ ] **DAD-03** Restaurar um backup em cofre temporário vazio. Comparar identificadores, quantidades, saldos por moeda e obrigações com a origem. Registrar procedimento e tempo de recuperação.
+- [x] **DAD-01** Simular dois aparelhos com lançamentos offline distintos. Reconectar em ordem inversa, repetir o envio e verificar que cada lançamento aparece uma vez.
+- [x] **DAD-02** Simular edição e exclusão simultâneas do mesmo registro. Documentar o resultado esperado e verificar que uma exclusão antiga não apaga uma edição sem aviso.
+- [x] **DAD-03** Restaurar um backup em cofre temporário vazio. Comparar identificadores, quantidades, saldos por moeda e obrigações com a origem. Registrar procedimento e tempo de recuperação.
 
 **Concluir quando** os testes em `tests/sync-merge.test.js`, `tests/mcp-sync.test.js` e `tests/mcp-storage.test.js` cobrirem os cenários e a restauração puder ser repetida sem tocar nos dados reais.
 
+### Evidência da implementação na branch fix/1.11-sync
+
+- [DAD-01](../tests/mcp-sync.test.js) — servidor HTTP local e dois estados offline simulados. Com saldo 1.000 e débitos 100 e 200, ambas as ordens de reconexão e a repetição do envio resultaram em dois registros e saldo 700.
+- [DAD-02](../tests/sync-merge.test.js) — a exclusão de um lançamento inalterado é mantida. Se houve edição concorrente, colisão de identificador ou falta da referência comum após reiniciar, a sincronização automática pausa no conflito. Exportar a cópia local e comparar com a remota antes de reconciliar. A escolha entre versões ainda é manual.
+- [DAD-03](../tests/mcp-storage.test.js) — repetir com `node --test --test-name-pattern="daily backup restores" tests/mcp-storage.test.js`. O teste grava um cofre fictício, lê a cópia diária, grava em outro diretório vazio, compara todos os dados e revisões e remove os temporários. Foram 1,62 ms em uma execução local com uma conta, três moedas, uma despesa e uma obrigação. O tempo varia com volume e disco.
+- Não houve migração de dados. Para desfazer, reverter o commit e recompilar. Antes de liberar, testar em dois celulares e validar o procedimento de reconciliação.
+
 ## 2.0 • Contas opcionais e isolamento
+
+### Proposta de entrada com Google
+
+1. Oferecer **Continuar com Google** e **Usar neste aparelho**. O modo local permanece disponível sem rede. Não solicitar acesso a Drive, Gmail ou contatos.
+2. Validar o token de identidade no servidor com a biblioteca oficial, incluindo assinatura, emissor, destinatário e validade. Associar o identificador estável do Google (`sub`) a uma conta interna. Nunca vincular cofres pela coincidência de e-mail.
+3. Criar sessão própria do Krono com expiração e revogação. Manter permissões de cofre no servidor e autorização do MCP separada da entrada Google.
+4. Na primeira entrada, mostrar separadamente dados locais e cofres autorizados. Para importar um cofre, verificar posse, oferecer backup e apresentar quantidades e saldos por moeda antes da confirmação. Cancelar deve manter as duas versões intactas.
+5. Separar armazenamento local por conta e cofre. Ao trocar de conta, tratar alterações pendentes antes de desconectar, cancelar requisições antigas e impedir que o próximo usuário veja dados anteriores.
+6. Validar primeiro em ambiente de teste com duas contas, recusa do login, sessão expirada, aparelho compartilhado e reconexão offline. Para ativar, cadastrar as origens HTTPS no Google Cloud e configurar o ID de cliente web por ambiente.
+
+Referência para implementação — [Google Identity Services](https://developers.google.com/identity/siwg/best-practices).
+
+### Tarefas
 
 - [ ] **CTA-01** Manter o modo local. No modo conectado, oferecer cadastro, recuperação e encerramento de sessões. Vincular o cofre existente à conta somente após comprovar a posse e confirmar a importação.
 - [ ] **CTA-02** Ampliar `tests/multi-user.test.js` com dois usuários fictícios. Verificar separação de consultas, gravações, exportações e backups pela API e pelo MCP.

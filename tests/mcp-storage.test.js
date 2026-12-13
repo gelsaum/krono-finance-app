@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   computeRevision,
+  listDailyBackups,
+  resolveBackupDir,
   createKronoRuntime,
   readStateFile,
   withFileLock,
@@ -125,4 +127,30 @@ test('two runtimes sharing one disk file stay synchronized and roll back failed 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('daily backup restores all currencies, obligations and records into an empty vault', async t => {
+  const dir = makeTempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const source = path.join(dir, 'source', 'state.json');
+  const dest = path.join(dir, 'restored', 'state.json');
+  const state = {
+    version: '1.9.1', settings: { baseCurrency: 'PYG' },
+    accounts: [{ id: 'a', name: 'Conta', type: 'FIAT_BANK', default_currency: 'PYG',
+      balances: { PYG: 90000, BRL: 30.75, USD: 12.04 } }],
+    transactions: [{ id: 't', tx_type: 'EXPENSE', account_from_id: 'a',
+      amount_from: 10000, asset_from: 'PYG', tx_date: '2026-12-01T10:00:00Z' }],
+    fixedExpenses: [{ id: 'f', name: 'Água', paid: false, amount: 25000, currency: 'PYG', due_day: 10 }]
+  };
+  const original = await writeStateFileAtomic(source, state);
+  const [daily] = listDailyBackups(source);
+  assert.equal(readStateFile(dest).exists, false);
+  const start = performance.now();
+  const backup = readStateFile(path.join(resolveBackupDir(source), daily.fileName));
+  await writeStateFileAtomic(dest, backup.state, { dailyBackup: false });
+  const restored = readStateFile(dest);
+  assert.deepEqual(restored.state, state);
+  assert.equal(restored.revision, original.revision);
+  assert.deepEqual(readStateFile(source).state, state);
+  t.diagnostic('Restauração local em ms: ' + (performance.now() - start).toFixed(2));
 });
