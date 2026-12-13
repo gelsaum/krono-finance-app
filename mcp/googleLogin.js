@@ -7,7 +7,7 @@ const sessionCookie = '__Host-krono-session';
 const flowCookie = '__Host-krono-flow';
 const random = () => randomBytes(32).toString('base64url');
 const lifetime = 8 * 3600;
-const syncPaths = new Set(['/api/krono/health', '/api/krono/state', '/api/krono/backups', '/api/krono/activity']);
+const syncPaths = new Set(['/api/krono/health', '/api/krono/state', '/api/krono/backups', '/api/krono/activity', '/api/krono/migrate']);
 const cookie = (name, value, seconds) =>
   name + '=' + value + '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=' + seconds;
 function readCookie(req, name) {
@@ -104,6 +104,7 @@ export function createGoogleLogin({ mode, env = process.env, provider, vaultsDir
       || req.headers['x-krono-token']) return reply(403, {});
     const familyId = req.headers['x-krono-family'];
     if (familyId !== undefined) {
+      if (path === '/api/krono/migrate') return reply(403, {});
       if (!familyId || groups?.current(session.actor)?.id !== familyId) return reply(401, {});
       req.headers['x-krono-vault'] = createHmac('sha256', secret).update('family:' + familyId).digest('base64url');
     } else req.headers['x-krono-vault'] = session.key;

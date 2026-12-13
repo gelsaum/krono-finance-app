@@ -1,8 +1,10 @@
+import { migrationState, hasRecords } from '../js/utils/migration.js';
 import { appendActivity } from './activity.js';
 import { validateBackup } from '../js/utils/backup.js';
 import { constantTimeEquals, createVaultResolver } from './vaultManager.js';
 import {
   computeRevision,
+  preserveBeforeMigration,
   createKronoRuntime,
   listDailyBackups,
   readStateFile,
@@ -166,6 +168,35 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
       return;
     }
     const targetFile = resolved.filePath;
+    if (pathname === '/api/krono/migrate') {
+      if (!req.kronoActor || req.method !== 'POST' || req.headers['x-krono-family'] !== undefined) {
+        return sendJson(res, 403, {});
+      }
+      let incoming, revision;
+      try {
+        const body = await readJsonBody(req);
+        incoming = migrationState(body.state);
+        revision = body.baseRevision;
+      } catch (err) {
+        return sendJson(res, err.statusCode || 400, { error: 'Backup inválido ou grande demais.' });
+      }
+      try {
+        return await withFileLock(targetFile, async () => {
+          const disk = readStateFile(targetFile);
+          if (!disk.exists || disk.revision !== revision || hasRecords(disk.state)) {
+            return sendJson(res, 409, { error: 'O cofre mudou ou já contém dados.' });
+          }
+          await preserveBeforeMigration(targetFile, disk);
+          incoming.activityLog = appendActivity(null, incoming, req.kronoActor)
+            .map(event => ({ ...event, action: 'import' }));
+          const written = await writeStateFileAtomic(targetFile, incoming);
+          return sendJson(res, 200, { revision: written.revision });
+        });
+      } catch {
+        return sendJson(res, 500, { error: 'Não foi possível concluir a cópia.' });
+      }
+    }
+
     if (pathname === '/api/krono/activity' && req.method === 'GET') {
       if (!req.kronoActor) return sendJson(res, 403, {});
       const disk = readStateFile(targetFile);

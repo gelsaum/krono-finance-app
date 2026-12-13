@@ -2,7 +2,7 @@ import { familyId, cloudHeaders, sessionBinding } from './storage/account.js';
 import { formatCurrency } from './utils/formatters.js';
 
 const el = id => document.getElementById(id);
-const verbs = { create: 'Criou', edit: 'Editou', delete: 'Excluiu' };
+const verbs = { import: 'Importou', create: 'Criou', edit: 'Editou', delete: 'Excluiu' };
 const types = { EXPENSE: 'Despesa', INCOME: 'Receita', SWAP: 'Transferência' };
 const creators = new Map();
 let me;
@@ -13,7 +13,8 @@ const name = actor => actor.name + (actor.id === me?.id ? ' (você)' : '');
 export function creatorLabel(id) {
   if (!sessionBinding) return '';
   const author = creators.get(id);
-  return author ? 'Por ' + name(author) : loaded ? 'Autoria não registrada' : 'Consultando autoria…';
+  if (author) return (author.action === 'import' ? 'Importado por ' : 'Por ') + name(author.actor);
+  return loaded ? 'Autoria não registrada' : 'Consultando autoria…';
 }
 
 function describe(tx) {
@@ -136,7 +137,7 @@ export function enableActivity(app, group) {
       creators.clear();
       for (const event of data.events) {
         people.set(event.actor.id, name(event.actor));
-        if (event.action === 'create') creators.set(event.id, event.actor);
+        if (['create', 'import'].includes(event.action)) creators.set(event.id, event);
         if (event.action === 'delete') creators.delete(event.id);
       }
       events = data.events.reverse();

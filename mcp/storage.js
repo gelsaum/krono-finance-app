@@ -476,3 +476,11 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
     }
   };
 }
+
+
+// Daily snapshots are overwritten during the day. Keep the original separately.
+export async function preserveBeforeMigration(filePath, disk) {
+  const target = path.join(resolveBackupDir(filePath), 'before-import-' + disk.revision + '.json');
+  await atomicWriteRaw(target, JSON.stringify(disk.state));
+  if (readStateFile(target).revision !== disk.revision) throw new Error('Falha ao verificar a cópia anterior.');
+}

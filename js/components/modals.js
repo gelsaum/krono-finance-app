@@ -1,4 +1,4 @@
-import { accountStorage as localStorage } from '../storage/account.js';
+import { accountStorage as localStorage, cloudMode, familyId } from '../storage/account.js';
 /* ==========================================================================
    MODALS CONTROLLER (MODALS.JS)
    Account Picker, Currency Picker, New Account, Swap, Categories & Backup
@@ -528,7 +528,22 @@ export class ModalsController {
     }
 
     const importInput = document.getElementById('import-json-input');
-    if (importInput) {
+    if (cloudMode && importInput) {
+      const label = importInput.closest("label");
+      label.hidden = Boolean(familyId);
+      const title = label.querySelector("span");
+      title.removeAttribute("data-i18n");
+      title.textContent = "Copiar backup local para o cofre pessoal";
+      importInput.onchange = async () => {
+        const file = importInput.files[0];
+        importInput.value = "";
+        if (file && !familyId) {
+          const { reviewMigration } = await import("../migration.js");
+          await reviewMigration(this.app, file);
+        }
+      };
+    }
+    if (importInput && !cloudMode) {
       importInput.addEventListener('change', (e) => {
         const file = e.target.files[0];
         e.target.value = '';

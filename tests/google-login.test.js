@@ -106,7 +106,7 @@ test('paired accounts share a ledger with server-assigned history, separate from
   const shared = user => ({ ...user, 'x-krono-family': group.id });
   async function call(user, route, payload, expected = 200) {
     const res = await fetch('http://127.0.0.1:' + server.address().port + '/api/krono/' + route, {
-      method: payload ? 'PUT' : 'GET', headers: { ...user, origin, 'Content-Type': 'application/json' },
+      method: route === 'migrate' ? 'POST' : payload ? 'PUT' : 'GET', headers: { ...user, origin, 'Content-Type': 'application/json' },
       body: payload ? JSON.stringify(payload) : undefined
     });
     assert.equal(res.status, expected);
@@ -119,6 +119,20 @@ test('paired accounts share a ledger with server-assigned history, separate from
       note: 'Mercado', tx_date: '2026-12-10T12:00:00Z' }],
     activityLog: [{ actor: { name: 'Falso' } }]
   };
+  await call(shared(a), 'migrate', { state }, 403);
+  const empty = { accounts: [], transactions: [], settings: { baseCurrency: 'PYG' } };
+  const seed = await call(other, 'state', { state: empty });
+  await call(other, 'migrate', { state: empty, baseRevision: seed.revision }, 400);
+  await call(other, 'migrate', { state, baseRevision: 'old' }, 409);
+  const copy = await call(other, 'migrate', { state, baseRevision: seed.revision });
+  await call(other, 'migrate', { state, baseRevision: copy.revision }, 409);
+  assert.deepEqual((await call(other, 'state')).state.transactions, state.transactions);
+  const audit = await call(other, 'activity');
+  assert.deepEqual(audit.events.map(e => [e.action, e.actor.name]), [['import', 'Outra']]);
+  const snapshots = fs.readdirSync(vaultsDir, { recursive: true })
+    .filter(file => file.endsWith('before-import-' + seed.revision + '.json'));
+  assert.equal(snapshots.length, 1);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(vaultsDir, snapshots[0]))).accounts, []);
   const first = await call(shared(a), 'state', { state });
   assert.equal((await call(shared(b), 'state', { state })).unchanged, true);
   assert.equal((await call(a, 'state')).exists, false);

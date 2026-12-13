@@ -23,7 +23,7 @@ A opção aparece em **Configurações → Segurança & Nuvem** quando o servido
 
 - Sessões em memória duram oito horas e terminam ao reiniciar o processo. O modo Google exige conexão. O conteúdo da aba conectada fica em memória até ser sincronizado. Não feche a aba com gravações pendentes. Se a sessão expirar, exporte o JSON pendente para um local privado.
 - Sair da conta Google volta ao modo local. Dados locais preexistentes continuam no aparelho. Use perfis de navegador separados em aparelhos compartilhados.
-- Vinculação de cofre antigo, migração assistida, autorização MCP com Google e suporte a múltiplas instâncias ficam para etapas posteriores. Não transfira dados reais neste piloto.
+- Vinculação automática de cofre antigo, autorização MCP com Google e suporte a múltiplas instâncias ficam para etapas posteriores. Não transfira dados reais neste piloto.
 - Para desativar, remova o ID do cliente do ambiente e reinicie o processo após salvar as alterações pendentes. Preserve os cofres e a chave.
 
 ## Validação antes do lançamento
@@ -42,3 +42,15 @@ O cofre familiar começa vazio. Os dois membros podem ler e alterar seus dados. 
 Em **Extrato → Histórico de movimentações**, filtre por pessoa. O servidor compara os lançamentos antes e depois de cada sincronização aceita. Registra o nome do perfil, identificador interno, horário do servidor e criação, edição ou exclusão. O nome no extrato identifica a conta que registrou o lançamento. O nome pode mudar no Google. A marca “você” usa o identificador da conta.
 
 O histórico registra versões sincronizadas. Importações ficam atribuídas à conta que as enviou. Várias ações antes de uma sincronização aparecem pelo resultado final. Não há atribuição retroativa, identificação de quem estava com o aparelho nem autoria individual para login compartilhado, uso local ou chave MCP. Os backups diários do servidor preservam o histórico, que não faz parte do JSON exportado pelo navegador. A remoção de um lançamento mantém os dados resumidos no histórico.
+
+
+## Copiar um backup local para a conta Google
+
+1. No aparelho de origem, desbloqueie o Krono e use **Configurações → Exportar Backup Completo (JSON)**. Guarde esse arquivo em local privado. Ele contém dados financeiros legíveis, mesmo quando o app usa PIN.
+2. Entre com Google e abra o cofre pessoal vazio. Em **Configurações → Importação, Auditoria & Backup**, escolha **Copiar backup local para o cofre pessoal**. Selecione o JSON de até 10 MB. Se o arquivo indicar proteção por PIN, o navegador pede o PIN antes da prévia.
+3. Confira o destino, o número de contas e lançamentos e os saldos nominais por moeda. Cancelar mantém os dois lados intactos. Confirmar copia o conteúdo e as preferências do arquivo. A cópia não envia o PIN local, seu hash, o sal ou as cópias locais de recuperação.
+4. Depois da recarga, confira o extrato. A marca **Importado por** identifica a conta que fez a cópia. O arquivo local continua disponível e não acompanha novas alterações automaticamente.
+
+A migração exige sessão Google ativa e revisão atual. O servidor recusa o cofre familiar e cofres com registros ou histórico. Antes de gravar, guarda a versão anterior em backups/before-import-REVISAO.json e confere a revisão da cópia. O administrador pode restaurar esse arquivo com o serviço parado após preservar a versão atual. Não há mesclagem entre cofres.
+
+A confirmação do PIN é uma verificação local do arquivo selecionado. O JSON não é assinado e não comprova, por si só, a propriedade de um cofre remoto. A migração não concede acesso por chave a outra conta.

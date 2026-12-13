@@ -64,6 +64,8 @@ Usar dados fictícios independentes, sem outras reservas, com USD a Gs. 7.400 na
 
 **Piloto implementado em feat/google-login** — [configuração, testes e limites](GOOGLE.md). Entrada opcional, cofres separados e saída passaram em simulação. CTA-01 e CTA-02 continuam abertas até a validação real e a conclusão dos fluxos de migração e isolamento.
 
+**CTA-01 em validação • feat/google-import** — [Cópia assistida por JSON](GOOGLE.md) para cofre pessoal vazio. Os testes em tests/migration.test.js, tests/google-login.test.js e scripts/qa-google.mjs cobrem cancelamento, PIN, prévia, isolamento, histórico e repetição. Pendentes a validação com conta Google real e a recuperação em outro aparelho.
+
 ### Proposta de entrada com Google
 
 1. Oferecer **Continuar com Google** e **Usar neste aparelho**. O modo local permanece disponível sem rede. Não solicitar acesso a Drive, Gmail ou contatos.

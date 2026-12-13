@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
@@ -10,6 +11,7 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   const url = server.resolvedUrls.local[0];
   let binding = 'first';
+  let imports = 0;
   const states = new Map();
   const events = [];
   const actor = { id: 'first', name: 'Ana' };
@@ -30,6 +32,11 @@ try {
       binding = null;
       return json({ ok: true });
     }
+    if (path.endsWith('/migrate')) {
+      imports++;
+      states.set(binding, req.postDataJSON().state);
+      return json({ revision: '2' });
+    }
     if (!path.endsWith('/state')) return route.abort();
     const vault = req.headers()['x-krono-family'] || binding;
     if (req.method() === 'PUT') {
@@ -48,11 +55,40 @@ try {
   };
   await open();
   assert.ok(states.has('first'));
-  states.get('first').accounts.push({ id: 'first-only', name: 'Teste', type: 'CASH', default_currency: 'PYG', balances: { PYG: 12345 } });
-  await page.reload();
+  const original = structuredClone(states.get('first'));
+  const backup = structuredClone(original);
+  backup.accounts.push({ id: 'first-only', name: 'Teste', type: 'CASH', default_currency: 'PYG', balances: { PYG: 12345 } });
+  const chooseBackup = () => page.setInputFiles('#import-json-input', {
+    name: 'local.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup))
+  });
+  await chooseBackup();
+  const preview = page.locator('.migration-preview');
+  await preview.waitFor({ timeout: 3000 });
+  assert.match(await preview.textContent(), /PYG 12.345/);
+  await preview.getByText('Cancelar').click();
+  assert.equal(imports, 0);
+  assert.deepEqual(states.get('first'), original);
+  backup.settings.authEnabled = true;
+  backup.settings.pinHash = createHash('sha256').update('1234').digest('hex');
+  await chooseBackup();
+  await preview.locator('input').fill('0000');
+  await preview.getByText('Verificar PIN').click();
+  await preview.getByText('PIN incorreto.').waitFor({ timeout: 3000 });
+  assert.equal(imports, 0);
+  await preview.locator('input').fill('1234');
+  await preview.getByText('Verificar PIN').click();
+  await Promise.all([page.waitForEvent('load'), preview.getByText('Confirmar cópia').click()]);
+  assert.equal(imports, 1);
+  assert.equal(states.get('first').settings.pinHash, undefined);
+  backup.settings.authEnabled = false;
   await page.waitForFunction(() => window.app?.localSync?.knownSyncedTxIds && window.app.localSync.status === 'synced');
   await page.locator('[data-tab="dashboard"]').first().click({ timeout: 3000 });
   assert.match(await page.locator('#safe-spend-amount-val').textContent(), /12.345/);
+  await chooseBackup();
+  await preview.waitFor({ timeout: 3000 });
+  assert.equal(await preview.getByText('Confirmar cópia').isDisabled(), true);
+  await preview.getByText('Cancelar').click();
+  assert.equal(imports, 1);
   const shared = structuredClone(states.get('first'));
   const at = new Date().toISOString();
   shared.transactions.push({ id: 't1', tx_date: at, note: 'Feira', tx_type: 'EXPENSE',
