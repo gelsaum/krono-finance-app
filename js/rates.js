@@ -505,4 +505,25 @@ class RatesEngine {
   }
 }
 
-export const ratesEngine = new RatesEngine();
+const market = new RatesEngine();
+export let ratesEngine = market;
+
+// Server only. The runtime mutex serializes store access, including activation.
+// Keep the public feed separate from all per-vault imports and manual prices.
+export function activateVaultRates(existing) {
+  if (existing) {
+    ratesEngine = existing;
+    return existing;
+  }
+  const isolated = Object.create(RatesEngine.prototype);
+  for (const [field, value] of Object.entries(market)) {
+    if (!['listeners', '_fetchPromise', 'isFetching'].includes(field)) {
+      isolated[field] = structuredClone(value);
+    }
+  }
+  isolated.listeners = [];
+  isolated._fetchPromise = null;
+  isolated.isFetching = false;
+  ratesEngine = isolated;
+  return isolated;
+}

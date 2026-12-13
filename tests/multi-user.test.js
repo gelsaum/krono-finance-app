@@ -332,3 +332,85 @@ test('multi-user mode enforces auth, isolates user vaults/backups and maps owner
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('CTA-02: isolated concurrent MCP writes, exports, custom rates and daily snapshots', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'krono-pair-'));
+  const srv = await startMultiServer({ dataFile: path.join(dir, 'main.json'), vaultsDir: path.join(dir, 'vaults') });
+  t.after(async () => {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const users = [
+    { key: 'test_krono_personal_a', label: 'Carteira Azul', asset: 'AZUL', debit: 120 },
+    { key: 'test_krono_personal_b', label: 'Carteira Verde', asset: 'VERDE', debit: 275 }
+  ];
+  async function api(user, route, method = 'GET', data) {
+    const response = await fetch(srv.baseUrl + '/api/krono/' + route, {
+      method, headers: { 'X-Krono-Vault': user.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  }
+  async function tool(user, name, args = {}) {
+    const response = await fetch(srv.baseUrl + '/mcp', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + user.key,
+        'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })
+    });
+    assert.equal(response.status, 200);
+    const text = await response.text();
+    const rpc = JSON.parse(text.split(/\r?\n/).find(line => line.startsWith('data: '))?.slice(6) || text);
+    assert.ok(!rpc.error && !rpc.result.isError, text);
+    return JSON.parse(rpc.result.content[0].text);
+  }
+  await Promise.all(users.map(user => {
+    const state = validState(user.label, 1000);
+    state.customCurrencies.push({ symbol: user.asset, type: 'CRYPTO', name: user.label, priceUsd: 2 });
+    return api(user, 'state', 'PUT', { state });
+  }));
+  await Promise.all(users.map(user => tool(user, 'krono_add_transaction', {
+    tx_type: 'EXPENSE', account_from_id: 'acc-main', asset_from: 'PYG', amount_from: user.debit, note: user.label
+  })));
+  for (const user of users) {
+    const other = users.find(item => item !== user);
+    const exported = await tool(user, 'krono_backup', { action: 'export' });
+    const server = await api(user, 'state');
+    const daily = await api(user, 'backups', 'POST');
+    const file = srv.vaultResolver.resolveFileForRequest({ headers: { 'x-krono-vault': user.key } }).filePath;
+    const copy = JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'backups', daily.backup.fileName)));
+    for (const state of [exported, server.state, copy]) {
+      assert.equal(state.accounts[0].balances.PYG, 1000 - user.debit);
+      assert.deepEqual(state.transactions.map(tx => tx.note), [user.label]);
+      assert.equal(JSON.stringify(state).includes(other.label), false);
+    }
+    const { rates } = await tool(user, 'krono_get_rates');
+    assert.equal(rates[user.asset], 0.5);
+    assert.equal(Object.hasOwn(rates, other.asset), false, 'foreign rate: ' + other.asset);
+    const fresh = await tool({ key: 'brand_new_isolated_vault' }, 'krono_backup', { action: 'export' });
+    assert.deepEqual(fresh.customCurrencies, []);
+  }
+});
+
+test('multi-user requests with inconsistent vault credentials never select a vault', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'krono-credentials-'));
+  const srv = await startMultiServer({ vaultsDir: dir });
+  t.after(async () => {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const a = 'krono_test_account_alpha';
+  const b = 'krono_test_account_bravo';
+  const headers = { Authorization: 'Bearer ' + a };
+  const api = await fetch(srv.baseUrl + '/api/krono/state', {
+    headers: { ...headers, 'X-Krono-Vault': b }
+  });
+  assert.equal(api.status, 401);
+  const mcp = await fetch(srv.baseUrl + '/mcp/' + b, { method: 'POST', headers });
+  assert.equal(mcp.status, 401);
+  assert.deepEqual(fs.readdirSync(dir), []);
+  const same = await fetch(srv.baseUrl + '/api/krono/state', {
+    headers: { ...headers, 'X-Krono-Vault': a }
+  });
+  assert.equal(same.status, 200);
+});

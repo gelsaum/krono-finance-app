@@ -62,7 +62,7 @@ Usar dados fictícios independentes, sem outras reservas, com USD a Gs. 7.400 na
 
 ## 2.0 • Contas opcionais e isolamento
 
-**Piloto implementado em feat/google-login** — [configuração, testes e limites](GOOGLE.md). Entrada opcional, cofres separados e saída passaram em simulação. CTA-01 e CTA-02 continuam abertas até a validação real e a conclusão dos fluxos de migração e isolamento.
+**Piloto implementado em feat/google-login** — [configuração, testes e limites](GOOGLE.md). Entrada opcional, cofres separados e saída passaram em simulação. CTA-01 continua aberta para validação com Google real. CTA-02 foi verificada com cofres de teste.
 
 **CTA-01 em validação • feat/google-import** — [Cópia assistida por JSON](GOOGLE.md) para cofre pessoal vazio. Os testes em tests/migration.test.js, tests/google-login.test.js e scripts/qa-google.mjs cobrem cancelamento, PIN, prévia, isolamento, histórico e repetição. Pendentes a validação com conta Google real e a recuperação em outro aparelho.
 
@@ -80,7 +80,9 @@ Referência para implementação — [Google Identity Services](https://develope
 ### Tarefas
 
 - [ ] **CTA-01** Manter o modo local. No modo conectado, oferecer cadastro, recuperação e encerramento de sessões. Vincular o cofre existente à conta somente após comprovar a posse e confirmar a importação.
-- [ ] **CTA-02** Ampliar `tests/multi-user.test.js` com dois usuários fictícios. Verificar separação de consultas, gravações, exportações e backups pela API e pelo MCP.
+- [x] **CTA-02** Ampliar `tests/multi-user.test.js` com dois usuários fictícios. Verificar separação de consultas, gravações, exportações e backups pela API e pelo MCP.
+  - Verificação local em fix/cta-02-isolamento com dois cofres independentes, mesma identificação de conta e débitos simultâneos. Conferidos os saldos, lançamentos, cotações individuais, exportações MCP, estado da API e arquivos de backup diário. Um terceiro cofre novo iniciou sem moedas privadas. Chaves divergentes entre a URL e os cabeçalhos são recusadas.
+  - Reproduzir com `node --test tests/multi-user.test.js tests/google-login.test.js`. As sessões Google usam identidades simuladas. A autorização do MCP por Google permanece em MCP-01.
 - [ ] **CTA-03** Medir concorrência e tempo de gravação com dados sintéticos. Decidir sobre PostgreSQL com base nos resultados. Se migrar, ensaiar importação, conferência por moeda e retorno ao armazenamento anterior.
 
 **Concluir quando** o usuário local conseguir operar offline, o conectado recuperar acesso e nenhum teste cruzado alterar ou revelar registros do outro cofre.

@@ -342,11 +342,15 @@ async function loadKronoModules({ offline }) {
       import('../js/store.js'),
       import('../js/rates.js'),
       import('../js/nlp.js')
-    ]).then(([storeMod, ratesMod, nlpMod]) => ({
-      store: storeMod.store,
-      ratesEngine: ratesMod.ratesEngine,
-      NLPParser: nlpMod.NLPParser
-    }));
+    ]).then(async ([storeMod, ratesMod, nlpMod]) => {
+      // Finish the initial public quote refresh before cloning its values.
+      await ratesMod.ratesEngine._fetchPromise;
+      return {
+        store: storeMod.store,
+        activateVaultRates: ratesMod.activateVaultRates,
+        NLPParser: nlpMod.NLPParser
+      };
+    });
   }
   return modulesPromise;
 }
@@ -356,7 +360,8 @@ async function loadKronoModules({ offline }) {
  */
 export async function createKronoRuntime({ dataFile, offline = false } = {}) {
   const resolvedDataFile = resolveDataFilePath(dataFile);
-  const { store, ratesEngine, NLPParser } = await loadKronoModules({ offline });
+  const { store, activateVaultRates, NLPParser } = await loadKronoModules({ offline });
+  let ratesEngine;
   const ownerToken = Symbol(resolvedDataFile);
 
   let lastRevision = null;
@@ -386,6 +391,7 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
     if (globalThis.localStorage === memoryStorage) {
       memoryStorage.clear();
     }
+    store.customCurrencies = [];
     store.resetData();
     store.clearAllData('PYG');
     store.settings = {
@@ -404,6 +410,7 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
     if (disk.exists) {
       const needsLoad = activeOwner !== ownerToken || disk.revision !== activeRevision || disk.revision !== lastRevision;
       if (needsLoad) {
+        ratesEngine = activateVaultRates(lastRevision === disk.revision ? ratesEngine : null);
         resetSingletonsBeforeImport();
         const ok = store.importJSON(JSON.stringify(disk.state));
         if (!ok) {
@@ -420,6 +427,7 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
     }
 
     if (activeOwner !== ownerToken || !initializedClean) {
+      ratesEngine = activateVaultRates();
       resetSingletonsForEmptyVault();
       lastRevision = null;
       activeOwner = ownerToken;

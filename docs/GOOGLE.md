@@ -54,3 +54,14 @@ O histórico registra versões sincronizadas. Importações ficam atribuídas à
 A migração exige sessão Google ativa e revisão atual. O servidor recusa o cofre familiar e cofres com registros ou histórico. Antes de gravar, guarda a versão anterior em backups/before-import-REVISAO.json e confere a revisão da cópia. O administrador pode restaurar esse arquivo com o serviço parado após preservar a versão atual. Não há mesclagem entre cofres.
 
 A confirmação do PIN é uma verificação local do arquivo selecionado. O JSON não é assinado e não comprova, por si só, a propriedade de um cofre remoto. A migração não concede acesso por chave a outra conta.
+
+## Roteiro de ativação em homologação
+
+1. Abra o [Google Cloud](https://console.cloud.google.com/) e selecione ou crie o projeto Krono Finance. Em **Google Auth Platform → Branding**, clique em **Get started** se necessário. Preencha nome, e-mail de suporte e contato do desenvolvedor.
+2. Em **Audience**, escolha **External** para contas pessoais. Mantenha em teste e adicione as duas contas em **Test users**. Confira os escopos `openid` e `profile` em **Data Access**.
+3. Em **Clients → Create client → Web application**, use um nome como Krono Web. Em **Authorized redirect URIs** adicione o endereço HTTPS do app seguido de `/api/krono/google/callback`, sem barra final. Não use o endereço MCP. A troca do código de autorização ocorre no servidor.
+4. Configure as variáveis da tabela acima no processo Node. Preserve as variáveis existentes, inclusive os diretórios de dados. Use uma instância separada para homologação com diretório de teste. Não use credenciais de produção nos testes.
+5. Após iniciar o processo, abra `/api/krono/google/session` no domínio da aplicação em janela privada. O resultado esperado antes do login é `{"enabled":true}`. Se aparecer false, confira modo multi, origem HTTPS e as três variáveis KRONO_GOOGLE_* no processo ativo. Se aparecer HTML, confira se o proxy encaminha a API ao servidor Node.
+6. Teste o login pelo botão do Krono, confirme o nome no cofre pessoal e saia. Repita com o outro perfil em outro navegador. Antes de compartilhar o cofre, crie lançamentos fictícios separados e confira os extratos. Não envie capturas com cookies ou códigos de autorização.
+
+[Configuração da tela de consentimento](https://developers.google.com/workspace/guides/configure-oauth-consent) · [Criação do cliente web](https://developers.google.com/workspace/guides/create-credentials)

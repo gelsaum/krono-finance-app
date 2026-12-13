@@ -15,9 +15,10 @@ export function isValidVaultKey(key) {
 /**
  * Extracts a validated personal vault key from request headers.
  */
-export function extractVaultKey(req) {
+export function extractVaultKey(req, pathKey) {
   const headers = req?.headers || {};
   const candidates = [
+    pathKey,
     headers['x-krono-vault'],
     headers['x-krono-token']
   ];
@@ -25,14 +26,11 @@ export function extractVaultKey(req) {
   if (typeof auth === 'string' && auth.toLowerCase().startsWith('bearer ')) {
     candidates.push(auth.slice(7));
   }
-  for (const raw of candidates) {
-    if (typeof raw !== 'string') continue;
-    const trimmed = raw.trim();
-    if (isValidVaultKey(trimmed)) {
-      return trimmed;
-    }
-  }
-  return null;
+  // Never choose a vault based on header order when two credentials disagree.
+  const keys = candidates.filter(value => value !== undefined);
+  if (!keys.length || !keys.every(isValidVaultKey)) return null;
+  const key = keys[0].trim();
+  return keys.every(value => constantTimeEquals(value.trim(), key)) ? key : null;
 }
 
 /**
@@ -71,10 +69,7 @@ export function createVaultResolver({ mode = 'single', dataFile, vaultsDir, owne
       };
     }
 
-    const override = options?.keyOverride;
-    const key = override !== undefined
-      ? (isValidVaultKey(override) ? String(override).trim() : null)
-      : extractVaultKey(req);
+    const key = extractVaultKey(req, options?.keyOverride);
     if (!key) {
       return {
         ok: false,
