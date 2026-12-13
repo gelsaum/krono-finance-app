@@ -92,7 +92,7 @@ export function createKronoMcpServer(runtime) {
   registerJsonTool(server, runtime, {
     name: 'krono_get_summary',
     title: 'Resumo Financeiro e Safe-to-Spend',
-    description: 'Retorna Safe-to-Spend (saldo livre descontando faturas e despesas fixas pendentes), limite diário, patrimônio líquido e resumo mensal por categoria.',
+    description: 'Safe-to-Spend, limite diário e patrimônio são atuais. O período solicitado vale apenas para o resumo mensal por categoria. fiatRates mostra cotações e idade da atualização. Avise se stale, unknown ou fonte fallback.',
     inputSchema: {
       currency: z.string().optional().describe('Moeda alvo (ex: PYG, BRL, USD, EUR). Usa a moeda base se omitida.'),
       period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional().describe('Mês no formato YYYY-MM. Usa o mês atual se omitido.')

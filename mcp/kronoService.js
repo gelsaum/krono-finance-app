@@ -1,3 +1,4 @@
+import { calculateSafeToSpend } from '../js/finance.js';
 import { monthKey } from '../js/utils/formatters.js';
 import {
   findDuplicateTransaction,
@@ -33,8 +34,12 @@ export function getFinancialSummary(ctx, { currency, period } = {}) {
   const targetPeriod = period || monthKey(now);
   const occurrences = store.getFixedOccurrences(now);
 
-  let saldoFiat = 0;
-  let stablecoinsGiro = 0;
+  const safeToSpend = calculateSafeToSpend({
+    accounts: store.accounts, occurrences, includeCryptoHold: store.settings.includeCryptoHold,
+    currency: baseCurr, ratesEngine, now
+  });
+
+  // Net worth includes excluded accounts and retains mid-market valuation.
   let cardDebt = 0;
   let totalFiatAll = 0;
   let totalCryptoAll = 0;
@@ -46,32 +51,14 @@ export function getFinancialSummary(ctx, { currency, period } = {}) {
         accSum += ratesEngine.convert(bal, asset, baseCurr);
       }
       totalFiatAll += accSum;
-      if (acc.include_in_daily_balance !== false) {
-        saldoFiat += accSum;
-      }
     } else if (acc.type === 'CRYPTO_WALLET') {
       for (const [asset, bal] of Object.entries(acc.balances || {})) {
         totalCryptoAll += ratesEngine.convert(bal, asset, baseCurr);
-      }
-      if (store.settings.includeCryptoHold && acc.balances?.USDT) {
-        stablecoinsGiro += ratesEngine.convert(acc.balances.USDT, 'USDT', baseCurr);
       }
     } else if (acc.type === 'CREDIT_CARD') {
       cardDebt += ratesEngine.convert(acc.invoice_amount || 0, acc.default_currency, baseCurr);
     }
   }
-
-  const fixedPending = occurrences.reduce(
-    (sum, o) => sum + ratesEngine.convert(o.remaining, o.currency, baseCurr),
-    0
-  );
-  const balanceAfterReservations = saldoFiat + stablecoinsGiro - fixedPending - cardDebt;
-  const safeToSpend = Math.max(0, balanceAfterReservations);
-  const shortfall = balanceAfterReservations < 0 ? -balanceAfterReservations : 0;
-
-  const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const daysRemaining = Math.max(1, lastDayOfMonth - now.getDate() + 1);
-  const dailyAllowance = safeToSpend / daysRemaining;
 
   const monthly = store.monthSummary(targetPeriod, baseCurr);
   const savingsRate = monthly.income > 0 ? ((monthly.income - monthly.expense) / monthly.income) * 100 : 0;
@@ -93,17 +80,11 @@ export function getFinancialSummary(ctx, { currency, period } = {}) {
   return {
     currency: baseCurr,
     period: targetPeriod,
-    safeToSpend: {
-      amount: safeToSpend,
-      shortfall,
-      dailyAllowance,
-      daysRemaining,
-      breakdown: {
-        fiatLiquid: saldoFiat,
-        stablecoinsLiquid: stablecoinsGiro,
-        fixedExpensesPending: fixedPending,
-        creditCardDebt: cardDebt
-      }
+    safeToSpend,
+    fiatRates: {
+      updatedAt: ratesEngine.lastFiatUpdated ? new Date(ratesEngine.lastFiatUpdated).toISOString() : null,
+      status: ratesEngine.fiatRateStatus(now),
+      spreads: ratesEngine.fiatSpreads
     },
     netWorth: {
       total: totalFiatAll + totalCryptoAll - cardDebt,
@@ -112,6 +93,7 @@ export function getFinancialSummary(ctx, { currency, period } = {}) {
       creditCardDebt: cardDebt
     },
     monthlySummary: {
+      period: targetPeriod,
       income: monthly.income,
       expense: monthly.expense,
       net: monthly.net,

@@ -220,3 +220,21 @@ test('Card foreign currency posting cannot silently bypass invoice',()=>{
  assert.throws(()=>store.addTransaction({tx_type:'EXPENSE',account_from_id:card.id,asset_from:'USD',amount_from:100}));
  assert.equal(card.invoice_amount,0);
 });
+
+test('Dashboard and MCP value USD liquidity at the same purchase rate', async t => {
+  const { getFinancialSummary } = await import('../mcp/kronoService.js');
+  const { formatCurrency } = await import('../js/utils/formatters.js');
+  reset();
+  const els = dom();
+  const original = ratesEngine.fiatSpreads;
+  t.after(() => { ratesEngine.fiatSpreads = original; });
+  ratesEngine.fiatSpreads = { USD_PYG: { buy: 7400, sell: 7600, mid: 7500 } };
+  store.settings.baseCurrency = 'PYG';
+  store.accounts[0].balances = { USD: 100 };
+  const view = Object.create(DashboardView.prototype);
+  Object.assign(view, { renderFixedExpenses() {}, renderTopCategories() {}, renderMarketTicker() {} });
+  view.render();
+  assert.equal(els.get('safe-spend-amount-val').textContent, formatCurrency(740000, 'PYG'));
+  const summary = getFinancialSummary({ store, ratesEngine });
+  assert.equal(summary.safeToSpend.amount, 740000);
+});

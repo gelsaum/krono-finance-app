@@ -6,7 +6,7 @@
 import { store } from '../store.js';
 import { ratesEngine, MARKET_TICKERS } from '../rates.js';
 import { escapeHtml, formatCurrency, formatPercent } from '../utils/formatters.js';
-import { calculateSavingsRate } from '../finance.js';
+import { calculateSavingsRate, calculateSafeToSpend } from '../finance.js';
 import { t } from '../utils/i18n.js';
 
 export class DashboardView {
@@ -111,45 +111,22 @@ export class DashboardView {
     if (liquidityCheckbox) {
       liquidityCheckbox.checked = Boolean(store.settings.includeCryptoHold);
     }
-    const occurrences = store.getFixedOccurrences();
-
-    // 1. Calculate Safe-to-Spend
-    let saldoFiat = 0;
-    let saldoUsdt = 0;
-    let cardDebt = 0;
-
-    const assetSide = baseCurr === 'PYG' ? 'buy' : 'mid';
-    const debtSide = baseCurr === 'PYG' ? 'sell' : 'mid';
-
-    store.accounts.forEach(acc => {
-      if (acc.type === 'FIAT_BANK' || acc.type === 'CASH') {
-        if (acc.include_in_daily_balance === false) return;
-        if (acc.balances) {
-          Object.entries(acc.balances).forEach(([asset, bal]) => {
-            saldoFiat += ratesEngine.convert(bal, asset, baseCurr, bal >= 0 ? assetSide : debtSide);
-          });
-        }
-      } else if (acc.type === 'CRYPTO_WALLET' && store.settings.includeCryptoHold) {
-        if (acc.balances?.USDT) {
-          saldoUsdt += ratesEngine.convert(acc.balances.USDT, 'USDT', baseCurr, assetSide);
-        }
-      } else if (acc.type === 'CREDIT_CARD') {
-        cardDebt += ratesEngine.convert(acc.invoice_amount || 0, acc.default_currency, baseCurr, debtSide);
-      }
+    const now = new Date();
+    const occurrences = store.getFixedOccurrences(now);
+    const {
+      amount: safeToSpend, shortfall, dailyAllowance, daysRemaining,
+      breakdown: { fiatLiquid: saldoFiat, stablecoinsLiquid: saldoUsdt,
+        fixedExpensesPending: fixedPending, creditCardDebt: cardDebt }
+    } = calculateSafeToSpend({
+      accounts: store.accounts, occurrences, includeCryptoHold: store.settings.includeCryptoHold,
+      currency: baseCurr, ratesEngine, now
     });
-
-    const fixedPending = occurrences.reduce((sum, o) => sum + ratesEngine.convert(o.remaining, o.currency, baseCurr), 0);
-    const balanceAfterReservations=(saldoFiat+saldoUsdt)-fixedPending-cardDebt;
-    const safeToSpend = Math.max(0,balanceAfterReservations);
-    const shortfall=document.getElementById('safe-spend-shortfall');if(shortfall)shortfall.textContent=balanceAfterReservations<0?'Faltam '+formatCurrency(-balanceAfterReservations,baseCurr)+' para cobrir as reservas.':'';
+    const shortfallEl = document.getElementById('safe-spend-shortfall');
+    if (shortfallEl) {
+      shortfallEl.textContent = shortfall > 0 ? 'Faltam ' + formatCurrency(shortfall, baseCurr) + ' para cobrir as reservas.' : '';
+    }
     const cardEl = document.getElementById('safe-spend-breakdown-cards');
     if (cardEl) cardEl.textContent = '-' + formatCurrency(cardDebt, baseCurr);
-
-    // Calculate days remaining in the current month
-    const now = new Date();
-    const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    const daysRemaining = Math.max(1, lastDayOfMonth - now.getDate() + 1);
-    const dailyAllowance = safeToSpend / daysRemaining;
 
     // 2. Render Hero Safe-to-Spend Card
     const heroAmountEl = document.getElementById('safe-spend-amount-val');
@@ -173,15 +150,19 @@ export class DashboardView {
     const refreshHeroBtn = document.getElementById('refresh-rates-hero-btn');
     const heroIcon = refreshHeroBtn ? refreshHeroBtn.querySelector('.refresh-icon') : null;
     const heroLabel = document.getElementById('refresh-rates-label');
-    if (refreshHeroBtn && ratesEngine.lastUpdated) {
-      const timeStr = ratesEngine.lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      refreshHeroBtn.title = `Última atualização: ${timeStr}. Clique para atualizar agora.`;
+    const rateStatus = ratesEngine.fiatRateStatus(now);
+    if (refreshHeroBtn) {
+      const updated = ratesEngine.lastFiatUpdated
+        ? new Date(ratesEngine.lastFiatUpdated).toLocaleString()
+        : 'sem data conhecida';
+      refreshHeroBtn.title = 'Última atualização de câmbio: ' + updated + '. Clique para atualizar agora.';
     }
     if (heroIcon) {
       heroIcon.classList.toggle('spinning', ratesEngine.isFetching);
     }
     if (heroLabel) {
-      heroLabel.textContent = ratesEngine.isFetching ? 'Atualizando...' : 'Atualizar';
+      const labels = { stale: 'Câmbio antigo · Atualizar', unknown: 'Verificar câmbio', recent: 'Atualizar' };
+      heroLabel.textContent = ratesEngine.isFetching ? 'Atualizando...' : labels[rateStatus];
     }
 
     // 3. Calculate Monthly Summary (Entradas, Saídas, Savings Rate %)

@@ -55,6 +55,11 @@ class RatesEngine {
     this.fetchLiveRates();
   }
 
+  fiatRateStatus(now) {
+    if (!this.lastFiatUpdated) return 'unknown';
+    return now.getTime() - this.lastFiatUpdated >= FIAT_TTL_MS ? 'stale' : 'recent';
+  }
+
   loadCachedRates() {
     try {
       if (typeof localStorage === 'undefined') return;
@@ -73,13 +78,16 @@ class RatesEngine {
           }
         }
       }
+      // Legacy combined timestamps cannot establish the age of either feed.
+      for (const key of ["lastFiatUpdated", "lastCryptoUpdated"]) {
+        const stamp = Number(localStorage.getItem("krono_rates_" + key));
+        this[key] = stamp > 0 && stamp <= Date.now() ? stamp : 0;
+      }
       const cachedTime = localStorage.getItem('krono_rates_updated');
       if (cachedTime) {
         const parsed = new Date(cachedTime);
         if (Number.isFinite(parsed.getTime())) {
           this.lastUpdated = parsed;
-          this.lastCryptoUpdated = parsed.getTime();
-          this.lastFiatUpdated = parsed.getTime();
         }
       }
       this.updateTickersFromRates();
@@ -159,6 +167,8 @@ class RatesEngine {
     try {
       localStorage.setItem('krono_rates', JSON.stringify(this.rates));
       if (this.lastUpdated) {
+        localStorage.setItem("krono_rates_lastFiatUpdated", String(this.lastFiatUpdated));
+        localStorage.setItem("krono_rates_lastCryptoUpdated", String(this.lastCryptoUpdated));
         localStorage.setItem('krono_rates_updated', this.lastUpdated.toISOString());
       }
     } catch (e) {

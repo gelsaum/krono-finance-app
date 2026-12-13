@@ -49,3 +49,40 @@ export function calculateSavingsRate(income, expense) {
   if (!(income > 0)) return 0;
   return Math.max(-999, Math.min(100, Math.round(((income - expense) / income) * 100)));
 }
+
+// Each conversion rounds in the target currency. Keep the daily quotient
+// unrounded until display. Fixed bills retain the billing module's mid rate.
+export function calculateSafeToSpend({ accounts, occurrences, includeCryptoHold, currency, ratesEngine, now }) {
+  const buy = currency === 'PYG' ? 'buy' : 'mid';
+  const sell = currency === 'PYG' ? 'sell' : 'mid';
+  let fiatLiquid = 0;
+  let stablecoinsLiquid = 0;
+  let creditCardDebt = 0;
+  for (const account of accounts) {
+    if (account.type === 'FIAT_BANK' || account.type === 'CASH') {
+      if (account.include_in_daily_balance === false) continue;
+      for (const [asset, balance] of Object.entries(account.balances || {})) {
+        fiatLiquid += ratesEngine.convert(balance, asset, currency, balance >= 0 ? buy : sell);
+      }
+    } else if (account.type === 'CRYPTO_WALLET' && includeCryptoHold && account.balances?.USDT) {
+      const balance = account.balances.USDT;
+      stablecoinsLiquid += ratesEngine.convert(balance, 'USDT', currency, balance >= 0 ? buy : sell);
+    } else if (account.type === 'CREDIT_CARD') {
+      creditCardDebt += ratesEngine.convert(account.invoice_amount || 0, account.default_currency, currency, sell);
+    }
+  }
+  const fixedExpensesPending = occurrences.reduce(
+    (sum, bill) => sum + ratesEngine.convert(bill.remaining, bill.currency, currency, 'mid'), 0
+  );
+  const net = fiatLiquid + stablecoinsLiquid - fixedExpensesPending - creditCardDebt;
+  const amount = Math.max(0, net);
+  const daysRemaining = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
+  return {
+    period: monthKey(now),
+    amount,
+    shortfall: Math.max(0, -net),
+    dailyAllowance: amount / daysRemaining,
+    daysRemaining,
+    breakdown: { fiatLiquid, stablecoinsLiquid, fixedExpensesPending, creditCardDebt }
+  };
+}

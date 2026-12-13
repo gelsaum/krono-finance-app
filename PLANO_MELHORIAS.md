@@ -1,5 +1,7 @@
 # Plano de melhorias do KRONO
 
+> **Próximas entregas** — Consulte o [plano de evolução a partir da v1.9.1](docs/ROADMAP.md). A preferência abaixo registra a etapa inicial do projeto.
+
 Preferência confirmada: dados somente no dispositivo, sem login nem sincronização em servidor nesta etapa.
 
 ---
