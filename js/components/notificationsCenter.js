@@ -5,10 +5,16 @@
 import { store } from '../store.js';
 import { deliverBrowserNotification } from '../notifications.js';
 import { escapeHtml as h } from '../utils/formatters.js';
+import { t,tr,getLanguage,localDay } from '../utils/i18n.js';
 
 const el = id => document.getElementById(id);
 
-const DAYS_OPTIONS = [1, 2, 3, 5, 7];
+function browserNotificationPermission() {
+  if (!window.isSecureContext) return 'insecure';
+  return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
+}
+
+const DAYS_OPTIONS = [0,1, 2, 3, 5, 7];
 const QUICK_TIMES = ['07:00', '20:00'];
 const TIMEZONES = [
   'America/Asuncion',
@@ -22,9 +28,74 @@ export class NotificationsCenter {
   constructor(app) {
     this.app = app;
     this.mountSheets();
+    this.pushActive=false;
+    try{this.pushActive=localStorage.getItem('krono-push')==='1';}catch{}
+    navigator.serviceWorker?.addEventListener('message',e=>{
+      if(e.data==='krono-reminders'){
+        location.hash='reminders';
+        this.openRequested();
+      }
+    });
     this.bindEvents();
-    this.runEvaluation();
+    store.subscribe(() => {
+      this.updateBadge();
+      if (!el('notifications-center-sheet')?.classList.contains('hide')) this.renderCenter();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        this.runEvaluation();
+        this.renderPermission();
+      }
+    });
     this.timer = setInterval(() => this.runEvaluation(), 60_000);
+  }
+
+  openRequested(){
+    if(location.hash==='#reminders'&&!this.app.isLocked){
+      history.replaceState(null,'',location.pathname+location.search);
+      this.openCenter();
+    }
+  }
+
+  pushLabel(){
+    el('notif-background').textContent=this.pushActive?
+      tr('Desativar avisos em segundo plano','Desactivar avisos en segundo plano','Disable background alerts'):
+      tr('Receber com o app fechado','Recibir con la app cerrada','Receive with app closed');
+  }
+
+  async configurePush(){
+    const button=el('notif-background');
+    button.disabled=true;
+    const status=el('notif-background-status');
+    status.textContent='…';
+    let registered=null;
+    try {
+      if(!this.app.localSync?.enabled||!window.isSecureContext||!navigator.serviceWorker||!window.PushManager)throw new Error();
+      if(!this.pushActive && (await Notification.requestPermission())!=='granted')throw new Error();
+      const sw=await navigator.serviceWorker.getRegistration();
+      if(!sw?.active)throw new Error();
+      const headers={'Content-Type':'application/json',...this.app.localSync.getAuthHeaders()};
+      const endpoint='/api/krono/push';
+      let sub=await sw.pushManager.getSubscription();
+      if(!this.pushActive&&!sub){
+        const res=await fetch(endpoint,{headers});
+        if(!res.ok)throw new Error();
+        const {publicKey}=await res.json();
+        sub=await sw.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey});
+        registered=sub;
+      }
+      if(sub){
+        const saved=await fetch(endpoint,{method:this.pushActive?'DELETE':'POST',headers,body:JSON.stringify({subscription:sub,lang:getLanguage()})});
+        if(!saved.ok||!(await saved.json()).ok)throw new Error();
+        if(this.pushActive)await sub.unsubscribe();
+      }
+      this.pushActive=!this.pushActive;
+      try{localStorage.setItem('krono-push',this.pushActive?'1':'0');}catch{}
+      status.textContent=this.pushActive?tr('Ativado neste dispositivo.','Activado en este dispositivo.','Enabled on this device.'):tr('Desativado.','Desactivado.','Disabled.');
+    }catch{
+      if(registered)await registered.unsubscribe().catch(()=>{});
+      status.textContent=tr('Verifique a sincronização, HTTPS e a permissão de notificações. No iPhone, abra pela tela inicial.','Verifica sincronización, HTTPS y permisos. En iPhone abre desde la pantalla de inicio.','Check sync, HTTPS and notification permissions. On iPhone open from the Home Screen.');
+    }finally{this.pushLabel();button.disabled=false;this.renderPermission();}
   }
 
   mountSheets() {
@@ -35,12 +106,13 @@ export class NotificationsCenter {
       <div id="notifications-center-sheet" class="bottom-sheet maintenance-sheet hide" role="dialog" aria-modal="true">
         <div class="sheet-drag-handle"></div>
         <div class="sheet-header">
-          <h3>🔔 Central de Lembretes</h3>
+          <h3 data-i18n="plan.center">🔔 Central de Lembretes</h3>
           <button type="button" class="sheet-close-btn" aria-label="Fechar">×</button>
         </div>
-        <div style="display:flex;gap:8px;margin-bottom:12px;">
-          <button type="button" id="notif-mark-all-read" class="btn-secondary" style="flex:1;">Marcar todos como lidos</button>
-          <button type="button" id="notif-goto-settings" class="btn-secondary">⚙️ Configurar</button>
+        <div class="notif-center-actions">
+          <button type="button" id="notif-mark-all-read" class="btn-secondary" style="flex:1;" data-i18n="plan.readAll">Marcar todos como lidos</button>
+          <button type="button" id="notif-clear-all" class="btn-secondary" data-i18n="notifications.clear">Limpar central</button>
+          <button type="button" id="notif-goto-settings" class="btn-secondary" data-i18n="plan.configure">⚙️ Configurar</button>
         </div>
         <div id="notifications-center-list" class="enhance-list"></div>
       </div>
@@ -48,13 +120,13 @@ export class NotificationsCenter {
       <div id="notifications-settings-sheet" class="bottom-sheet maintenance-sheet hide" role="dialog" aria-modal="true">
         <div class="sheet-drag-handle"></div>
         <div class="sheet-header">
-          <h3>🔔 Lembretes e Notificações</h3>
+          <h3 data-i18n="plan.reminders">🔔 Lembretes e Notificações</h3>
           <button type="button" class="sheet-close-btn" aria-label="Fechar">×</button>
         </div>
         <div class="enhance-form">
           <div class="notif-setting-card">
             <label class="account-check-row" style="justify-content:space-between;width:100%;">
-              <span><strong>Aviso antes do vencimento</strong><br><small class="muted">Alertar contas e parcelas pendentes</small></span>
+              <span><strong data-i18n="plan.dueAlert">Aviso antes do vencimento</strong><br><small class="muted" data-i18n="plan.dueHelp">Alertar contas e parcelas pendentes</small></span>
               <input type="checkbox" id="notif-due-enabled">
             </label>
             <div class="notif-chip-group" id="notif-due-days-chips">
@@ -64,7 +136,7 @@ export class NotificationsCenter {
 
           <div class="notif-setting-card">
             <label class="account-check-row" style="justify-content:space-between;width:100%;">
-              <span><strong>Lembrete diário de lançamento</strong><br><small class="muted">Não esquecer gastos e entradas do dia</small></span>
+              <span><strong data-i18n="plan.daily">Lembrete diário de lançamento</strong><br><small class="muted" data-i18n="plan.dailyHelp">Não esquecer gastos e entradas do dia</small></span>
               <input type="checkbox" id="notif-daily-enabled">
             </label>
             <div class="notif-chip-group" id="notif-daily-quick-chips">
@@ -72,13 +144,13 @@ export class NotificationsCenter {
             </div>
             <div style="display:flex;gap:8px;margin-top:8px;">
               <input type="time" id="notif-custom-time" class="form-input" style="flex:1;">
-              <button type="button" id="notif-add-time-btn" class="btn-secondary">Adicionar horário</button>
+              <button type="button" id="notif-add-time-btn" class="btn-secondary" data-i18n="plan.addTime">Adicionar horário</button>
             </div>
             <div id="notif-active-times" class="notif-chip-group" style="margin-top:8px;"></div>
           </div>
 
           <label class="form-group">
-            <span class="form-label">Fuso Horário</span>
+            <span class="form-label" data-i18n="plan.timezone">Fuso Horário</span>
             <select id="notif-timezone" class="form-select">
               ${TIMEZONES.map(tz => `<option value="${tz}">${tz}</option>`).join('')}
             </select>
@@ -86,11 +158,15 @@ export class NotificationsCenter {
 
           <div class="notif-setting-card">
             <div style="font-size:0.82rem;margin-bottom:8px;">
-              Permissão do navegador/PWA: <strong id="notif-permission-status">—</strong>
+              <span data-i18n="notifications.device_permission">Notificações neste dispositivo</span>
+              <strong id="notif-permission-status" role="status">—</strong>
             </div>
+            <button type="button" class="btn-secondary" id="notif-background"></button>
+            <p id="notif-background-status" class="muted" role="status"></p>
+            <p id="notif-permission-hint"  class="muted"></p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" id="notif-request-perm-btn" class="btn-secondary" style="flex:1;">Ativar no dispositivo</button>
-              <button type="button" id="notif-send-test-btn" class="btn-primary" style="flex:1;">Testar notificação</button>
+              <button type="button" id="notif-request-perm-btn" class="btn-secondary" style="flex:1;" data-i18n="notifications.enable">Ativar no dispositivo</button>
+              <button type="button" id="notif-send-test-btn" class="btn-primary" style="flex:1;" data-i18n="notifications.test">Testar notificação</button>
             </div>
           </div>
         </div>
@@ -102,6 +178,7 @@ export class NotificationsCenter {
   }
 
   bindEvents() {
+    el('notif-background').onclick=()=>this.configurePush();
     const bellBtn = el('notifications-bell-btn');
     if (bellBtn) {
       bellBtn.addEventListener('click', () => this.openCenter());
@@ -121,19 +198,33 @@ export class NotificationsCenter {
     if (markAllBtn) {
       markAllBtn.addEventListener('click', () => {
         store.markAllNotificationsRead();
-        this.renderCenter();
-        this.updateBadge();
       });
     }
+
+    el('notif-clear-all')?.addEventListener('click', () => {
+      if (store.clearNotifications()) this.app.showToast(t('notifications.cleared'), 'success');
+    });
 
     const centerList = el('notifications-center-list');
     if (centerList) {
       centerList.addEventListener('click', e => {
         const item = e.target.closest('[data-notif-id]');
         if (!item) return;
+        const n=store.getNotifications().find(n=>n.id===item.dataset.notifId);
         store.markNotificationRead(item.dataset.notifId);
-        this.renderCenter();
-        this.updateBadge();
+        if(n?.agenda_key&&!n.payable_id){
+          this.app.modals.closeAll();
+          this.app.planner.go('calendar');
+          this.app.planner.month=n.due_date.slice(0,7);
+          this.app.planner.selected=n.due_date;
+          this.app.planner.calendar();
+        }
+        if(n?.payable_id){
+          this.app.modals.closeAll();
+          this.app.planner.go('bills');
+          el('payables-mode-switch').querySelector('[data-payables-mode="payables"]').click();
+          this.app.payablesView.openPayModal(n.payable_id,n.installment_id);
+        }
       });
     }
 
@@ -218,13 +309,13 @@ export class NotificationsCenter {
     const reqPermBtn = el('notif-request-perm-btn');
     if (reqPermBtn) {
       reqPermBtn.addEventListener('click', async () => {
-        if (typeof Notification === 'undefined') {
-          this.app.showToast('Este navegador não suporta notificações do sistema. O sino interno continua ativo.', 'info');
-          return;
+        if (browserNotificationPermission() !== 'default') return;
+        try {
+          await Notification.requestPermission();
+        } catch {
+          this.app.showToast(t('notifications.permission_error'), 'info');
         }
-        const perm = await Notification.requestPermission();
-        this.renderSettings();
-        this.app.showToast(perm === 'granted' ? 'Notificações ativadas neste dispositivo!' : 'Permissão negada. Usaremos o sino interno do app.', perm === 'granted' ? 'success' : 'info');
+        this.renderPermission();
       });
     }
 
@@ -233,24 +324,24 @@ export class NotificationsCenter {
       testBtn.addEventListener('click', async () => {
         const created = store.addNotification({
           type: 'test',
-          title: 'Teste de Lembrete KRONO',
-          body: 'Tudo pronto! Seus lembretes de vencimento e lançamento aparecerão aqui.'
+          title: t('notifications.test_title'),
+          body: t('notifications.test_body')
         });
-        if (created) await deliverBrowserNotification(created);
-        this.updateBadge();
-        this.app.showToast('Notificação de teste enviada para a Central!', 'success');
+        const delivered = created && await deliverBrowserNotification(created);
+        this.app.showToast(t(delivered ? 'notifications.test_delivered' : 'notifications.test_internal'), delivered ? 'success' : 'info');
       });
     }
   }
 
   async runEvaluation() {
-    if (store.isAuthRequired?.() && this.app.isLocked) return;
-    if (typeof store.evaluateNotifications !== 'function') return;
+    if (this.app.isLocked) return;
     const created = store.evaluateNotifications(new Date());
-    for (const notif of created) {
-      await deliverBrowserNotification(notif);
-    }
     this.updateBadge();
+    if((!this.pushActive||!this.app.localSync?.enabled)&&created.length){
+      const item=created[0];
+      const generic=store.settings.privacyMode||created.length>1||getLanguage()!=='pt-BR';
+      await deliverBrowserNotification(generic?{id:'krono-reminders',title:'KRONO',body:tr('Confira seus lembretes.','Revisa tus recordatorios.','Check reminders.')}:item);
+    }
   }
 
   updateBadge() {
@@ -271,17 +362,19 @@ export class NotificationsCenter {
     const list = el('notifications-center-list');
     if (!list) return;
     const items = store.getNotifications({ limit: 50 });
+    el('notif-clear-all').disabled = items.length === 0;
+    el('notif-mark-all-read').disabled = store.getNotifications({ unreadOnly: true, limit: 1 }).length === 0;
     if (!items.length) {
-      list.innerHTML = '<p class="muted" style="text-align:center;padding:18px;">Nenhum lembrete por enquanto.</p>';
+      list.innerHTML = '<p class="muted" style="text-align:center;padding:18px;" data-i18n="notifications.empty">' + h(t('notifications.empty')) + '</p>';
       return;
     }
     list.innerHTML = items.map(n => `
       <article class="notif-item${n.read_at ? '' : ' is-unread'}" data-notif-id="${h(n.id)}">
         <div style="display:flex;justify-content:space-between;gap:8px;">
           <strong>${h(n.title)}</strong>
-          <small class="muted">${h(String(n.created_at || '').slice(0, 10))}</small>
+          <small class="muted">${h(localDay(String(n.created_at || '').slice(0, 10)))}</small>
         </div>
-        <p class="muted" style="margin:4px 0 0;font-size:0.78rem;">${h(n.body)}</p>
+        <p class="muted" style="margin:4px 0 0;font-size:0.78rem;">${h(n.agenda_key ? (n.type==='overdue'?tr('Em atraso','En mora','Overdue'):tr('Vencimento','Vencimiento','Due'))+' · '+localDay(n.due_date) : n.body)}</p>
       </article>
     `).join('');
   }
@@ -298,6 +391,8 @@ export class NotificationsCenter {
     if (el('notif-timezone')) el('notif-timezone').value = s.timezone || 'America/Asuncion';
 
     el('notif-due-days-chips')?.querySelectorAll('[data-due-day]').forEach(btn => {
+      const n=Number(btn.dataset.dueDay);
+      btn.textContent=n===0?tr('No dia','El día','On due date'):n+tr(n===1?' dia antes':' dias antes',n===1?' día antes':' días antes',n===1?' day before':' days before');
       btn.classList.toggle('active', s.due_days_before.includes(Number(btn.dataset.dueDay)));
     });
     el('notif-daily-quick-chips')?.querySelectorAll('[data-quick-time]').forEach(btn => {
@@ -311,10 +406,14 @@ export class NotificationsCenter {
       `).join('');
     }
 
-    const permEl = el('notif-permission-status');
-    if (permEl) {
-      const perm = typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
-      permEl.textContent = perm === 'granted' ? 'Ativada' : perm === 'denied' ? 'Bloqueada (usando sino interno)' : perm === 'unsupported' ? 'Não suportada' : 'Pendente';
-    }
+    this.renderPermission();
+  }
+
+  renderPermission() {
+    this.pushLabel();
+    const permission = browserNotificationPermission();
+    el('notif-permission-status').textContent = t('notifications.permission_' + permission);
+    el('notif-permission-hint').textContent = t('notifications.hint_' + permission);
+    el('notif-request-perm-btn').disabled = permission !== 'default';
   }
 }

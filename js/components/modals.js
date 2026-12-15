@@ -109,7 +109,7 @@ export class ModalsController {
           </div>
           <div>
             <div style="font-weight: 700; font-size: 0.85rem;">${escapeHtml(acc.name)}</div>
-            <div style="font-size: 0.72rem; color: var(--text-muted);">${balanceDisplay}</div>
+            <div style="font-size: 0.72rem; color: var(--text-muted);" class="sensitive-data">${balanceDisplay}</div>
           </div>
         </button>
       `;

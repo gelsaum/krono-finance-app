@@ -80,6 +80,12 @@ test('reminders use the local calendar, distinguish installments and open bills,
   assert.equal(ledger.markAllNotificationsRead(), 4);
   assert.equal(ledger.markAllNotificationsRead(), 0);
   assert.equal(ledger.getNotifications({ limit: 2 }).length, 2);
+  assert.equal(ledger.clearNotifications(), 5);
+  assert.deepEqual(ledger.getNotifications(), []);
+  assert.deepEqual(ledger.evaluateNotifications(now), []);
+  assert.equal(ledger.clearNotifications(), 0);
+  ledger.addNotification({ type: 'test', title: 'Novo alerta', body: '' });
+  assert.equal(ledger.getNotifications({ unreadOnly: true }).length, 1);
 });
 
 test('browser reminders respect notification permission and pass a stable tag to the service worker', async t => {
@@ -109,6 +115,12 @@ test('browser reminders respect notification permission and pass a stable tag to
   assert.equal(fallback.mock.callCount(), 1);
   navigator.serviceWorker.ready = Promise.reject(new Error('Registration failed'));
   assert.equal(await deliverBrowserNotification(entry), false);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  navigator.serviceWorker.ready = new Promise(() => {});
+  const withoutWorker = deliverBrowserNotification(entry);
+  t.mock.timers.tick(1500);
+  assert.equal(await withoutWorker, true);
+  assert.equal(fallback.mock.callCount(), 2);
 });
 
 test('installments allocate rounding, project unpaid amounts by month, and preserve paid history on cancellation', t => {

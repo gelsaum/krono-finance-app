@@ -1,10 +1,11 @@
+import {today} from '../planning.js';
 /* ==========================================================================
    PAYABLES VIEW (CONTAS A PAGAR, FIADO & PARCELAMENTOS)
    ========================================================================== */
 
 import { store } from '../store.js';
 import { escapeHtml as h, formatCurrency as money, parseFlexibleNumber as num } from '../utils/formatters.js';
-import { t } from '../utils/i18n.js';
+import { t,tr,localDay } from '../utils/i18n.js';
 
 const el = id => document.getElementById(id);
 
@@ -56,12 +57,12 @@ export class PayablesView {
             </select>
           </label>
           <label class="form-group">
-            <span class="form-label">Estabelecimento ou Descrição *</span>
+            <span class="form-label" data-i18n="plan.merchant">Estabelecimento ou Descrição *</span>
             <input id="new-payable-title" type="text" class="form-input" required maxlength="100" placeholder="Ex: Mercado Bairro, Oficina Carro">
           </label>
           <div class="form-row">
             <label class="form-group">
-              <span class="form-label">Moeda</span>
+              <span class="form-label" data-i18n="plan.currency">Moeda</span>
               <select id="new-payable-currency" class="form-select">
                 <option value="PYG">Guaraní (PYG)</option>
                 <option value="USD">Dólar (USD)</option>
@@ -69,22 +70,22 @@ export class PayablesView {
               </select>
             </label>
             <label class="form-group">
-              <span class="form-label">Valor Total *</span>
+              <span class="form-label" data-i18n="plan.total">Valor Total *</span>
               <input id="new-payable-amount" type="text" inputmode="decimal" class="form-input" required placeholder="Ex: 1.000.000">
             </label>
           </div>
           <div class="form-row">
             <label id="new-payable-count-wrap" class="form-group" hidden>
-              <span class="form-label">Nº de Parcelas</span>
+              <span class="form-label" data-i18n="plan.count">Nº de Parcelas</span>
               <input id="new-payable-count" type="number" min="2" max="48" value="3" class="form-input">
             </label>
             <label class="form-group">
-              <span class="form-label">Primeiro Vencimento</span>
+              <span class="form-label" data-i18n="plan.firstDue">Primeiro Vencimento</span>
               <input id="new-payable-due" type="date" class="form-input">
             </label>
           </div>
           <label class="form-group">
-            <span class="form-label">Observações (opcional)</span>
+            <span class="form-label" data-i18n="plan.notes">Observações (opcional)</span>
             <input id="new-payable-notes" type="text" class="form-input" placeholder="Ex: Peças e mão de obra">
           </label>
           <button type="submit" class="btn-primary" data-i18n="payables.form_save">Registrar compromisso</button>
@@ -100,20 +101,20 @@ export class PayablesView {
         <p id="pay-payable-caption" class="muted"></p>
         <form id="pay-payable-form" class="enhance-form">
           <label class="form-group">
-            <span class="form-label">Debitar da Conta / Carteira *</span>
+            <span class="form-label" data-i18n="plan.debit">Debitar da Conta / Carteira *</span>
             <select id="pay-payable-account" class="form-select" required></select>
           </label>
           <div class="form-row">
             <label class="form-group">
-              <span class="form-label">Valor do Pagamento *</span>
+              <span class="form-label" data-i18n="plan.amount">Valor do Pagamento *</span>
               <input id="pay-payable-amount" type="text" inputmode="decimal" class="form-input" required>
             </label>
             <label class="form-group">
-              <span class="form-label">Data</span>
+              <span class="form-label" data-i18n="plan.date">Data</span>
               <input id="pay-payable-date" type="date" class="form-input">
             </label>
           </div>
-          <button type="submit" class="btn-primary">Confirmar Pagamento</button>
+          <button type="submit" class="btn-primary" data-i18n="plan.confirmPayment">Confirmar Pagamento</button>
         </form>
       </div>
 
@@ -126,14 +127,14 @@ export class PayablesView {
         <p id="charge-payable-caption" class="muted"></p>
         <form id="charge-payable-form" class="enhance-form">
           <label class="form-group">
-            <span class="form-label">Valor Adicional *</span>
+            <span class="form-label" data-i18n="plan.extra">Valor Adicional *</span>
             <input id="charge-payable-amount" type="text" inputmode="decimal" class="form-input" required>
           </label>
           <label class="form-group">
-            <span class="form-label">Descrição (opcional)</span>
+            <span class="form-label" data-i18n="plan.description">Descrição (opcional)</span>
             <input id="charge-payable-note" type="text" class="form-input" placeholder="Ex: Nova compra no fiado">
           </label>
-          <button type="submit" class="btn-primary">Adicionar ao Saldo</button>
+          <button type="submit" class="btn-primary" data-i18n="plan.addBalance">Adicionar ao Saldo</button>
         </form>
       </div>
 
@@ -145,16 +146,16 @@ export class PayablesView {
         </div>
         <form id="add-receivable-form" class="enhance-form">
           <label class="form-group">
-            <span class="form-label">Descrição *</span>
+            <span class="form-label" data-i18n="plan.title">Descrição *</span>
             <input id="new-rec-title" type="text" class="form-input" required maxlength="100" placeholder="Ex: Empréstimo João, Projeto Site">
           </label>
           <label class="form-group">
-            <span class="form-label">Devedor / Cliente (opcional)</span>
+            <span class="form-label" data-i18n="plan.debtor">Devedor / Cliente (opcional)</span>
             <input id="new-rec-debtor" type="text" class="form-input" maxlength="80" placeholder="Ex: João Silva">
           </label>
           <div class="form-row">
             <label class="form-group">
-              <span class="form-label">Moeda</span>
+              <span class="form-label" data-i18n="plan.currency">Moeda</span>
               <select id="new-rec-currency" class="form-select">
                 <option value="PYG">Guaraní (PYG)</option>
                 <option value="USD">Dólar (USD)</option>
@@ -162,16 +163,16 @@ export class PayablesView {
               </select>
             </label>
             <label class="form-group">
-              <span class="form-label">Valor Total *</span>
+              <span class="form-label" data-i18n="plan.total">Valor Total *</span>
               <input id="new-rec-amount" type="text" inputmode="decimal" class="form-input" required placeholder="Ex: 500.000 ou 150">
             </label>
           </div>
           <label class="form-group">
-            <span class="form-label">Previsão de Recebimento</span>
+            <span class="form-label" data-i18n="plan.expected">Previsão de Recebimento</span>
             <input id="new-rec-due" type="date" class="form-input">
           </label>
           <label class="form-group">
-            <span class="form-label">Observações (opcional)</span>
+            <span class="form-label" data-i18n="plan.notes">Observações (opcional)</span>
             <input id="new-rec-notes" type="text" class="form-input" placeholder="Ex: Combinado para sexta-feira">
           </label>
           <button type="submit" class="btn-primary" data-i18n="payables.form_receivable_save">Registrar conta a receber</button>
@@ -181,26 +182,26 @@ export class PayablesView {
       <div id="receive-receivable-sheet" class="bottom-sheet maintenance-sheet hide" role="dialog" aria-modal="true">
         <div class="sheet-drag-handle"></div>
         <div class="sheet-header">
-          <h3>Registrar Recebimento</h3>
+          <h3 data-i18n="plan.receipt">Registrar Recebimento</h3>
           <button type="button" class="sheet-close-btn" aria-label="Fechar">×</button>
         </div>
         <p id="receive-rec-caption" class="muted"></p>
         <form id="receive-rec-form" class="enhance-form">
           <label class="form-group">
-            <span class="form-label">Creditar na Conta / Carteira *</span>
+            <span class="form-label" data-i18n="plan.credit">Creditar na Conta / Carteira *</span>
             <select id="receive-rec-account" class="form-select" required></select>
           </label>
           <div class="form-row">
             <label class="form-group">
-              <span class="form-label">Valor Recebido *</span>
+              <span class="form-label" data-i18n="plan.received">Valor Recebido *</span>
               <input id="receive-rec-amount" type="text" inputmode="decimal" class="form-input" required>
             </label>
             <label class="form-group">
-              <span class="form-label">Data</span>
+              <span class="form-label" data-i18n="plan.date">Data</span>
               <input id="receive-rec-date" type="date" class="form-input">
             </label>
           </div>
-          <button type="submit" class="btn-primary">Confirmar Recebimento</button>
+          <button type="submit" class="btn-primary" data-i18n="plan.confirmReceipt">Confirmar Recebimento</button>
         </form>
       </div>
     `);
@@ -410,9 +411,9 @@ export class PayablesView {
 
   openAddPayableModal(type = 'open_balance') {
     const currSel = el('new-payable-currency');
-    if (currSel) currSel.value = store.settings.baseCurrency === 'USD' ? 'USD' : 'PYG';
+    if (currSel) currSel.value = ['USD','BRL'].includes(store.settings.baseCurrency)?store.settings.baseCurrency:'PYG';
     const dueEl = el('new-payable-due');
-    if (dueEl) dueEl.value = new Date().toISOString().slice(0, 10);
+    if (dueEl) dueEl.value = today(store);
     const typeSel = el('new-payable-type');
     if (typeSel) {
       typeSel.value = type;
@@ -434,12 +435,12 @@ export class PayablesView {
     }
     const inst = installmentId ? p.installments.find(i => i.id === installmentId) : null;
     const defaultAmount = inst ? inst.amount : p.remaining_amount;
-    el('pay-payable-title').textContent = inst ? `Pagar Parcela ${inst.installment_number}/${p.installment_count}` : 'Abater Conta Aberta';
-    el('pay-payable-caption').textContent = `${p.title} • Restante: ${money(p.remaining_amount, p.currency)}`;
+    el('pay-payable-title').textContent = inst ? `${tr("Pagar Parcela","Pagar cuota","Pay installment")} ${inst.installment_number}/${p.installment_count}` : tr('Abater Conta Aberta','Abonar cuenta','Pay open tab');
+    el('pay-payable-caption').textContent = `${p.title} • ${tr("Restante:","Restante:","Remaining:")} ${money(p.remaining_amount, p.currency)}`;
     const amtEl = el('pay-payable-amount');
     amtEl.value = String(defaultAmount);
     amtEl.readOnly = Boolean(inst);
-    el('pay-payable-date').value = new Date().toISOString().slice(0, 10);
+    el('pay-payable-date').value = today(store);
     this.app.modals.openSheet('pay-payable-sheet');
   }
 
@@ -453,9 +454,9 @@ export class PayablesView {
 
   openAddReceivableModal() {
     const currSel = el('new-rec-currency');
-    if (currSel) currSel.value = store.settings.baseCurrency === 'USD' ? 'USD' : 'PYG';
+    if (currSel) currSel.value = ['USD','BRL'].includes(store.settings.baseCurrency)?store.settings.baseCurrency:'PYG';
     const dueEl = el('new-rec-due');
-    if (dueEl) dueEl.value = new Date().toISOString().slice(0, 10);
+    if (dueEl) dueEl.value = today(store);
     this.app.modals.openSheet('add-receivable-sheet');
   }
 
@@ -468,9 +469,9 @@ export class PayablesView {
     if (accSel) {
       accSel.innerHTML = activeAccs.map(a => `<option value="${h(a.id)}">${h(a.name)} (${h(a.default_currency)})</option>`).join('');
     }
-    el('receive-rec-caption').textContent = `${r.title}${r.debtor ? ' • ' + r.debtor : ''} • Restante: ${money(r.remaining_amount, r.currency)}`;
+    el('receive-rec-caption').textContent = `${r.title}${r.debtor ? ' • ' + r.debtor : ''} • ${tr("Restante:","Restante:","Remaining:")} ${money(r.remaining_amount, r.currency)}`;
     el('receive-rec-amount').value = String(r.remaining_amount);
-    el('receive-rec-date').value = new Date().toISOString().slice(0, 10);
+    el('receive-rec-date').value = today(store);
     this.app.modals.openSheet('receive-receivable-sheet');
   }
 
@@ -494,10 +495,10 @@ export class PayablesView {
       const pct = r.total_amount > 0 ? Math.min(100, Math.round((receivedVal / r.total_amount) * 100)) : 0;
       const done = r.status === 'received' || r.status === 'cancelled';
       const statusBadge = r.status === 'received'
-        ? '<span class="payable-badge paid">Recebida</span>'
+        ? '<span class="payable-badge paid">'+tr("Recebida","Cobrada","Received")+'</span>'
         : r.has_overdue
-          ? '<span class="payable-badge overdue">Vencida</span>'
-          : '<span class="payable-badge pending">A receber</span>';
+          ? '<span class="payable-badge overdue">'+tr("Vencida","Vencida","Overdue")+'</span>'
+          : '<span class="payable-badge pending">'+tr("A receber","Por cobrar","Receivable")+'</span>';
 
       return `
         <article class="payable-card${done ? ' is-paid' : ''}" data-receivable-id="${h(r.id)}">
@@ -507,7 +508,7 @@ export class PayablesView {
                 <h3 class="payable-title">${h(r.title)}</h3>
                 ${statusBadge}
               </div>
-              <div class="payable-meta">${r.debtor ? h(r.debtor) + ' • ' : ''}Prev.: ${h(r.due_date || '—')}${r.notes ? ' • ' + h(r.notes) : ''}</div>
+              <div class="payable-meta">${r.debtor ? h(r.debtor) + ' • ' : ''}${tr("Prev.:","Prev.","Expected")} ${h(localDay(r.due_date) || '—')}${r.notes ? ' • ' + h(r.notes) : ''}</div>
             </div>
             <div class="payable-amounts">
               <div class="payable-remaining text-emerald sensitive-data">${h(money(r.remaining_amount, r.currency))}</div>
@@ -515,13 +516,13 @@ export class PayablesView {
             </div>
           </div>
           <div class="payable-meta" style="display:flex;justify-content:space-between;">
-            <span>Recebido: ${h(money(receivedVal, r.currency))}</span>
+            <span>${tr("Recebido:","Cobrado:","Received:")} ${h(money(receivedVal, r.currency))}</span>
             <span>${pct}%</span>
           </div>
           <div class="payable-progress-track"><div class="payable-progress-fill" style="width:${pct}%"></div></div>
           ${(r.payments || []).length ? `
             <details class="payable-details">
-              <summary>Histórico de recebimentos (${r.payments.length})</summary>
+              <summary>${tr("Histórico de recebimentos","Historial de cobros","Receipt history")} (${r.payments.length})</summary>
               <div class="payable-sublist">
                 ${r.payments.map(pay => `
                   <div class="payable-subrow">
@@ -572,20 +573,20 @@ export class PayablesView {
         const paidCount = p.installments.filter(i => i.status === 'paid').length;
         bodyHtml = `
           <div class="payable-meta" style="display:flex;justify-content:space-between;">
-            <span>Parcelamento (${paidCount}/${p.installment_count} pagas)</span>
+            <span>${tr("Parcelamento (","Cuotas (","Installments (")}${paidCount}/${p.installment_count}${tr(" pagas)"," pagadas)"," paid)")}</span>
             <span>${pct}%</span>
           </div>
           <div class="payable-progress-track"><div class="payable-progress-fill" style="width:${pct}%"></div></div>
           <details class="payable-details">
-            <summary>Ver parcelas (${p.installments.length})</summary>
+            <summary>${tr("Ver parcelas","Ver cuotas","View installments")} (${p.installments.length})</summary>
             <div class="payable-sublist">
               ${p.installments.map(inst => {
                 const badgeClass = inst.effective_status === 'paid' ? 'paid' : (inst.effective_status === 'overdue' ? 'overdue' : 'pending');
-                const badgeLabel = inst.effective_status === 'paid' ? 'Paga' : (inst.effective_status === 'overdue' ? 'Vencida' : 'Pendente');
+                const badgeLabel = inst.effective_status === 'paid' ? tr('Paga','Pagada','Paid') : (inst.effective_status === 'overdue' ? tr('Vencida','Vencida','Overdue') : tr('Pendente','Pendiente','Pending'));
                 return `
                   <div class="payable-subrow">
                     <div>
-                      <strong>${inst.installment_number}/${p.installment_count}</strong> • <span>${h(inst.due_date)}</span>
+                      <strong>${inst.installment_number}/${p.installment_count}</strong> • <span>${h(localDay(inst.due_date))}</span>
                       <span class="payable-badge ${badgeClass}">${badgeLabel}</span>
                     </div>
                     <div class="payable-installment-action">
@@ -601,13 +602,13 @@ export class PayablesView {
       } else {
         bodyHtml = `
           <div class="payable-meta" style="display:flex;justify-content:space-between;">
-            <span>Conta Aberta / Fiado • Pago: ${h(money(paidVal, p.currency))}</span>
+            <span>${tr("Conta Aberta / Fiado • Pago","Cuenta abierta / Fiado • Pagado","Open tab • Paid")}: ${h(money(paidVal, p.currency))}</span>
             <span>${pct}%</span>
           </div>
           <div class="payable-progress-track"><div class="payable-progress-fill" style="width:${pct}%"></div></div>
           ${(p.payments || []).length ? `
             <details class="payable-details">
-              <summary>Histórico de abatimentos (${p.payments.length})</summary>
+              <summary>${tr("Histórico de abatimentos","Historial de pagos","Payment history")} (${p.payments.length})</summary>
               <div class="payable-sublist">
                 ${p.payments.map(pay => `
                   <div class="payable-subrow">
@@ -622,10 +623,10 @@ export class PayablesView {
       }
 
       const statusBadge = p.status === 'paid'
-        ? '<span class="payable-badge paid">Quitada</span>'
+        ? '<span class="payable-badge paid">'+tr("Quitada","Pagada","Paid")+'</span>'
         : p.has_overdue
-          ? '<span class="payable-badge overdue">Vencida</span>'
-          : '<span class="payable-badge pending">Em aberto</span>';
+          ? '<span class="payable-badge overdue">'+tr("Vencida","Vencida","Overdue")+'</span>'
+          : '<span class="payable-badge pending">'+tr("Em aberto","Pendiente","Open")+'</span>';
 
       return `
         <article class="payable-card${isPaidOrCancelled ? ' is-paid' : ''}" data-payable-id="${h(p.id)}">
@@ -635,7 +636,7 @@ export class PayablesView {
                 <h3 class="payable-title">${h(p.title)}</h3>
                 ${statusBadge}
               </div>
-              <div class="payable-meta">Venc.: ${h(p.due_date || '—')}${p.notes ? ' • ' + h(p.notes) : ''}</div>
+              <div class="payable-meta">${tr("Venc.:","Vence","Due")} ${h(localDay(p.due_date) || '—')}${p.notes ? ' • ' + h(p.notes) : ''}</div>
             </div>
             <div class="payable-amounts">
               <div class="payable-remaining sensitive-data">${h(money(p.remaining_amount, p.currency))}</div>

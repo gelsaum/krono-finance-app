@@ -42,3 +42,19 @@ self.addEventListener('fetch', event => {
 self.addEventListener('message', event => {
   if (event.data?.type === 'ACTIVATE_UPDATE') event.waitUntil(self.skipWaiting());
 });
+
+self.addEventListener('push',event=>{
+  const payload=event.data?.json()||{};
+  event.waitUntil(self.registration.showNotification('KRONO',{
+    body:payload.body||'KRONO',tag:'krono-reminders',icon:'./icons/icon-192.png'
+  }));
+});
+self.addEventListener('notificationclick',event=>{
+  event.notification.close();
+  event.waitUntil((async()=>{
+    const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    const tab=windows.find(w=>w.url.startsWith(self.registration.scope));
+    if(tab){await tab.focus();tab.postMessage('krono-reminders');}
+    else await self.clients.openWindow(self.registration.scope+'#reminders');
+  })());
+});

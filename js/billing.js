@@ -106,7 +106,7 @@ export const billingMethods={
     const rows=[];
     for(const item of this.fixedExpenses){
       for(const o of item.occurrences||[])if(o.period<=current)rows.push(this.occurrenceState(item,o,null,paymentMap));
-      if(futureDays>0&&!item.archived){let next=monthKey(addMonthsClamped(periodDate(current),1));for(let guard=0;next<=nextMonthEnd&&guard<24;guard++,next=monthKey(addMonthsClamped(periodDate(next),1)))rows.push({...item,period:next,template_id:item.id,paid:false,paidAmount:0,remaining:item.amount,virtual:true});}
+      if(futureDays>0&&!item.archived){let next=monthKey(addMonthsClamped(periodDate(current),1));for(let guard=0;next<=nextMonthEnd&&guard<48;guard++,next=monthKey(addMonthsClamped(periodDate(next),1)))rows.push({...item,period:next,template_id:item.id,paid:false,paidAmount:0,remaining:item.amount,virtual:true});}
     }
     return rows.map(row=>({...row,due:periodDate(row.period,row.due_day)})).sort((a,b)=>a.due-b.due);
   },

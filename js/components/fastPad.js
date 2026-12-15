@@ -7,7 +7,7 @@ import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
 import { escapeHtml, formatCurrency, formatTypingNumber } from '../utils/formatters.js';
 import { NLPParser } from '../nlp.js';
-import { t } from '../utils/i18n.js';
+import { tr, t } from '../utils/i18n.js';
 
 /**
  * Enables smooth mouse drag-to-scroll and horizontal mouse wheel on any container
@@ -419,7 +419,7 @@ export class FastPadController {
         const limit = acc.credit_limit || 0;
         const invoice = acc.invoice_amount || 0;
         const available = Math.max(0, limit - invoice);
-        pill.textContent = `${acc.name} • ${t('vaults.free')} ${formatCurrency(available, acc.default_currency)}`;
+        pill.textContent = store.settings.privacyMode?acc.name:`${acc.name} • ${t('vaults.free')} ${formatCurrency(available, acc.default_currency)}`;
       } else {
         pill.textContent = acc.name;
       }
@@ -498,10 +498,10 @@ export class FastPadController {
       .map(entry => entry.cat);
 
     const itemsHtml = sortedCategories.map(cat => `
-      <div class="category-item ${cat.id === this.selectedCategoryId ? 'active' : ''}" data-id="${escapeHtml(cat.id)}">
+      <button type="button" class="category-item ${cat.id === this.selectedCategoryId ? 'active' : ''}" data-id="${escapeHtml(cat.id)}">
         <span class="cat-icon">${escapeHtml(cat.icon)}</span>
         <span>${escapeHtml(cat.name)}</span>
-      </div>
+      </button>
     `).join('');
 
     container.innerHTML = itemsHtml;
@@ -536,9 +536,7 @@ export class FastPadController {
       amount_from: amount,
       asset_to: this.selectedCurrency,
       amount_to: amount,
-      category_id: this.txType === 'INCOME'
-        ? (store.categories.find(c => c.id === 'cat-salary')?.id || store.categories[0]?.id || null)
-        : (store.categories.find(c => c.id === this.selectedCategoryId)?.id || store.categories[0]?.id || null),
+      category_id: store.categories.find(c => c.id === this.selectedCategoryId)?.id || null,
       tags: [],
       note: this.noteText || (this.txType === 'INCOME' ? 'Receita' : 'Despesa')
     };
@@ -563,7 +561,7 @@ export class FastPadController {
 
     // Haptic & Success Toast
     if (navigator.vibrate) navigator.vibrate([30, 50, 30]);
-    this.app.showToast(`Lançamento de ${formatCurrency(amount, this.selectedCurrency)} salvo em < 1s!`, 'success');
+    this.app.showToast(tr('Lançamento salvo.','Movimiento guardado.','Entry saved.'), 'success');
   }
 
   processNLP(text) {

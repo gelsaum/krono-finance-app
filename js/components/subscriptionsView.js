@@ -1,3 +1,5 @@
+import {today} from '../planning.js';
+import {tr,localDay} from '../utils/i18n.js';
 /* ==========================================================================
    SUBSCRIPTIONS & RECURRING EXPENSES VIEW
    ========================================================================== */
@@ -34,20 +36,20 @@ export class SubscriptionsView {
         </div>
         <form id="subscription-form" class="enhance-form">
           <label class="form-group">
-            <span class="form-label">Nome *</span>
+            <span class="form-label" data-i18n="plan.name">Nome *</span>
             <input id="sub-name" type="text" class="form-input" required maxlength="80" placeholder="Ex: Netflix, Aluguel, Internet">
           </label>
           <div class="form-row">
             <label class="form-group">
-              <span class="form-label">Frequência</span>
+              <span class="form-label" data-i18n="plan.frequency">Frequência</span>
               <select id="sub-frequency" class="form-select">
-                <option value="monthly">Mensal</option>
-                <option value="weekly">Semanal</option>
-                <option value="yearly">Anual</option>
+                <option value="monthly" data-i18n="plan.monthly">Mensal</option>
+                <option value="weekly" data-i18n="plan.weekly">Semanal</option>
+                <option value="yearly" data-i18n="plan.yearly">Anual</option>
               </select>
             </label>
             <label class="form-group">
-              <span class="form-label">Moeda</span>
+              <span class="form-label" data-i18n="plan.currency">Moeda</span>
               <select id="sub-currency" class="form-select">
                 <option value="PYG">Guaraní (PYG)</option>
                 <option value="USD">Dólar (USD)</option>
@@ -57,24 +59,24 @@ export class SubscriptionsView {
           </div>
           <div class="form-row">
             <label class="form-group">
-              <span class="form-label">Valor *</span>
+              <span class="form-label" data-i18n="plan.value">Valor *</span>
               <input id="sub-amount" type="text" inputmode="decimal" class="form-input" required placeholder="Ex: 85.000 ou 12.99">
             </label>
             <label class="form-group">
-              <span class="form-label">Próxima Cobrança *</span>
+              <span class="form-label" data-i18n="plan.nextDate">Próxima Cobrança *</span>
               <input id="sub-next-due" type="date" class="form-input" required>
             </label>
           </div>
           <label class="form-group">
-            <span class="form-label">Conta ou Cartão Vinculado *</span>
+            <span class="form-label" data-i18n="plan.account">Conta ou Cartão Vinculado *</span>
             <select id="sub-account" class="form-select" required></select>
           </label>
           <label class="form-group">
-            <span class="form-label">Categoria (opcional)</span>
+            <span class="form-label" data-i18n="plan.category">Categoria (opcional)</span>
             <select id="sub-category" class="form-select"></select>
           </label>
-          <button type="submit" class="btn-primary">Salvar Assinatura</button>
-          <button type="button" id="sub-delete-btn" class="btn-danger-outline" hidden>🗑️ Excluir assinatura</button>
+          <button type="submit" class="btn-primary" data-i18n="plan.saveSubscription">Salvar Assinatura</button>
+          <button type="button" id="sub-delete-btn" class="btn-danger-outline" hidden data-i18n="plan.deleteSubscription">🗑️ Excluir assinatura</button>
         </form>
       </div>
     `);
@@ -151,14 +153,14 @@ export class SubscriptionsView {
     const sub = subId ? store.getSubscriptions().find(s => s.id === subId) : null;
     const activeAccs = store.accounts.filter(a => !a.archived);
     el('sub-account').innerHTML = activeAccs.map(a => `<option value="${h(a.id)}">${h(a.name)} (${h(a.default_currency)})</option>`).join('');
-    el('sub-category').innerHTML = '<option value="">Sem categoria</option>' + store.categories.map(c => `<option value="${h(c.id)}">${h(c.icon || '')} ${h(c.name)}</option>`).join('');
+    el('sub-category').innerHTML = "<option value=''>"+tr('Sem categoria','Sin categoría','No category')+"</option>" + store.categories.map(c => `<option value="${h(c.id)}">${h(c.icon || '')} ${h(c.name)}</option>`).join('');
 
-    el('sub-sheet-title').textContent = sub ? 'Editar Assinatura' : 'Nova Assinatura / Recorrência';
+    el('sub-sheet-title').textContent = sub ? tr('Editar Assinatura','Editar suscripción','Edit subscription') : tr('Nova Assinatura / Recorrência','Nueva suscripción','New subscription');
     el('sub-name').value = sub ? sub.name : '';
     el('sub-frequency').value = sub ? sub.frequency : 'monthly';
-    el('sub-currency').value = sub ? sub.currency : (store.settings.baseCurrency === 'USD' ? 'USD' : 'PYG');
+    el('sub-currency').value = sub ? sub.currency : (['USD','BRL'].includes(store.settings.baseCurrency)?store.settings.baseCurrency:'PYG');
     el('sub-amount').value = sub ? String(sub.amount) : '';
-    el('sub-next-due').value = sub ? sub.next_due_date : new Date().toISOString().slice(0, 10);
+    el('sub-next-due').value = sub ? sub.next_due_date : today(store);
     if (sub?.account_id) el('sub-account').value = sub.account_id;
     if (sub?.category_id) el('sub-category').value = sub.category_id;
     el('sub-delete-btn').hidden = !sub;
@@ -175,13 +177,13 @@ export class SubscriptionsView {
     if (summaryEl) {
       const byCurr = Object.entries(summary.monthly_by_currency);
       summaryEl.textContent = byCurr.length
-        ? `Mensal: ${byCurr.map(([c, v]) => money(v, c)).join(' • ')}`
-        : `Mensal: ${money(0, summary.currency)}`;
+        ? `${tr("Mensal","Mensual","Monthly")}: ${byCurr.map(([c, v]) => money(v, c)).join(' • ')}`
+        : `${tr("Mensal","Mensual","Monthly")}: ${money(0, summary.currency)}`;
     }
 
     const subs = store.getSubscriptions();
     if (!subs.length) {
-      listEl.innerHTML = '<p class="muted" style="font-size:0.8rem;padding:8px 0;">Nenhuma assinatura cadastrada ainda.</p>';
+      listEl.innerHTML = '<p class="muted">'+tr('Nenhuma assinatura cadastrada ainda.','No hay suscripciones.','No subscriptions yet.')+'</p>';
       return;
     }
 
@@ -194,17 +196,17 @@ export class SubscriptionsView {
           <div style="min-width:0;flex:1 1 160px;">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <strong>${h(s.name)}</strong>
-              <span class="payable-badge ${isPaused ? 'overdue' : 'pending'}">${h(FREQ_LABELS[s.frequency] || s.frequency)} • ${isPaused ? 'Pausada' : 'Ativa'}</span>
+              <span class="payable-badge ${isPaused ? 'overdue' : 'pending'}">${h(tr(FREQ_LABELS[s.frequency],{weekly:'Semanal',monthly:'Mensual',yearly:'Anual'}[s.frequency],s.frequency))} • ${isPaused ? tr('Pausada','Pausada','Paused') : tr('Ativa','Activa','Active')}</span>
             </div>
             <p class="muted" style="margin:2px 0 0;">
-              Próx.: ${h(s.next_due_date)} • ${h(acc ? acc.name : 'Sem conta')}
+              ${tr("Próx.","Próx.","Next")} ${h(localDay(s.next_due_date))} • ${h(acc ? acc.name : tr('Sem conta','Sin cuenta','No account'))}
             </p>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <strong class="sensitive-data" style="margin-right:4px;">${h(money(s.amount, s.currency))}</strong>
-            ${!isPaused ? `<button type="button" class="btn-secondary" data-sub-confirm="${h(s.id)}" data-due-date="${h(s.next_due_date)}">Confirmar</button>` : ''}
-            <button type="button" class="btn-secondary" data-sub-toggle="${h(s.id)}">${isPaused ? 'Reativar' : 'Pausar'}</button>
-            <button type="button" class="btn-secondary" data-sub-edit="${h(s.id)}">Editar</button>
+            ${!isPaused ? `<button type="button" class="btn-secondary" data-sub-confirm="${h(s.id)}" data-due-date="${h(s.next_due_date)}">${tr("Confirmar","Confirmar","Confirm")}</button>` : ''}
+            <button type="button" class="btn-secondary" data-sub-toggle="${h(s.id)}">${isPaused ? tr('Reativar','Reactivar','Resume') : tr('Pausar','Pausar','Pause')}</button>
+            <button type="button" class="btn-secondary" data-sub-edit="${h(s.id)}">${tr("Editar","Editar","Edit")}</button>
           </div>
         </div>
       `;

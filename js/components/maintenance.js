@@ -3,7 +3,7 @@ import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
 import { addMonthsClamped } from '../finance.js';
 import { escapeHtml as h, formatCurrency as money, formatTime, formatTimelineDate, monthKey, parseFlexibleNumber as num } from '../utils/formatters.js';
-import { getLanguage, getLocale, t } from '../utils/i18n.js';
+import { getLanguage, getLocale, tr, t } from '../utils/i18n.js';
 import { BUILTIN_BANK_PROFILES, getAllBankProfiles } from '../utils/bankProfiles.js';
 import { extractPdfStatement } from '../utils/pdfExtractor.js';
 import { guessCategoryId, parseStatementWithProfile, reconcileBatch } from '../utils/statementParser.js';
@@ -446,7 +446,12 @@ export class Maintenance {
   this.fixedId = id;
   this.fixedPeriod = period;
   const state = store.occurrenceState(item, occurrence);
-  el('fixed-payment-caption').textContent = `${item.name} • ${period} • Restante: ${money(state.remaining, occurrence.currency)}`;
+  const paymentSheet=el('fixed-payment-sheet');
+  paymentSheet.querySelector('h3').textContent=tr('Pagamento de despesa','Pago de gasto','Expense payment');
+  paymentSheet.querySelector('h4').textContent=tr('Pagamentos registrados','Pagos registrados','Recorded payments');
+  el('fixed-payment-amount').closest('label').querySelector('.form-label').textContent=tr('Valor na moeda da despesa','Importe en la moneda del gasto','Amount in expense currency');
+  el('fixed-payment-submit').textContent=tr('Registrar pagamento','Registrar pago','Record payment');
+  el('fixed-payment-caption').textContent = `${item.name} • ${period} • ${tr("Restante","Restante","Remaining")}: ${money(state.remaining, occurrence.currency)}`;
 
   const accounts = store.getFixedPaymentAccounts().map(account => [account.id, `${account.name} · ${account.default_currency}`]);
   const savedId = item.payment_account_id || '';
@@ -467,7 +472,7 @@ export class Maintenance {
   el('fixed-payments-list').innerHTML = state.paymentIds.map(paymentId => {
    const tx = store.transactions.find(transaction => transaction.id === paymentId);
    if (!tx) return '';
-   return `<article class="enhance-row"><div>${h(money(store.fixedPaymentValue(tx, occurrence), occurrence.currency))}<p class="muted">${new Date(tx.tx_date).toLocaleDateString('pt-BR')}</p></div><button type="button" class="btn-secondary" data-delete-fixed-payment="${h(paymentId)}">Excluir pagamento</button></article>`;
+   return `<article class="enhance-row"><div>${h(money(store.fixedPaymentValue(tx, occurrence), occurrence.currency))}<p class="muted">${new Date(tx.tx_date).toLocaleDateString('pt-BR')}</p></div><button type="button" class="btn-secondary" data-delete-fixed-payment="${h(paymentId)}">${tr("Excluir pagamento","Eliminar pago","Delete payment")}</button></article>`;
   }).join('') + (occurrence.legacy_paid_amount > 0
    ? '<p class="muted">Pagamento legado sem lançamento vinculado: ' + h(money(occurrence.legacy_paid_amount, occurrence.currency)) + '</p>' : '');
   this.app.modals.openSheet('fixed-payment-sheet');

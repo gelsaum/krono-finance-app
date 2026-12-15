@@ -1,3 +1,4 @@
+import {reserves,today,dayKey} from '../planning.js';
 /* ==========================================================================
    DASHBOARD & SAFE-TO-SPEND VIEW (DASHBOARDVIEW.JS)
    Section 2.3 of Architecture: Real-time Safe-to-Spend & Fixed Expenses
@@ -6,8 +7,8 @@
 import { store } from '../store.js';
 import { ratesEngine, MARKET_TICKERS } from '../rates.js';
 import { escapeHtml, formatCurrency, formatPercent } from '../utils/formatters.js';
-import { calculateSavingsRate } from '../finance.js';
-import { t } from '../utils/i18n.js';
+
+import { t, tr, localDay } from '../utils/i18n.js';
 
 export class DashboardView {
   constructor(app) {
@@ -87,14 +88,6 @@ export class DashboardView {
       });
     }
 
-    // Manage Fixed Expenses click on Safe-Spend hero card
-    const manageHeroBtn = document.getElementById('manage-fixed-hero-btn');
-    if (manageHeroBtn) {
-      manageHeroBtn.addEventListener('click', () => {
-        this.app.openAddFixedExpenseModal();
-      });
-    }
-
     // Refresh Rates button in Hero Card
     const refreshHeroBtn = document.getElementById('refresh-rates-hero-btn');
     if (refreshHeroBtn) {
@@ -111,7 +104,8 @@ export class DashboardView {
     if (liquidityCheckbox) {
       liquidityCheckbox.checked = Boolean(store.settings.includeCryptoHold);
     }
-    const occurrences = store.getFixedOccurrences();
+    const now = new Date(today(store)+'T12:00:00');
+
 
     // 1. Calculate Safe-to-Spend
     let saldoFiat = 0;
@@ -122,6 +116,7 @@ export class DashboardView {
     const debtSide = baseCurr === 'PYG' ? 'sell' : 'mid';
 
     store.accounts.forEach(acc => {
+      if (acc.archived) return;
       if (acc.type === 'FIAT_BANK' || acc.type === 'CASH') {
         if (acc.include_in_daily_balance === false) return;
         if (acc.balances) {
@@ -133,20 +128,23 @@ export class DashboardView {
         if (acc.balances?.USDT) {
           saldoUsdt += ratesEngine.convert(acc.balances.USDT, 'USDT', baseCurr, assetSide);
         }
-      } else if (acc.type === 'CREDIT_CARD') {
-        cardDebt += ratesEngine.convert(acc.invoice_amount || 0, acc.default_currency, baseCurr, debtSide);
       }
     });
-
-    const fixedPending = occurrences.reduce((sum, o) => sum + ratesEngine.convert(o.remaining, o.currency, baseCurr), 0);
-    const balanceAfterReservations=(saldoFiat+saldoUsdt)-fixedPending-cardDebt;
+    const allCards = this.app?.planner?.allCards ?? true;
+    const sums=reserves(store,now,allCards);
+    cardDebt=sums.card;
+    const fixedPending=sums.fixed;
+    const other=document.getElementById('other-commitments');
+    if(other)other.textContent='-'+formatCurrency(sums.bill+ sums.sub,baseCurr);
+    const balanceAfterReservations=saldoFiat+saldoUsdt-fixedPending-cardDebt-sums.bill-sums.sub;
+    this.available=balanceAfterReservations;
     const safeToSpend = Math.max(0,balanceAfterReservations);
-    const shortfall=document.getElementById('safe-spend-shortfall');if(shortfall)shortfall.textContent=balanceAfterReservations<0?'Faltam '+formatCurrency(-balanceAfterReservations,baseCurr)+' para cobrir as reservas.':'';
+    const shortfall=document.getElementById('safe-spend-shortfall');if(shortfall)shortfall.textContent=balanceAfterReservations<0?tr('Faltam ','Faltan ','Shortfall ')+formatCurrency(-balanceAfterReservations,baseCurr):'';
     const cardEl = document.getElementById('safe-spend-breakdown-cards');
     if (cardEl) cardEl.textContent = '-' + formatCurrency(cardDebt, baseCurr);
 
     // Calculate days remaining in the current month
-    const now = new Date();
+
     const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
     const daysRemaining = Math.max(1, lastDayOfMonth - now.getDate() + 1);
     const dailyAllowance = safeToSpend / daysRemaining;
@@ -181,34 +179,16 @@ export class DashboardView {
       heroIcon.classList.toggle('spinning', ratesEngine.isFetching);
     }
     if (heroLabel) {
-      heroLabel.textContent = ratesEngine.isFetching ? 'Atualizando...' : 'Atualizar';
+      heroLabel.textContent = ratesEngine.isFetching ? '…' : t('dash.refresh');
     }
 
     // 3. Calculate Monthly Summary (Entradas, Saídas, Savings Rate %)
     const period = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     const monthly = store.monthSummary(period, baseCurr);
-    const monthlyIncome = monthly.income;
-    const monthlyExpense = monthly.expense;
-
-    const savingsRate = calculateSavingsRate(monthlyIncome, monthlyExpense);
-
-    const metricIncomeEl = document.getElementById('metric-income-val');
-    if (metricIncomeEl) metricIncomeEl.textContent = formatCurrency(monthlyIncome, baseCurr);
-
-    const metricExpenseEl = document.getElementById('metric-expense-val');
-    if (metricExpenseEl) metricExpenseEl.textContent = formatCurrency(monthlyExpense, baseCurr);
-
-    const metricSavingsEl = document.getElementById('metric-savings-val');
-    if (metricSavingsEl) metricSavingsEl.textContent = `${savingsRate}%`;
-
-    // 4. Render Fixed Expenses Section
-    this.renderFixedExpenses(baseCurr, occurrences, fixedPending);
-
     // 5. Render Top 5 Categories
     this.renderTopCategories(baseCurr, monthly);
 
-    // 6. Render Market Ticker
-    this.renderMarketTicker();
+
 
     return { period, currency: baseCurr, summary: monthly };
   }
@@ -224,7 +204,7 @@ export class DashboardView {
       : occurrences.reduce((sum, o) => sum + ratesEngine.convert(o.remaining, o.currency, baseCurr), 0);
 
     if (summaryPill) {
-      summaryPill.textContent = `Pendente: ${formatCurrency(pendingTotal, baseCurr)}`;
+      summaryPill.textContent = `${tr("Pendente","Pendiente","Pending")}: ${formatCurrency(pendingTotal, baseCurr)}`;
     }
 
     if (!store.fixedExpenses || store.fixedExpenses.length === 0) {
@@ -259,10 +239,10 @@ export class DashboardView {
             <div class="fixed-item-info">
               <div class="fixed-name">${escapeHtml(icon)} ${escapeHtml(item.name)}</div>
               <div class="fixed-meta">
-                <span>${escapeHtml(item.period)} • Vence dia ${escapeHtml(item.due_day)}</span>
+                <span>${tr("Vence","Vence","Due")} ${localDay(dayKey(item.due))}</span>
                 <span>•</span>
                 <span style="color: ${item.paid ? 'var(--emerald-neon)' : 'var(--amber-neon)'}; font-weight: 600;">
-                  ${item.paid ? '✓ Pago' : (item.paidAmount>0?'◐ Parcial':'⏳ Pendente')}
+                  ${item.paid ? tr('✓ Pago','✓ Pagado','✓ Paid') : (item.paidAmount>0?tr('◐ Parcial','◐ Parcial','◐ Partial'):tr('⏳ Pendente','⏳ Pendiente','⏳ Pending'))}
                 </span>
               </div>
               ${accountId ? `<div class="fixed-meta fixed-payment-account-name">${escapeHtml(accountName ? t('fixed.default_account_name', { account: accountName }) : t('fixed.default_account_unavailable'))}</div>` : ''}
@@ -271,7 +251,7 @@ export class DashboardView {
 
           <div class="fixed-item-right">
             <div style="text-align: right;">
-              <div class="fixed-amount sensitive-data">${item.paid?'Pago: ': 'Restante: '}${escapeHtml(formatCurrency(item.paid?item.amount:item.remaining, item.currency))}</div>
+              <div class="fixed-amount sensitive-data">${item.paid?tr('Pago: ','Pagado: ','Paid: '): tr('Restante: ','Restante: ','Left: ')}${escapeHtml(formatCurrency(item.paid?item.amount:item.remaining, item.currency))}</div>
               ${item.currency !== baseCurr ? `
                 <div style="font-size: 0.68rem; color: var(--text-muted); font-family: var(--font-mono);">≈ ${escapeHtml(formatCurrency(baseVal, baseCurr))}</div>
               ` : ''}
@@ -291,6 +271,7 @@ export class DashboardView {
     let categoryTotals = monthlySummary?.categories;
     if (!categoryTotals) {
       categoryTotals = Object.create(null);
+
       const now = new Date();
       const currentMonth = now.getMonth();
       const currentYear = now.getFullYear();
@@ -353,7 +334,7 @@ export class DashboardView {
         <div class="ticker-item">
           <span class="ticker-asset">${item.asset}</span>
           <span class="ticker-price">$${item.priceUsd.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
-          <span class="ticker-change ${Number.isFinite(item.change24h) ? (isUp ? 'up' : 'down') : ''}">${Number.isFinite(item.change24h) ? formatPercent(item.change24h) : '24h indisponível'}</span>
+          <span class="ticker-change ${Number.isFinite(item.change24h) ? (isUp ? 'up' : 'down') : ''}">${Number.isFinite(item.change24h) ? formatPercent(item.change24h) : tr('24h indisponível','24h no disponible','24h unavailable')}</span>
         </div>
       `;
     }).join('');

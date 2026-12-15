@@ -397,7 +397,7 @@ export class VaultsView {
                   ${acc.archived ? `<span class="account-type-tag">${escapeHtml(t('vaults.archived'))}</span>` : ''}
                 </div>
                 <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 3px;">
-                  ${escapeHtml(t('vaults.total_limit'))} <strong style="color: var(--text-secondary);">${escapeHtml(formatCurrency(limit, acc.default_currency))}</strong>
+                  ${escapeHtml(t('vaults.total_limit'))} <strong class="sensitive-data" style="color: var(--text-secondary);">${escapeHtml(formatCurrency(limit, acc.default_currency))}</strong>
                 </div>
               </div>
             </div>

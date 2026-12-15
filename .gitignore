@@ -8,3 +8,6 @@ dist/
 graphify-out/
 qa-screenshots/
 *.pdf
+
+.krono-vapid.json*
+*.push.json*

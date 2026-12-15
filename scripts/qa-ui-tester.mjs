@@ -266,6 +266,7 @@ async function main() {
     await page.fill('#timeline-search-input', 'Café Teste QA');
     await page.waitForTimeout(250);
     const foundTestCard = await page.locator('.tx-card').count();
+    await page.locator('.tx-card .tx-menu summary').first().click();
     await page.locator('.tx-card .tx-btn-mini.delete').first().click();
     await page.waitForTimeout(150);
     const afterDeleteCount = await page.locator('.tx-card').count();
@@ -275,6 +276,8 @@ async function main() {
 
     await page.click('.nav-item[data-tab="dashboard"]');
     await page.waitForTimeout(150);
+    await page.click('.nav-item[data-tab="payables"]');
+    await page.click('[data-plan="fixed"]');
     const firstCb = page.locator('.fixed-checkbox').first();
     await firstCb.click();
     await page.waitForTimeout(150);
@@ -308,6 +311,33 @@ async function main() {
     const selectedCurrency = await page.textContent('#visor-currency-label');
     record('Moedas', 'Seletor usa as moedas da conta escolhida e preserva carteiras multimoeda',
       bankCurrencies.join() === 'PYG' && cashCurrencies.join() === 'BRL,USD' && selectedCurrency === 'USD');
+
+    await page.click('.tx-type-btn[data-type="INCOME"]');
+    await page.click('.category-item[data-id="cat-transport"]');
+    await page.click('.keypad-btn[data-key="7"]');
+    await page.fill('#fastpad-note-input','Receita QA');
+    await page.click('#fastpad-submit-btn');
+    await page.click('.nav-item[data-tab="timeline"]');
+    await page.fill('#timeline-search-input','Receita QA');
+    await page.waitForTimeout(250);
+    record('Receita','Preserva a categoria escolhida',await page.locator('.tx-category-name').first().innerText()==='Transporte');
+    await page.click('.nav-item[data-tab="dashboard"]');
+    await page.click('#can-buy');
+    await page.selectOption('#sim-card',{index:1});
+    await page.fill('#sim-price','320');
+    await page.selectOption('#sim-count','4');
+    record('Simulação','Quatro parcelas e mês de fechamento',await page.locator('#sim-output .sim-line b').count()>=4);
+    await page.click('#purchase-sim .sheet-close-btn');
+    await page.click('.nav-item[data-tab="payables"]');
+    await page.click('[data-plan="calendar"]');
+    await page.click('[data-move="1"]');
+    record('Agenda','Calendário navegável',await page.locator('.plan-grid button').count()>=28);
+    await page.click('[data-plan="fixed"]');
+    await page.click('.fixed-details-btn');
+    record('Fixas','Pagamento acessível pela agenda',await page.locator('#fixed-payment-sheet').isVisible());
+    await page.click('#fixed-payment-sheet .sheet-close-btn');
+    await page.click('#privacy-toggle-btn');
+    record('Privacidade','Oculta a soma das fixas',await page.locator('#fixed-expenses-summary-pill').evaluate(n=>getComputedStyle(n).filter.includes('blur')));
 
     console.log('\n=== KRONO UI/UX QA SCORECARD ===');
     let failed = 0;

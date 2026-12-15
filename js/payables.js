@@ -1,3 +1,4 @@
+import {getZonedDateTimeParts} from './utils/zonedDate.js';
 /* ==========================================================================
    PAYABLES & INSTALLMENT AGREEMENTS (CONTAS A PAGAR / CREDIÁRIO)
    ========================================================================== */
@@ -7,7 +8,7 @@ import { generateUUID, monthKey } from './utils/formatters.js';
 import { addMonthsToDateOnly, roundForAsset, splitAmount } from './finance.js';
 
 function todayIsoDate() {
-  return new Date().toISOString().slice(0, 10);
+  return getZonedDateTimeParts().dateStr;
 }
 
 function normalizeDueDate(raw) {
@@ -20,7 +21,7 @@ function normalizeDueDate(raw) {
 
 export const payableMethods = {
   getPayables({ status = null, type = null } = {}) {
-    const today = todayIsoDate();
+    const today = getZonedDateTimeParts(new Date(),this.notificationSettings?.timezone).dateStr;
     const list = Array.isArray(this.payables) ? this.payables : [];
     const enriched = list.map(p => {
       const installments = (p.installments || []).map(inst => {
@@ -54,9 +55,10 @@ export const payableMethods = {
   getPayablesSummary(currency = null) {
     const baseCurr = currency || this.settings?.baseCurrency || 'PYG';
     const items = this.getPayables();
-    const currentMonth = monthKey(new Date());
-    const today = todayIsoDate();
 
+    const today = getZonedDateTimeParts(new Date(),this.notificationSettings?.timezone).dateStr;
+
+    const currentMonth=today.slice(0,7);
     let totalOpen = 0;
     let dueThisMonth = 0;
     let overdueTotal = 0;

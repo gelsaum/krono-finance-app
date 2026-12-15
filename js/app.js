@@ -3,6 +3,7 @@
    Zero-Friction Financial App (Fiat + Cripto)
    ========================================================================== */
 
+import { Planner } from './components/planner.js';
 import { store } from './store.js';
 import { ratesEngine } from './rates.js';
 import { FastPadController } from './components/fastPad.js';
@@ -42,6 +43,7 @@ class App {
 
     this.enhancements = new Enhancements(this);
     this.maintenance = new Maintenance(this);
+    this.planner = new Planner(this);
 
     // 3. Bind Global Navigation, Top Bar, Language Switcher & Lock Screen
     this.bindViewportLock();
@@ -79,6 +81,8 @@ class App {
     void store.initIndexedDB().then(() => {
       if (!initiallyProtected && store.isAuthRequired()) this.lockApp();
       this.localSync = new LocalSyncClient(this);
+      this.notificationsCenter.runEvaluation();
+      this.notificationsCenter.openRequested();
     });
     window.addEventListener('online', () => this.updateOfflineSyncIndicator());
     window.addEventListener('offline', () => this.updateOfflineSyncIndicator());
@@ -150,6 +154,7 @@ class App {
 
   switchTab(tabId) {
     this.currentTab = tabId;
+    document.querySelector('.main-content').scrollTop=0;
 
     // Update bottom nav buttons
     document.querySelectorAll('.nav-item').forEach(btn => {
@@ -189,7 +194,7 @@ class App {
 
     if (headerIcon) headerIcon.classList.remove('spinning');
     if (heroIcon) heroIcon.classList.remove('spinning');
-    if (heroLabel) heroLabel.textContent = 'Atualizar';
+    if (heroLabel) heroLabel.textContent = t('dash.refresh');
 
     if (manual) {
       if (updated) {
@@ -210,14 +215,16 @@ class App {
       this.fastPad.render();
     } else if (this.currentTab === 'vaults') {
       this.vaultsView.render();
+      this.dashboardView.renderMarketTicker();
     } else if (this.currentTab === 'dashboard') {
       const cached = this.dashboardView.render();
       this.enhancements?.renderReports(cached);
-      this.subscriptionsView?.render();
+
     } else if (this.currentTab === 'timeline') {
       this.timelineView.render();
     } else if (this.currentTab === 'payables') {
       this.payablesView.render();
+      this.planner.renderAgenda();
     }
   }
 
@@ -275,6 +282,8 @@ class App {
     const lockScreen = document.getElementById('lock-screen');
     if (lockScreen) lockScreen.classList.add('hide');
     void this.localSync?.init();
+    this.notificationsCenter.runEvaluation();
+    this.notificationsCenter.openRequested();
     this.showToast('Acesso desbloqueado com sucesso!', 'info');
   }
 
@@ -397,7 +406,7 @@ class App {
         } else if (e.key === 'Backspace') {
           e.preventDefault();
           this.fastPad.handleKeyPress('BACKSPACE');
-        } else if (e.key === 'Enter') {
+        } else if (e.key === 'Enter' && active?.tagName!=='BUTTON') {
           e.preventDefault();
           this.fastPad.submitTransaction();
         }
@@ -420,6 +429,8 @@ class App {
       btn.classList.toggle('active', btn.dataset.lang === lang);
     });
     applyTranslations(document);
+    this.planner.labels();
+    this.timelineView.renderState();
     this.fastPad?.setTxTypeLabel?.();
     this.refreshCurrentView();
     this.maintenance?.renderReminder?.();
@@ -465,6 +476,7 @@ class App {
     iconEl.style.fontWeight = '800';
     iconEl.textContent = icon;
     const messageEl = document.createElement('span');
+    if(/Gs\.|\$|[0-9]+ [A-Z]{3}/.test(message))messageEl.className='sensitive-data';
     messageEl.textContent = message;
     toast.append(iconEl, messageEl);
     if(options.action) { const btn=document.createElement('button');btn.type='button';btn.className='toast-action';btn.textContent=options.label||'Desfazer';btn.onclick=()=>{try{options.action();toast.remove()}catch(error){this.showToast(error.message,'error')}};toast.append(btn); }

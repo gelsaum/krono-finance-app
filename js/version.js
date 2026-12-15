@@ -1,9 +1,21 @@
-export const APP_VERSION = '1.9.1';
+export const APP_VERSION = '2.0.0';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
   {
    version: APP_VERSION,
+   date: '2026-12-15',
+   title: 'Agenda financeira e simulador Posso comprar?',
+   items: [
+    'Consulte vencimentos, contas, parcelas, despesas fixas e assinaturas na Agenda. Revise possíveis recorrências antes de cadastrá-las.',
+    'No Saldo Livre, escolha entre reservar as faturas do mês e a dívida total dos cartões. A conta inclui fiados e assinaturas pendentes.',
+    'Simule compras em até 36 parcelas sem criar lançamentos. O cálculo considera os compromissos conhecidos e exclui juros e receitas futuras.',
+    'Veja movimentos realizados e previstos separadamente no Extrato. Corrigimos categorias de receitas, datas de vencimento, traduções e valores visíveis no modo privacidade.',
+    'Limpe a central e ative avisos com o app fechado. Essa opção requer o servidor KRONO atualizado, sincronização, HTTPS e permissão no dispositivo.'
+   ]
+  },
+  {
+   version: '1.9.1',
    date: '2026-12-11',
    title: 'Cadastros mais visíveis e conta padrão para despesas fixas',
    items: [
@@ -181,6 +193,18 @@ const RELEASE_NOTES_BY_LANG = {
  es: [
   {
    version: APP_VERSION,
+   date: '2026-12-15',
+   title: 'Agenda financiera y simulador de compras',
+   items: [
+    'Consulta vencimientos, cuentas, cuotas, gastos fijos y suscripciones en la Agenda. Revisa posibles pagos recurrentes antes de guardarlos.',
+    'En Saldo libre, reserva las facturas del mes o toda la deuda de las tarjetas. El cálculo incluye fiados y suscripciones pendientes.',
+    'Simula compras en hasta 36 cuotas sin registrar movimientos. El cálculo considera los compromisos conocidos y excluye intereses e ingresos futuros.',
+    'Consulta movimientos realizados y previstos por separado. Corregimos las categorías de ingresos, las fechas de vencimiento, las traducciones y los importes visibles en modo privado.',
+    'Vacía el centro de avisos y activa notificaciones con la aplicación cerrada. Esta opción requiere el servidor KRONO actualizado, sincronización, HTTPS y permiso en el dispositivo.'
+   ]
+  },
+  {
+   version: '1.9.1',
    date: '2026-12-11',
    title: 'Altas más visibles y cuenta predeterminada para gastos fijos',
    items: [
@@ -353,6 +377,18 @@ const RELEASE_NOTES_BY_LANG = {
  en: [
   {
    version: APP_VERSION,
+   date: '2026-12-15',
+   title: 'Financial calendar and purchase simulator',
+   items: [
+    'Review upcoming bills, installments, fixed expenses and subscriptions in Calendar. Check suggested recurring expenses before saving them.',
+    'Reserve this month’s card statements or all card debt in Available. The calculation includes unpaid tabs and subscriptions.',
+    'Simulate purchases in up to 36 installments without recording transactions. The estimate accounts for known commitments and excludes interest and future income.',
+    'View recorded and upcoming entries separately in History. We fixed income categories, due dates, translations and amounts visible in privacy mode.',
+    'Clear the reminder center and enable alerts while the app is closed. This option requires the updated KRONO server, sync, HTTPS and device permission.'
+   ]
+  },
+  {
+   version: '1.9.1',
    date: '2026-12-11',
    title: 'Easier-to-find add buttons and default accounts for fixed expenses',
    items: [

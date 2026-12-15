@@ -71,7 +71,8 @@ export function validateBackup(data) {
     || optionalText(data.notificationSettings.timezone) === false)) return false;
   if (data.notifications != null && (!Array.isArray(data.notifications) || !unique(data.notifications)
     || !data.notifications.every(n => text(n.type) && ['due_soon', 'overdue', 'daily_entry', 'test'].includes(n.type)
-      && text(n.title) && text(n.body) && optionalText(n.idempotency_key) && optionalText(n.read_at) && text(n.created_at)))) return false;
+      && text(n.title) && text(n.body) && optionalText(n.idempotency_key) && optionalText(n.read_at)
+      && optionalText(n.dismissed_at) && text(n.created_at)))) return false;
   if (data.subscriptions != null && (!Array.isArray(data.subscriptions) || !unique(data.subscriptions)
     || !data.subscriptions.every(s => text(s.name) && ['weekly', 'monthly', 'yearly'].includes(s.frequency)
       && number(s.amount) && s.amount > 0 && currency(s.currency)

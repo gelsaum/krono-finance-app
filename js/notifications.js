@@ -1,3 +1,6 @@
+import {getZonedDateTimeParts} from './utils/zonedDate.js';
+import {agenda,dayKey} from './planning.js';
+export {getZonedDateTimeParts};
 /* ==========================================================================
    NOTIFICATIONS & REMINDERS ENGINE (OPT-IN, IDEMPOTENT & TIMEZONE-AWARE)
    ========================================================================== */
@@ -13,36 +16,6 @@ export const DEFAULT_NOTIFICATION_SETTINGS = {
   push_subscription: null
 };
 
-export function getZonedDateTimeParts(date = new Date(), timeZone = 'America/Asuncion') {
-  const safeDate = date instanceof Date ? date : new Date(date);
-  let tz = timeZone || 'America/Asuncion';
-  try {
-    new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(safeDate);
-  } catch {
-    tz = 'America/Asuncion';
-  }
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false
-  }).formatToParts(safeDate);
-
-  const map = {};
-  for (const p of parts) {
-    if (p.type !== 'literal') map[p.type] = p.value;
-  }
-  const hour = map.hour === '24' ? '00' : (map.hour || '00');
-  return {
-    dateStr: `${map.year}-${map.month}-${map.day}`,
-    timeStr: `${hour}:${map.minute || '00'}`,
-    timezone: tz
-  };
-}
-
 function diffDaysIso(targetDateStr, currentDateStr) {
   const t = Date.parse(`${targetDateStr}T12:00:00Z`);
   const c = Date.parse(`${currentDateStr}T12:00:00Z`);
@@ -51,12 +24,17 @@ function diffDaysIso(targetDateStr, currentDateStr) {
 }
 
 export async function deliverBrowserNotification(notification) {
-  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+  if (globalThis.isSecureContext === false || typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+  let readinessTimeout;
   try {
-    if (typeof navigator !== 'undefined' && navigator.serviceWorker?.ready) {
-      const reg = await navigator.serviceWorker.ready;
-      if (reg?.showNotification) {
-        await reg.showNotification(notification.title, {
+    const worker = globalThis.navigator?.serviceWorker;
+    if (worker?.ready) {
+      const registration = await Promise.race([
+        worker.ready,
+        new Promise(resolve => { readinessTimeout = setTimeout(resolve, 1500); })
+      ]);
+      if (registration?.showNotification) {
+        await registration.showNotification(notification.title, {
           body: notification.body,
           icon: './icons/icon-192.png',
           tag: notification.idempotency_key || notification.id
@@ -71,6 +49,8 @@ export async function deliverBrowserNotification(notification) {
     return true;
   } catch {
     return false;
+  } finally {
+    clearTimeout(readinessTimeout);
   }
 }
 
@@ -113,8 +93,23 @@ export const notificationMethods = {
 
   getNotifications({ unreadOnly = false, limit = 50 } = {}) {
     const list = Array.isArray(this.notifications) ? this.notifications : [];
-    const filtered = unreadOnly ? list.filter(n => !n.read_at) : list;
-    return filtered.slice(0, limit);
+    const seen=new Set();
+    const open=new Map((this.getPayables?.({status:'open'})||[]).map(p=>[p.id,p]));
+    return list.filter(n=>{
+      if(n.dismissed_at)return false;
+      if(n.agenda_key){
+        if(seen.has(n.agenda_key))return false;
+        seen.add(n.agenda_key);
+      }
+      if(n.payable_id){
+        const p=open.get(n.payable_id);
+        if(!p || (n.installment_id&&!p.installments.some(i=>i.id===n.installment_id&&i.status==='pending')))return false;
+        const key=n.payable_id+'|'+(n.installment_id||'');
+        if(seen.has(key))return false;
+        seen.add(key);
+      }
+      return !unreadOnly||!n.read_at;
+    }).slice(0,limit);
   },
 
   addNotification({ type, title, body, payable_id = null, installment_id = null, idempotency_key = null }, { skipSave = false } = {}) {
@@ -133,9 +128,13 @@ export const notificationMethods = {
       read_at: null,
       created_at: new Date().toISOString()
     };
+    if(payable_id){
+      this.notifications=this.notifications.filter(n=>n.payable_id!==payable_id||n.installment_id!==installment_id);
+    }
     this.notifications.unshift(entry);
     if (this.notifications.length > 100) {
-      this.notifications = this.notifications.slice(0, 100);
+      // Preserve active reminder keys even when the agenda has over 100 items.
+      this.notifications=this.notifications.filter((n,i)=>i<100||n.agenda_key);
     }
     if (!skipSave) this.save();
     return entry;
@@ -143,7 +142,7 @@ export const notificationMethods = {
 
   markNotificationRead(id) {
     if (!Array.isArray(this.notifications)) return false;
-    const item = this.notifications.find(n => n.id === id);
+    const item = this.notifications.find(n => n.id === id && !n.dismissed_at);
     if (!item) return false;
     if (!item.read_at) {
       item.read_at = new Date().toISOString();
@@ -157,7 +156,7 @@ export const notificationMethods = {
     const now = new Date().toISOString();
     let count = 0;
     for (const n of this.notifications) {
-      if (!n.read_at) {
+      if (!n.dismissed_at && !n.read_at) {
         n.read_at = now;
         count++;
       }
@@ -166,67 +165,52 @@ export const notificationMethods = {
     return count;
   },
 
+  clearNotifications() {
+    const dismissedAt = new Date().toISOString();
+    const visible = this.getNotifications({ limit: Infinity });
+    for (const notification of this.notifications || []) if(!notification.dismissed_at)notification.dismissed_at = dismissedAt;
+    if (visible.length) this.save();
+    return visible.length;
+  },
+
   evaluateNotifications(now = new Date()) {
     const settings = this.getNotificationSettings();
     const { dateStr, timeStr } = getZonedDateTimeParts(now, settings.timezone);
     const created = [];
+    let changed=false;
 
     if (settings.due_reminder_enabled && typeof this.getPayables === 'function') {
-      const openPayables = this.getPayables({ status: 'open' });
-      for (const p of openPayables) {
-        if (p.status === 'paid' || p.status === 'cancelled') continue;
-
-        if (p.type === 'installment' && Array.isArray(p.installments)) {
-          for (const inst of p.installments) {
-            if (inst.status !== 'pending' || !inst.due_date) continue;
-            const diff = diffDaysIso(inst.due_date, dateStr);
-            if (diff === null) continue;
-            if (diff < 0) {
-              const added = this.addNotification({
-                type: 'overdue',
-                title: `Parcela vencida: ${p.title}`,
-                body: `Parcela ${inst.installment_number}/${p.installment_count} (${inst.amount} ${p.currency}) venceu em ${inst.due_date}.`,
-                payable_id: p.id,
-                installment_id: inst.id,
-                idempotency_key: `overdue:${p.id}:${inst.id}:${dateStr}`
-              }, { skipSave: true });
-              if (added) created.push(added);
-            } else if (settings.due_days_before.includes(diff)) {
-              const when = diff === 0 ? 'vence hoje' : `vence em ${diff} dia(s)`;
-              const added = this.addNotification({
-                type: 'due_soon',
-                title: `Lembrete de vencimento: ${p.title}`,
-                body: `Parcela ${inst.installment_number}/${p.installment_count} (${inst.amount} ${p.currency}) ${when} (${inst.due_date}).`,
-                payable_id: p.id,
-                installment_id: inst.id,
-                idempotency_key: `due:${p.id}:${inst.id}:${diff}:${dateStr}`
-              }, { skipSave: true });
-              if (added) created.push(added);
-            }
-          }
-        } else if (p.remaining_amount > 0 && p.due_date) {
-          const diff = diffDaysIso(p.due_date, dateStr);
-          if (diff === null) continue;
-          if (diff < 0) {
-            const added = this.addNotification({
-              type: 'overdue',
-              title: `Conta vencida: ${p.title}`,
-              body: `Saldo em aberto de ${p.remaining_amount} ${p.currency} venceu em ${p.due_date}.`,
-              payable_id: p.id,
-              idempotency_key: `overdue:${p.id}:open:${dateStr}`
-            }, { skipSave: true });
-            if (added) created.push(added);
-          } else if (settings.due_days_before.includes(diff)) {
-            const when = diff === 0 ? 'vence hoje' : `vence em ${diff} dia(s)`;
-            const added = this.addNotification({
-              type: 'due_soon',
-              title: `Lembrete de vencimento: ${p.title}`,
-              body: `Conta aberta (${p.remaining_amount} ${p.currency}) ${when} (${p.due_date}).`,
-              payable_id: p.id,
-              idempotency_key: `due:${p.id}:open:${diff}:${dateStr}`
-            }, { skipSave: true });
-            if (added) created.push(added);
-          }
+      const start=new Date(dateStr+'T12:00:00');
+      const end=new Date(start);
+      end.setDate(end.getDate()+Math.max(0,...settings.due_days_before));
+      const pending=agenda(this,start,dayKey(end)).filter(r=>r.kind!=='income');
+      const active=new Set();
+      for(const r of pending){
+        const diff=diffDaysIso(r.date,dateStr);
+        const key=JSON.stringify([r.kind,r.id,r.part||'',r.date]);
+        active.add(key);
+        if(diff===null || (diff>=0&&!settings.due_days_before.includes(diff)))continue;
+        const overdue=diff<0;
+        const type=overdue?'overdue':'due_soon';
+        const when=overdue?'em atraso':diff===0?'vence hoje':'vence em '+diff+' dia(s)';
+        const added=this.addNotification({
+          type,title:r.name,body:`${r.amount} ${r.currency} • ${when} (${r.date}).`,
+          payable_id:r.kind==='bill'?r.id:null, installment_id:r.part||null,
+          idempotency_key:type+':'+key+(overdue?'':':'+dateStr)
+        },{skipSave:true});
+        if(added){
+          this.notifications=this.notifications.filter(n=>n.agenda_key!==key);
+          added.agenda_key=key;
+          added.due_date=r.date;
+          added.agenda_kind=r.kind;
+          created.push(added);
+        }
+      }
+      for(const n of this.notifications||[]){
+        if(n.agenda_key&&!active.has(n.agenda_key)&&n.due_date<=dayKey(end)){
+          delete n.agenda_key;
+          n.dismissed_at=now.toISOString();
+          changed=true;
         }
       }
     }
@@ -241,7 +225,7 @@ export const notificationMethods = {
       if (added) created.push(added);
     }
 
-    if (created.length > 0) {
+    if (changed || created.length > 0) {
       this.save();
     }
     return created;

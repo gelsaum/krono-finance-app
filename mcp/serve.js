@@ -6,6 +6,7 @@ import zlib from 'node:zlib';
 import { createHttpMcpMiddleware } from './httpMcp.js';
 import { createIngestMiddleware } from './ingestServer.js';
 import { createKronoRuntime, resolveDataFilePath } from './storage.js';
+import { sweep } from './push.js';
 import { createSyncMiddleware } from './syncServer.js';
 import { createVaultResolver } from './vaultManager.js';
 import { createRatesProxyMiddleware } from './ratesProxy.js';
@@ -237,10 +238,13 @@ async function startServer() {
   });
 
   // Periodic background reminder evaluator (idempotent per day/rule)
+  let running=false;
   const runReminderSweep = async () => {
+    if(running)return;
+    running=true;
     try {
       if (runtime && fs.existsSync(dataFile)) {
-        await runtime.write(({ store }) => store.evaluateNotifications(new Date()), { skipUnchanged: true });
+        await sweep(runtime,dataFile,path.dirname(dataFile));
       } else if (mode === 'multi' && fs.existsSync(vaultResolver.vaultsDir)) {
         const entries = fs.readdirSync(vaultResolver.vaultsDir, { withFileTypes: true });
         for (const ent of entries) {
@@ -249,13 +253,13 @@ async function startServer() {
           if (!fs.existsSync(vaultFile)) continue;
           try {
             const rt = await createKronoRuntime({ dataFile: vaultFile });
-            await rt.write(({ store }) => store.evaluateNotifications(new Date()), { skipUnchanged: true });
+            await sweep(rt,vaultFile,vaultResolver.vaultsDir);
           } catch {}
         }
       }
     } catch (err) {
       console.error('[krono-reminders] Erro na varredura periódica:', err);
-    }
+    } finally {running=false;}
   };
   const timer = setInterval(runReminderSweep, 60_000);
   if (typeof timer.unref === 'function') timer.unref();

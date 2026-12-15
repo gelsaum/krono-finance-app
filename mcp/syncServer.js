@@ -1,3 +1,5 @@
+import path from 'node:path';
+import {changeDevice,pushKeys} from './push.js';
 import { validateBackup } from '../js/utils/backup.js';
 import { constantTimeEquals, createVaultResolver } from './vaultManager.js';
 import {
@@ -165,6 +167,20 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
       return;
     }
     const targetFile = resolved.filePath;
+
+    if (pathname === '/api/krono/push') {
+      try {
+        if (req.method === 'GET') {
+          const dir = resolvedMode==='multi'?resolver.vaultsDir:path.dirname(targetFile);
+          return sendJson(res,200,{publicKey:pushKeys(dir).publicKey});
+        }
+        if (!['POST','DELETE'].includes(req.method) || !req.headers['content-type']?.startsWith('application/json'))
+          return sendJson(res,400,{error:'Invalid request'});
+        const {subscription,lang}=await readJsonBody(req,8192);
+        changeDevice(targetFile,subscription,req.method==='DELETE',lang);
+        return sendJson(res,200,{ok:true});
+      }catch{return sendJson(res,400,{error:'Cannot configure device'});}
+    }
 
     if (pathname === '/api/krono/state' && req.method === 'GET') {
       try {

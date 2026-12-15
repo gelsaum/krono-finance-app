@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>KRONO | App Financeiro Zero-Friction (Fiat + Cripto)</title>
-  
+
   <!-- Modern Typography (Plus Jakarta Sans & JetBrains Mono) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -86,7 +86,7 @@
 
   <!-- Main Mobile-First Shell -->
   <div class="app-container">
-    
+
     <!-- Top Sticky Header -->
     <header class="top-header">
       <div class="brand-section">
@@ -120,13 +120,13 @@
 
     <!-- Main Dynamic Content Views -->
     <main class="main-content">
-      
+
       <!-- ========================================== -->
       <!-- TAB 1: FAST PAD (DEFAULT INPUT-FIRST)       -->
       <!-- ========================================== -->
       <section id="tab-fastpad" class="tab-pane active">
         <div class="fastpad-container">
-          
+
           <!-- Empty-state Onboarding Banner (hidden once an active account exists) -->
           <div id="fastpad-onboarding-banner" class="onboarding-banner" hidden>
             <div class="onboarding-banner-title" data-i18n="onboarding.title">Primeiros passos no KRONO</div>
@@ -180,6 +180,7 @@
 
             <!-- Tag Chips removed per user request -->
 
+              <button id="fastpad-manage-categories-btn" type="button" class="btn-create" data-i18n="categories.add">+ Criar categoria</button>
             <!-- Category Carousel with Navigation Arrows -->
             <div class="category-carousel-wrapper">
               <button id="cat-scroll-left-btn" class="cat-nav-arrow" type="button" title="Rolar categorias para esquerda">‹</button>
@@ -187,7 +188,7 @@
                 <!-- Dynamically populated categories -->
               </div>
               <button id="cat-scroll-right-btn" class="cat-nav-arrow" type="button" title="Rolar categorias para direita">›</button>
-              <button id="fastpad-manage-categories-btn" type="button" class="btn-create" data-i18n="categories.add">+ Criar categoria</button>
+
             </div>
           </div>
 
@@ -211,7 +212,7 @@
           <!-- Instant Submit Action -->
           <button id="fastpad-submit-btn" class="submit-action-btn btn-expense">
             <span id="fastpad-submit-label" data-i18n="fastpad.submit_default">Registrar Lançamento</span>
-            <span class="speed-tag">&lt; 3s</span>
+
           </button>
 
         </div>
@@ -222,7 +223,7 @@
       <!-- ========================================== -->
       <section id="tab-vaults" class="tab-pane">
         <div class="vaults-container">
-          
+
           <!-- Hero Portfolio Card with 1-Click Base Currency Toggle -->
           <div class="vaults-hero-card">
             <div class="vaults-hero-top">
@@ -317,7 +318,7 @@
       <!-- ========================================== -->
       <section id="tab-dashboard" class="tab-pane">
         <div class="dashboard-container">
-          
+
           <!-- Card Principal: Safe-to-Spend -->
           <div class="safe-spend-hero">
             <div class="safe-spend-top-row">
@@ -342,7 +343,7 @@
                 <span class="breakdown-label" data-i18n="dash.stable_balance">USDT no Saldo Livre</span>
                 <span id="safe-spend-breakdown-stable" class="breakdown-val sensitive-data">Gs. 0</span>
               </div>
-              <div class="breakdown-item" id="manage-fixed-hero-btn" style="cursor: pointer;" title="Clique para gerenciar despesas fixas">
+              <div class="breakdown-item" >
                 <span class="breakdown-label" data-i18n="dash.fixed_month">Fixos do Mês ⚙️</span>
                 <span id="safe-spend-breakdown-fixed" class="breakdown-val val-minus sensitive-data">-Gs. 0</span>
               </div>
@@ -372,36 +373,6 @@
               <input type="checkbox" id="liquidity-toggle-input" role="switch" aria-labelledby="liquidity-toggle-title" aria-describedby="liquidity-toggle-description">
               <span class="slider"></span>
             </label>
-          </div>
-
-          <!-- Monthly Metrics Grid (Entradas vs Saídas & Taxa de Poupança) -->
-          <div class="metrics-grid">
-            <div class="metric-card">
-              <div class="metric-header">
-                <span class="metric-label" data-i18n="dash.income_month">Entradas Mês</span>
-                <div class="metric-icon income">▲</div>
-              </div>
-              <div id="metric-income-val" class="metric-value text-emerald sensitive-data">Gs. 0</div>
-            </div>
-
-            <div class="metric-card">
-              <div class="metric-header">
-                <span class="metric-label" data-i18n="dash.expense_month">Saídas Mês</span>
-                <div class="metric-icon expense">▼</div>
-              </div>
-              <div id="metric-expense-val" class="metric-value text-rose sensitive-data">Gs. 0</div>
-            </div>
-
-            <div class="metric-card" style="grid-column: span 2;">
-              <div class="metric-header">
-                <span class="metric-label" data-i18n="dash.savings_rate">Taxa de Poupança (Savings Rate)</span>
-                <div class="metric-icon rate">⚡</div>
-              </div>
-              <div style="display: flex; align-items: baseline; justify-content: space-between;">
-                <div id="metric-savings-val" class="metric-value text-cyan">0%</div>
-                <span class="savings-rate-badge" data-i18n="dash.savings_goal">Meta saudável: &gt; 25%</span>
-              </div>
-            </div>
           </div>
 
           <!-- Section: Despesas Fixas do Mês -->
@@ -468,7 +439,7 @@
       <!-- ========================================== -->
       <section id="tab-timeline" class="tab-pane">
         <div class="timeline-container">
-          
+
           <!-- Search Box -->
           <div class="timeline-search-box">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -483,6 +454,7 @@
             <button type="button" id="timeline-all-dates-btn" class="filter-chip active" title="Mostrar todo o histórico" data-i18n="timeline.all" data-i18n-title="timeline.all_history">Todos</button>
           </div>
 
+          <div id="timeline-state" class="plan-tabs"></div>
           <!-- Filter Chips -->
           <div class="filter-tabs-row">
             <button class="filter-chip active" data-filter="ALL" data-i18n="timeline.all">Todos</button>
@@ -601,7 +573,7 @@
 
       <button class="nav-item" data-tab="payables">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        <span>Parcelas</span>
+        <span data-i18n="nav.payables">Agenda</span>
       </button>
 
       <button class="nav-item" data-tab="timeline">
@@ -616,7 +588,7 @@
   <!-- MODAL BOTTOM SHEETS & OVERLAYS             -->
   <!-- ========================================== -->
   <div id="modal-backdrop" class="modal-backdrop">
-    
+
     <!-- 1. Account Picker Sheet -->
     <div id="account-picker-sheet" class="bottom-sheet hide" role="dialog" aria-modal="true">
       <div class="sheet-drag-handle"></div>
@@ -894,7 +866,7 @@
               <input type="file" id="import-json-input" accept=".json" style="display: none;">
             </label>
             <button id="open-local-backups" class="btn-secondary" data-i18n="settings.local_backups">↩ Cópias de recuperação</button>
-        <button type="button" id="open-notifications-settings-btn" class="btn-secondary">🔔 Lembretes & Notificações</button>
+        <button type="button" id="open-notifications-settings-btn" class="btn-secondary" data-i18n="plan.reminderSettings">🔔 Lembretes & Notificações</button>
           </div>
           <p id="backup-export-reminder" class="muted" role="status"></p>
         </section>

@@ -1,3 +1,4 @@
+import {getZonedDateTimeParts} from './utils/zonedDate.js';
 /* ==========================================================================
    RECEIVABLES & PENDING REIMBURSEMENTS (CONTAS A RECEBER)
    ========================================================================== */
@@ -7,7 +8,7 @@ import { generateUUID, monthKey } from './utils/formatters.js';
 import { roundForAsset } from './finance.js';
 
 function todayIsoDate() {
-  return new Date().toISOString().slice(0, 10);
+  return getZonedDateTimeParts().dateStr;
 }
 
 function normalizeIsoDate(raw) {
@@ -20,7 +21,7 @@ function normalizeIsoDate(raw) {
 
 export const receivableMethods = {
   getReceivables({ status = null } = {}) {
-    const today = todayIsoDate();
+    const today = getZonedDateTimeParts(new Date(),this.notificationSettings?.timezone).dateStr;
     const list = Array.isArray(this.receivables) ? this.receivables : [];
     const enriched = list.map(r => {
       const hasOverdue = r.status !== 'received' && r.status !== 'cancelled'
@@ -43,10 +44,11 @@ export const receivableMethods = {
   getReceivablesSummary(currency = null) {
     const baseCurr = currency || this.settings?.baseCurrency || 'PYG';
     const items = this.getReceivables();
-    const currentMonth = monthKey(new Date());
-    const today = todayIsoDate();
+
+    const today = getZonedDateTimeParts(new Date(),this.notificationSettings?.timezone).dateStr;
     const side = baseCurr === 'PYG' ? 'buy' : 'mid';
 
+    const currentMonth=today.slice(0,7);
     let totalToReceive = 0;
     let expectedThisMonth = 0;
     let overdueTotal = 0;

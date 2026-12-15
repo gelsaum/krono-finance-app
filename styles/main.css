@@ -713,6 +713,63 @@ body.privacy-mode .report-grid strong, body.privacy-mode #forecast-summary { fil
 .notif-badge.hide { display:none; }
 .notif-setting-card { padding:12px;border:1px solid var(--border-subtle);border-radius:12px;background:rgba(255,255,255,0.02);display:grid;gap:8px; }
 .notif-chip-group { display:flex;flex-wrap:wrap;gap:6px; }
+.notif-center-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.notif-center-actions button { min-height:44px; }
+.notif-center-actions button:disabled, .notif-setting-card button:disabled {
+  opacity:0.55;
+  cursor:default;
+}
 .notif-item { padding:11px 12px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--bg-surface);cursor:pointer; }
 .notif-item.is-unread { border-color:rgba(0,210,255,0.45);background:rgba(0,210,255,0.06); }
 
+
+/* Planning and transaction controls */
+.plan-tabs,.plan-month{display:flex;align-items:center;gap:4px;padding:4px;background:var(--bg-darkest);border-radius:14px}
+.plan-tabs button,.plan-month button{font:600 .78rem var(--font-main);color:var(--text-secondary);background:transparent;border:0;border-radius:10px;min-height:38px;padding:6px 8px;cursor:pointer;flex:1}
+.plan-tabs button[aria-pressed=true],.plan-month button:hover{background:var(--bg-surface-elevated);color:var(--emerald-neon)}
+#plan-tabs{flex-wrap:wrap}#plan-tabs button{font-size:.75rem;padding:5px}
+.plan-month strong{flex:4;text-align:center;font-size:.95rem}
+.plan-month button[data-move]:not([data-move=today]){font-size:1.4rem}
+.plan-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-top:12px;text-align:center}
+.plan-grid span,.plan-caption{color:var(--text-secondary);font-size:.78rem;font-weight:700;padding:6px 0}
+.plan-caption{margin:10px 0}
+.plan-grid button{min-width:0;position:relative;background:transparent;color:var(--text-primary);font-weight:600;min-height:40px;border:1px solid transparent;border-radius:11px;cursor:pointer}
+.plan-grid button.current{border-color:var(--emerald-neon)}
+.plan-grid button[aria-pressed=true],.plan-grid button:hover{background:var(--bg-surface-elevated)}
+.plan-grid :is(.late,.due):after{content:'';position:absolute;bottom:3px;left:calc(50% - 2.5px);width:5px;height:5px;border-radius:50%;background:var(--emerald-neon)}
+.plan-grid .late:after{background:#ff587d}
+.plan-row{display:flex;width:100%;text-align:left;align-items:center;justify-content:space-between;gap:8px;color:var(--text-primary);background:var(--bg-surface);border:1px solid var(--border-subtle);padding:11px 12px;border-radius:13px;font:600 .86rem var(--font-main);cursor:pointer;overflow-wrap:anywhere}
+.plan-row small{display:block;color:var(--text-secondary);margin-top:4px;font-size:.72rem}
+.plan-row b{font-family:var(--font-mono);font-size:.8rem}
+#day-items,#plan-recurring,#plan-bills{display:grid;gap:10px}
+.plan-wide{grid-column:1/-1;display:flex!important;flex-direction:row!important;justify-content:space-between}
+#can-buy,#see-calendar{width:100%;margin-top:12px}
+#reserve-tabs{margin:12px 0}
+.sim-line{display:grid;grid-template-columns:1fr 1.2fr 1.5fr;text-align:right;padding:10px 0;gap:6px;font-size:.8rem;border-bottom:1px solid var(--border-subtle);overflow-wrap:anywhere}
+#fastpad-manage-categories-btn{align-self:flex-end;min-height:33px;max-height:35px;padding:4px 12px}
+#tab-timeline .tx-menu{display:block;text-align:right;padding:0;margin:0}
+.tx-menu summary{display:inline-block;padding:5px 12px;cursor:pointer;color:var(--text-secondary);letter-spacing:2px}
+#tab-timeline .filter-tabs-row{flex-wrap:wrap;overflow:visible}
+body.privacy-mode :is(.payables-kpi-note,.payable-total-sub,.payable-meta>span:first-child,#vaults-hero-delta-caption,.fixed-expenses-summary-pill,.notif-item p,.fixed-amount+div,.report-savings-pill,.toast-message,.payable-subrow strong,.cat-spent,.card-limit-row,#invoice-caption,#pay-invoice-quote,#pay-invoice-caption){filter:blur(9px);user-select:none}
+@media(min-width:900px){
+ .app-container:has(#tab-dashboard.active){max-width:1020px}
+ #tab-dashboard.active .dashboard-container{display:grid;grid-template-columns:1fr 1fr;align-items:start}
+ .dashboard-container>*{min-width:0;grid-column:1}
+ .dashboard-container .report-card:has(#upcoming-bills){grid-column:2;grid-row:1/4}
+}
+
+#purchase-sim .enhance-form label{display:grid;gap:6px;color:var(--text-secondary);font-size:.85rem;font-weight:600}
+#purchase-sim :is(input,select){width:100%;min-height:43px}
+#plan-bills [hidden]{display:none!important}
+#notif-background{margin:10px 0;width:100%}
+#notif-background-status{font-size:.8rem;margin-bottom:8px}
+body.privacy-mode :is(#pay-payable-caption,#charge-payable-caption,#receive-rec-caption,.payable-subrow span,.card-limit-progress-bar,.payable-progress-track,.payable-meta .sensitive-data){filter:blur(9px)}
+
+body.privacy-mode :is(#fixed-payment-caption,#fixed-payments-list article>div,#acc-history-balance,#acc-history-summary,#forecast-amount,#visor-sub-conversion,.invoice-lines,.report-compare-banner,.card-limit-fill,.cat-bar-track,.notif-item strong,#swap-to-amount-preview,.bottom-sheet input[inputmode=decimal]:not(:focus)){filter:blur(9px);user-select:none}
+
+#plan-recurring:empty{display:none}
+#plan-recurring details{border:1px solid var(--border-subtle);border-radius:12px;padding:12px;color:var(--text-secondary);margin:8px 0;font-size:.83rem}
+#plan-recurring summary{cursor:pointer;color:var(--emerald-neon);font-weight:600}
+#plan-recurring details>div{display:grid;gap:6px;max-height:240px;overflow-y:auto;margin-top:8px}
+#plan-recurring small{display:block;margin:10px 0}
+#plan-recurring button{justify-content:space-between;font-size:.78rem;gap:6px;overflow-wrap:anywhere;text-align:left}

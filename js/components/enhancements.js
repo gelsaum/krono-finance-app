@@ -1,8 +1,9 @@
+import { renderUpcoming } from './planner.js';
 import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
 import { escapeHtml as h, formatCurrency as money, parseFlexibleNumber as number, monthKey } from '../utils/formatters.js';
 import { addMonthsClamped, invoicePeriod, calculateSavingsRate } from '../finance.js';
-import { t } from '../utils/i18n.js';
+import { t, tr, getLocale } from '../utils/i18n.js';
 const field=(id,label,type='text',extra='')=>`<label class="form-group"><span class="form-label">${label}</span><input id="${id}" type="${type}" class="form-input" ${extra}></label>`;
 const select=(id,label)=>`<label class="form-group"><span class="form-label">${label}</span><select id="${id}" class="form-select"></select></label>`;
 const sheet=(id,title,content)=>`<div id="${id}" class="bottom-sheet enhancement-sheet hide"><div class="sheet-drag-handle"></div><div class="sheet-header"><h3 class="sheet-title">${title}</h3><button type="button" class="sheet-close-btn" aria-label="Fechar">×</button></div>${content}</div>`;
@@ -27,22 +28,22 @@ export class Enhancements {
   dashContainer.insertAdjacentHTML('beforeend',
    '<section class="section-card report-card">' +
      '<div class="report-header-row">' +
-       '<div class="section-title"><span>📅 Resumo do Mês</span></div>' +
+       '<div class="section-title"><span data-i18n="plan.report">📅 Resumo do Mês</span></div>' +
        '<input id="report-month" type="month" class="month-pill-input" aria-label="Mês do relatório">' +
      '</div>' +
      '<div id="monthly-report"></div>' +
    '</section>' +
    '<section class="section-card report-card">' +
-     '<div class="section-header-row"><div class="section-title"><span>🗓️ Próximos Compromissos</span></div><span class="report-sub-badge">14 dias</span></div>' +
+     '<div class="section-header-row"><div class="section-title"><span data-i18n="plan.upcoming">🗓️ Próximos Compromissos</span></div><span class="report-sub-badge" data-i18n="plan.days">14 dias</span></div>' +
      '<div id="upcoming-bills" class="upcoming-bills-list"></div>' +
      '<form id="income-forecast-form" class="forecast-box">' +
-       '<div class="forecast-box-title">Próxima receita prevista</div>' +
+       '<div class="forecast-box-title" data-i18n="plan.forecast">Próxima receita prevista</div>' +
        '<div class="forecast-inputs-row">' +
          field('forecast-amount','Valor ('+(store.settings.baseCurrency||'PYG')+')','text','inputmode="decimal"') +
          field('forecast-date','Data prevista','date') +
        '</div>' +
-       '<button class="btn-secondary">Salvar previsão</button>' +
-       '<p class="muted" style="margin:0">Previsão informativa: só aumenta o saldo quando você registra a receita.</p>' +
+       '<button class="btn-secondary" data-i18n="plan.saveForecast">Salvar previsão</button>' +
+       '<p class="muted" style="margin:0" data-i18n="plan.forecastHelp">Previsão informativa: só aumenta o saldo quando você registra a receita.</p>' +
      '</form>' +
      '<div id="forecast-summary" class="forecast-summary-pill"></div>' +
    '</section>'
@@ -116,13 +117,13 @@ export class Enhancements {
   const cats=Object.entries(current.categories).sort((a,b)=>b[1]-a[1]).slice(0,4);
   const catMap=new Map(store.categories.map(c=>[c.id,c]));
   const savingsPct=calculateSavingsRate(current.income,current.expense);
-  let compareText='Sem despesas no mês anterior para comparar.';
+  let compareText=tr('Sem despesas no mês anterior para comparar.','Sin gastos en el mes anterior.','No expenses last month.');
   let compareTone='neutral';
   if(prev.expense>0){
     const deltaPct=Math.abs(((current.expense-prev.expense)/prev.expense)*100).toFixed(1);
     const higher=current.expense>prev.expense;
     compareTone=higher?'up-bad':'down-good';
-    compareText=`${higher?'↗':'↘'} Saídas ${deltaPct}% ${higher?'maiores':'menores'} que no mês anterior`;
+    compareText=`${higher?'↗':'↘'} ${tr('Saídas','Gastos','Expenses')} ${higher?'+':'-'}${deltaPct}% ${tr('vs. mês anterior','vs. mes anterior','vs. last month')}`;
   }
   const catsHtml=cats.length
     ?cats.map(([id,value])=>{
@@ -133,25 +134,18 @@ export class Enhancements {
     :'<p class="muted">Nenhuma despesa registrada neste mês.</p>';
   target.innerHTML=
     `<div class="report-kpi-grid">`+
-      `<div class="report-kpi-tile"><span class="report-kpi-label">Entradas</span><strong class="report-kpi-val text-emerald sensitive-data">${h(money(current.income,curr))}</strong></div>`+
-      `<div class="report-kpi-tile"><span class="report-kpi-label">Saídas</span><strong class="report-kpi-val text-rose sensitive-data">${h(money(current.expense,curr))}</strong></div>`+
-      `<div class="report-kpi-tile"><span class="report-kpi-label">Sobra do mês</span><strong class="report-kpi-val ${current.net>=0?'text-emerald':'text-rose'} sensitive-data">${h(money(current.net,curr))}</strong></div>`+
+      `<div class="report-kpi-tile"><span class="report-kpi-label">${tr("Entradas","Ingresos","Income")}</span><strong class="report-kpi-val text-emerald sensitive-data">${h(money(current.income,curr))}</strong></div>`+
+      `<div class="report-kpi-tile"><span class="report-kpi-label">${tr("Saídas","Gastos","Expenses")}</span><strong class="report-kpi-val text-rose sensitive-data">${h(money(current.expense,curr))}</strong></div>`+
+      `<div class="report-kpi-tile"><span class="report-kpi-label">${tr("Sobra do mês","Saldo del mes","Monthly net")}</span><strong class="report-kpi-val ${current.net>=0?'text-emerald':'text-rose'} sensitive-data">${h(money(current.net,curr))}</strong></div>`+
     `</div>`+
-    `<div class="report-compare-banner is-${compareTone}"><span>${compareText}</span><span class="report-savings-pill">Poupança ${savingsPct}%</span></div>`+
-    `<div class="report-top-cats"><div class="report-subhead">Maiores gastos do mês</div>${catsHtml}</div>`;
-  const now=new Date();now.setHours(0,0,0,0);const until=new Date(now);until.setDate(until.getDate()+14);
-  const upcoming=store.getFixedOccurrences(now,14).filter(o=>o.remaining>0).map(o=>({name:o.name,date:o.due,amount:o.remaining,currency:o.currency}));
-  for(const a of store.accounts.filter(a=>a.type==='CREDIT_CARD'))for(const i of store.getCardInvoices(a.id))if(i.amount>0)upcoming.push({name:a.name+' • fatura',date:i.due,amount:i.amount,currency:a.default_currency});
-  const rows=upcoming.filter(i=>i.date<=until).sort((a,b)=>a.date-b.date);
-  el('upcoming-bills').innerHTML=rows.map(i=>{
-    const overdue=i.date<now;
-    return `<div class="upcoming-row ${overdue?'is-overdue':''}"><div class="upcoming-info"><span class="upcoming-name">${h(i.name)}</span><span class="upcoming-date">${i.date.toLocaleDateString('pt-BR')}${overdue?' • <span class="upcoming-badge-overdue">Vencido</span>':''}</span></div><strong class="upcoming-amount sensitive-data">${h(money(i.amount,i.currency))}</strong></div>`;
-  }).join('')||'<p class="muted">Nenhum compromisso pendente nos próximos 14 dias.</p>';
+    `<div class="report-compare-banner is-${compareTone}"><span>${compareText}</span><span class="report-savings-pill">${tr("Poupança","Ahorro","Savings")} ${savingsPct}%</span></div>`+
+    `<div class="report-top-cats"><div class="report-subhead">${tr("Maiores gastos do mês","Mayores gastos del mes","Top expenses")}</div>${catsHtml}</div>`;
+  renderUpcoming(this.app);
   const forecast=store.settings.incomeForecast;
   if(document.activeElement!==el('forecast-amount')&&document.activeElement!==el('forecast-date')){el('forecast-amount').value=forecast?.amount?String(forecast.amount):'';el('forecast-date').value=forecast?.date||'';}
   el('forecast-summary').textContent=forecast?.amount>0?'Previsto: '+money(forecast.amount,forecast.currency)+' em '+new Date(forecast.date+'T12:00:00').toLocaleDateString('pt-BR'):'';
   const date=ratesEngine.lastUpdated;const stale=!date||Date.now()-date.getTime()>24*3600000;
-  el('rates-freshness').textContent=date?'Cotações salvas em '+date.toLocaleString('pt-BR')+(stale?' • antigas, atualize antes de converter':' • valores podem variar'):'Cotações de referência: ainda sem atualização online.';
+  el('rates-freshness').textContent=date?tr('Cotações de ','Cotizaciones del ','Rates from ')+date.toLocaleString(getLocale())+(stale?tr(' • antigas',' • antiguas',' • outdated'):''):tr('Cotações de referência, sem atualização online.','Cotizaciones de referencia, sin actualizar.','Reference rates, no online update.');
   el('rates-freshness').classList.toggle('is-stale',stale);
  }
 }

@@ -7,16 +7,30 @@ import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
 import { addMonthsClamped } from '../finance.js';
 import { escapeHtml, formatCurrency, formatTimelineDate, formatTime, monthKey } from '../utils/formatters.js';
-import { getLocale, t } from '../utils/i18n.js';
+import { getLocale, t, tr } from '../utils/i18n.js';
 
 export class TimelineView {
   constructor(app) {
     this.app = app;
     this.searchQuery = '';
     this.activeFilter = 'ALL';
-    this.selectedMonth = '';
+    this.selectedMonth = monthKey();
+    this.scope='past';
     this._searchTimer = null;
     this.bindEvents();
+    document.getElementById('timeline-month-input').value=this.selectedMonth;
+    document.getElementById('timeline-all-dates-btn').classList.remove('active');
+    document.getElementById('timeline-state').onclick=e=>{
+      if(!e.target.dataset.scope)return;
+      this.scope=e.target.dataset.scope;
+      this.renderState();
+      this.setMonthFilter(this.scope==='future'?'':monthKey());
+    };
+  }
+
+  renderState(){
+    document.getElementById('timeline-state').innerHTML=['past','future'].map((s,i)=>
+      `<button data-scope="${s}" aria-pressed="${this.scope===s}">${i?tr('Previstos','Previstos','Upcoming'):tr('Realizados','Realizados','Recorded')}</button>`).join('');
   }
 
   setMonthFilter(period) {
@@ -124,9 +138,11 @@ export class TimelineView {
     const filtered = [];
     let periodIncome = 0;
     let periodExpense = 0;
+    const tomorrow=new Date();tomorrow.setHours(24,0,0,0);
     for (const tx of store.transactions) {
       const parsedTs = Date.parse(tx.tx_date);
       const ts = Number.isFinite(parsedTs) ? parsedTs : 0;
+      if(this.scope && (ts>=tomorrow)!==(this.scope==="future"))continue;
       const txDate = new Date(ts);
       if (selectedMonth && (!Number.isFinite(parsedTs) || monthKey(txDate) !== selectedMonth)) continue;
       if (this.activeFilter !== 'ALL' && tx.tx_type !== this.activeFilter) continue;
@@ -192,7 +208,7 @@ export class TimelineView {
 
     // Group transactions by date string using pre-parsed timestamps
     const groups = new Map();
-    filtered.sort((a, b) => b.ts - a.ts);
+    filtered.sort((a, b) => this.scope==="future"?a.ts-b.ts:b.ts-a.ts);
     for (const { tx, ts } of filtered) {
       const dateKey = new Date(ts).toDateString();
       let list = groups.get(dateKey);
@@ -269,7 +285,7 @@ export class TimelineView {
               </div>
             </div>
             ${extraBadges ? `<div class="tx-extra-row">${extraBadges}</div>` : ''}
-            <div class="tx-row-footer">
+            <details class="tx-row-footer tx-menu"><summary aria-label="${tr('Ações','Acciones','Actions')}">•••</summary>
               <div class="tx-actions-hover">
                 ${tx.installment_group?`<button type="button" class="tx-btn-mini" data-manage-purchase="${escapeHtml(tx.installment_group)}" title="Gerenciar compra parcelada" aria-label="Gerenciar parcelas">☷</button>`:''}
                 <button type="button" class="tx-btn-mini edit" data-id="${escapeHtml(tx.id)}" title="Editar lançamento" aria-label="Editar">✎</button>
@@ -280,7 +296,7 @@ export class TimelineView {
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                 </button>
               </div>
-            </div>
+            </details>
           </div>
         `;
       }).join('');
