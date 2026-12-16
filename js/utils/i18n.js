@@ -13,7 +13,7 @@ const LOCALE_MAP = {
 
 export const TRANSLATIONS = {
   'pt-BR': {
-    'app.title': 'KRONO | App Financeiro Zero-Friction (Fiat + Cripto)',
+    'app.title': 'KRONO Finance | Finanças pessoais',
     'lock.subtitle': 'Digite seu PIN de 4 dígitos para desbloquear',
     'lock.error': 'PIN incorreto. Tente novamente.',
     'install.badge': 'PWA • ACESSO RÁPIDO NO CELULAR',
@@ -272,7 +272,7 @@ export const TRANSLATIONS = {
     'backups.restore_btn': 'Restaurar'
   },
   es: {
-    'app.title': 'KRONO | App Financiera Zero-Friction (Fiat + Cripto)',
+    'app.title': 'KRONO Finance | Finanzas personales',
     'lock.subtitle': 'Ingresa tu PIN de 4 dígitos para desbloquear',
     'lock.error': 'PIN incorrecto. Inténtalo de nuevo.',
     'install.badge': 'PWA • ACCESO RÁPIDO EN EL CELULAR',
@@ -531,7 +531,7 @@ export const TRANSLATIONS = {
     'backups.restore_btn': 'Restaurar'
   },
   en: {
-    'app.title': 'KRONO | Zero-Friction Finance App (Fiat + Crypto)',
+    'app.title': 'KRONO Finance | Personal finance',
     'lock.subtitle': 'Enter your 4-digit PIN to unlock',
     'lock.error': 'Incorrect PIN. Please try again.',
     'install.badge': 'PWA • FAST MOBILE ACCESS',
