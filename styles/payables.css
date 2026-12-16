@@ -238,7 +238,7 @@
 }
 
 .payable-badge.paid {
-  background: rgba(0, 242, 150, 0.14);
+  background: rgba(193, 250, 54, 0.14);
   color: var(--emerald-neon);
 }
 

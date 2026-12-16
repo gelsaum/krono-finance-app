@@ -1,14 +1,15 @@
 <!DOCTYPE html><html lang="pt-BR"><head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="KRONO — App financeiro pessoal offline-first multi-moeda (PYG, USD, BRL e cripto) com Safe-to-Spend, controle de cartões e importação de extratos.">
   <meta name="theme-color" content="#07090e">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" type="image/png" href="./icons/icon-192.png">
-  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>KRONO | App Financeiro Zero-Friction (Fiat + Cripto)</title>
+  <meta name="apple-mobile-web-app-title" content="KRONO">
+  <title>KRONO Finance</title>
 
   <!-- Modern Typography (Plus Jakarta Sans & JetBrains Mono) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,13 +26,13 @@
   <link rel="stylesheet" href="./styles/modals.css">
 </head>
 <body>
+  <div class="krono-launch" aria-hidden="true"><img src="./icons/krono.svg" alt="KRONO Finance" width="361" height="107"></div>
   <!-- ========================================== -->
   <!-- PIN LOCK SCREEN / LOGIN OVERLAY            -->
   <!-- ========================================== -->
   <div id="lock-screen" class="lock-screen hide">
     <div class="lock-card">
-      <div class="lock-brand-icon">⚡</div>
-      <h2 class="lock-title">KRONO Finance</h2>
+      <h2 class="lock-title"><img src="./icons/krono.svg" alt="KRONO Finance" width="361" height="107"></h2>
       <p id="lock-subtitle" class="lock-subtitle" data-i18n="lock.subtitle">Digite seu PIN de 4 dígitos para desbloquear</p>
 
       <!-- PIN Indicator Dots -->
@@ -66,7 +67,7 @@
   <div id="install-prompt-overlay" class="install-overlay hide" role="dialog" aria-modal="true" aria-labelledby="install-overlay-title">
     <div class="install-overlay-card">
       <div class="install-overlay-badge" data-i18n="install.badge">PWA • ACESSO RÁPIDO NO CELULAR</div>
-      <div class="install-overlay-icon">⚡</div>
+      <img class="install-overlay-icon" src="./icons/krono-192.png" width="68" height="68" alt="">
       <h2 id="install-overlay-title" class="install-overlay-title" data-i18n="install.title">Instale o KRONO no seu celular</h2>
       <p id="install-overlay-desc" class="install-overlay-desc" data-i18n="install.desc">
         Abra direto da tela inicial em tela cheia, funcione mesmo sem internet e mantenha seus dados privados neste aparelho.
@@ -90,10 +91,7 @@
     <!-- Top Sticky Header -->
     <header class="top-header">
       <div class="brand-section">
-        <div class="brand-logo-icon">⚡</div>
-        <div>
-          <div class="brand-title">KRONO</div>
-        </div>
+        <div class="brand-title"><img src="./icons/krono.svg" alt="KRONO Finance" width="361" height="107"></div>
         <span id="sync-status-pill" class="sync-status-pill hide" title="Sincronização local ativa"></span>
       </div>
 

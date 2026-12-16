@@ -61,10 +61,10 @@
 }
 
 .tx-type-btn.active[data-type="INCOME"] {
-  background: rgba(0, 242, 150, 0.15);
+  background: rgba(193, 250, 54, 0.15);
   color: var(--emerald-neon);
-  box-shadow: 0 0 15px rgba(0, 242, 150, 0.2);
-  border: 1px solid rgba(0, 242, 150, 0.3);
+  box-shadow: 0 0 15px rgba(193, 250, 54, 0.2);
+  border: 1px solid rgba(193, 250, 54, 0.3);
 }
 
 .tx-type-btn.active[data-type="SWAP"] {
@@ -215,7 +215,7 @@
 
 .visor-amount.active-income {
   color: #fff;
-  text-shadow: 0 0 20px rgba(0, 242, 150, 0.3);
+  text-shadow: 0 0 20px rgba(193, 250, 54, 0.3);
 }
 
 .visor-amount.active-swap {
@@ -438,7 +438,7 @@
   background: rgba(255, 255, 255, 0.1);
   color: #fff;
   border-color: var(--emerald-neon);
-  box-shadow: 0 0 10px rgba(0, 242, 150, 0.25);
+  box-shadow: 0 0 10px rgba(193, 250, 54, 0.25);
 }
 
 .category-item .cat-icon {
@@ -554,7 +554,7 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  background: linear-gradient(135deg, #00f296 0%, #00d2ff 100%);
+  background: var(--emerald-neon);
   border: none;
   color: #07090e;
   font-family: var(--font-main);
@@ -563,7 +563,7 @@
   padding: 11px 16px;
   border-radius: 14px;
   cursor: pointer;
-  box-shadow: 0 4px 20px rgba(0, 242, 150, 0.35);
+  box-shadow: 0 4px 20px rgba(193, 250, 54, 0.35);
   transition-property: transform, box-shadow, opacity;
   transition-duration: 0.15s;
 }
@@ -574,8 +574,8 @@
 
 /* Empty-State Onboarding Banner */
 .onboarding-banner {
-  background: linear-gradient(135deg, rgba(0, 242, 150, 0.08), rgba(0, 210, 255, 0.06));
-  border: 1px solid rgba(0, 242, 150, 0.28);
+  background: linear-gradient(135deg, rgba(193, 250, 54, 0.08), rgba(0, 210, 255, 0.06));
+  border: 1px solid rgba(193, 250, 54, 0.28);
   border-radius: 14px;
   padding: 10px 12px;
   display: flex;
@@ -615,8 +615,8 @@
 }
 
 .onboarding-step-btn.is-primary {
-  background: rgba(0, 242, 150, 0.14);
-  border-color: rgba(0, 242, 150, 0.42);
+  background: rgba(193, 250, 54, 0.14);
+  border-color: rgba(193, 250, 54, 0.42);
   color: var(--emerald-neon);
 }
 
@@ -626,7 +626,7 @@
 
 .submit-action-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 25px rgba(0, 242, 150, 0.5);
+  box-shadow: 0 6px 25px rgba(193, 250, 54, 0.5);
 }
 
 .submit-action-btn:active {

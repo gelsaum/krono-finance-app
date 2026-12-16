@@ -26,7 +26,7 @@
   right: -50px;
   width: 140px;
   height: 140px;
-  background: radial-gradient(circle, rgba(0, 242, 150, 0.15) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(193, 250, 54, 0.15) 0%, transparent 70%);
   border-radius: 50%;
   pointer-events: none;
 }
@@ -71,7 +71,7 @@
 .curr-toggle-btn.active {
   background: var(--emerald-neon);
   color: #07090e;
-  box-shadow: 0 0 10px rgba(0, 242, 150, 0.3);
+  box-shadow: 0 0 10px rgba(193, 250, 54, 0.3);
 }
 
 .hero-total-balance {
@@ -97,7 +97,7 @@
   gap: 4px;
   padding: 2px 8px;
   border-radius: var(--radius-xs);
-  background: rgba(0, 242, 150, 0.12);
+  background: rgba(193, 250, 54, 0.12);
   color: var(--emerald-neon);
   font-family: var(--font-mono);
   transition: all 0.2s ease;
@@ -197,7 +197,7 @@
 }
 
 input:checked + .slider {
-  background-color: rgba(0, 242, 150, 0.2);
+  background-color: rgba(193, 250, 54, 0.2);
   border-color: var(--emerald-neon);
 }
 
