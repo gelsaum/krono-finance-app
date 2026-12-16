@@ -40,6 +40,7 @@ function offlineApp() {
         'manifest.webmanifest',
         'icons/krono-192.png',
         'icons/krono-512.png',
+        'icons/krono-maskable-192.png',
         'icons/krono-maskable.png',
         'icons/apple-180.png',
         'icons/favicon-32.png',

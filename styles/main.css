@@ -171,6 +171,11 @@ body::before {
   animation: launchFallback 0s 5s forwards;
 }
 .krono-launch img { width: min(64vw, 260px); }
+.krono-launch.is-ready {
+  pointer-events: auto;
+  animation: launchExit 160ms ease-in 520ms forwards;
+}
+@keyframes launchExit { to { opacity: 0; visibility: hidden; } }
 @keyframes launchFallback { to { visibility: hidden; } }
 @media (prefers-reduced-motion: no-preference) {
   .krono-launch img { animation: launchBrand 400ms ease-out; }

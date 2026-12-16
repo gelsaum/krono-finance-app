@@ -494,5 +494,17 @@ class App {
 // Instantiate on DOM ready
 document.addEventListener('DOMContentLoaded', () => {
   window.app = new App();
-  document.querySelector('.krono-launch')?.remove();
+  const launch = document.querySelector('.krono-launch');
+  if (!launch) return;
+  // Only show the short intro on a cold start of the installed app.
+  const standalone = navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
+  if (!standalone || performance.getEntriesByType('navigation')[0]?.type === 'reload' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    launch.remove();
+    return;
+  }
+  launch.classList.add('is-ready');
+  launch.addEventListener('animationend', event => {
+    if (event.target === launch) launch.remove();
+  });
 });

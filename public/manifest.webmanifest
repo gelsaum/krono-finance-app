@@ -12,6 +12,7 @@
   "icons": [
     {"src":"icons/krono-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
     {"src":"icons/krono-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+    {"src":"icons/krono-maskable-192.png","sizes":"192x192","type":"image/png","purpose":"maskable"},
     {"src":"icons/krono-maskable.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
   ]
 }
