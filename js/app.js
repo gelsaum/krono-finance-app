@@ -494,4 +494,5 @@ class App {
 // Instantiate on DOM ready
 document.addEventListener('DOMContentLoaded', () => {
   window.app = new App();
+  document.querySelector('.krono-launch')?.remove();
 });

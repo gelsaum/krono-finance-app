@@ -38,9 +38,12 @@ function offlineApp() {
         ...bundleFiles,
         ...(bundleFiles.includes('index.html') ? [] : ['index.html']),
         'manifest.webmanifest',
-        'icons/icon-192.png',
-        'icons/icon-512.png',
-        'icons/icon-maskable-512.png'
+        'icons/krono-192.png',
+        'icons/krono-512.png',
+        'icons/krono-maskable.png',
+        'icons/apple-180.png',
+        'icons/favicon-32.png',
+        'icons/krono.svg'
       ];
       const template = readFileSync(new URL('./build/sw-template.js', import.meta.url), 'utf8');
       const hash = createHash('sha256').update(template);

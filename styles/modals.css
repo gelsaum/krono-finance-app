@@ -132,7 +132,7 @@
 
 .form-input:focus, .form-select:focus {
   border-color: var(--emerald-neon);
-  box-shadow: 0 0 10px rgba(0, 242, 150, 0.2);
+  box-shadow: 0 0 10px rgba(193, 250, 54, 0.2);
 }
 
 .form-row {
@@ -142,7 +142,7 @@
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #00f296, #00d2ff);
+  background: var(--emerald-neon);
   border: none;
   color: #07090e;
   font-family: var(--font-main);
@@ -208,7 +208,7 @@
 
 .picker-item-btn.selected {
   border-color: var(--emerald-neon);
-  background: rgba(0, 242, 150, 0.1);
+  background: rgba(193, 250, 54, 0.1);
 }
 
 /* Swap / Transfer Specific Form */
@@ -370,7 +370,7 @@
 }
 
 .lang-btn.active {
-  background: rgba(0, 242, 150, 0.16);
+  background: rgba(193, 250, 54, 0.16);
   border-color: var(--emerald-neon);
   color: var(--emerald-neon);
 }

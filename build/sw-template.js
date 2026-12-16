@@ -46,7 +46,7 @@ self.addEventListener('message', event => {
 self.addEventListener('push',event=>{
   const payload=event.data?.json()||{};
   event.waitUntil(self.registration.showNotification('KRONO',{
-    body:payload.body||'KRONO',tag:'krono-reminders',icon:'./icons/icon-192.png'
+    body:payload.body||'KRONO',tag:'krono-reminders',icon:'./icons/krono-192.png'
   }));
 });
 self.addEventListener('notificationclick',event=>{

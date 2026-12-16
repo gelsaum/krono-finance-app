@@ -36,7 +36,7 @@ export async function deliverBrowserNotification(notification) {
       if (registration?.showNotification) {
         await registration.showNotification(notification.title, {
           body: notification.body,
-          icon: './icons/icon-192.png',
+          icon: './icons/krono-192.png',
           tag: notification.idempotency_key || notification.id
         });
         return true;
@@ -44,7 +44,7 @@ export async function deliverBrowserNotification(notification) {
     }
     new Notification(notification.title, {
       body: notification.body,
-      icon: './icons/icon-192.png'
+      icon: './icons/krono-192.png'
     });
     return true;
   } catch {
