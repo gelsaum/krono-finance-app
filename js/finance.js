@@ -28,7 +28,7 @@ export function periodDate(period, day=1) {
   return new Date(year,month-1,Math.min(day,new Date(year,month,0).getDate()),12);
 }
 export function splitAmount(total,count,currency) {
-  const precision = currency === 'PYG' ? 0 : ['BRL','USD','EUR','USDT'].includes(currency) ? 2 : 8;
+  const precision = currency === 'PYG' ? 0 : ['BRL','USD','EUR','USDT','USDC'].includes(currency) ? 2 : 8;
   const factor=10**precision; const units=Math.round(total*factor);
   if(!Number.isSafeInteger(units) || units < count) throw new Error('Valor insuficiente ou muito grande para parcelar.');
   const each=Math.floor(units/count);const remainder=units%count;
