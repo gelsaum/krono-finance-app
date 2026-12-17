@@ -763,3 +763,9 @@ body.privacy-mode :is(#fixed-payment-caption,#fixed-payments-list article>div,#a
 #plan-recurring details>div{display:grid;gap:6px;max-height:240px;overflow-y:auto;margin-top:8px}
 #plan-recurring small{display:block;margin:10px 0}
 #plan-recurring button{justify-content:space-between;font-size:.78rem;gap:6px;overflow-wrap:anywhere;text-align:left}
+.btn-google-login{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:44px;padding:10px 14px;border-radius:12px;border:1px solid var(--border-medium);background:#fff;color:#111827;font-family:var(--font-main);font-size:0.9rem;font-weight:700;cursor:pointer;}
+.btn-google-login:hover{background:#f1f5f9;}
+.google-user-badge{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid var(--border-subtle);}
+.google-user-avatar{width:34px;height:34px;border-radius:50%;object-fit:cover;flex-shrink:0;}
+.google-user-meta{display:flex;flex-direction:column;min-width:0;flex:1;}
+.google-user-meta strong,.google-user-meta span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.8rem;}

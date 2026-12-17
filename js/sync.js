@@ -46,6 +46,9 @@ export class LocalSyncClient {
     this.enabled = false;
     this.serverMode = 'offline';
     this.vaultKey = readStoredVaultKey();
+    this.googleEnabled = false;
+    this.googleUser = null;
+    this._authNoticeHandled = false;
     this.status = 'offline';
     this.lastSyncedRevision = readStorage(SYNC_REV_STORAGE);
     this.lastSyncAt = null;
@@ -113,6 +116,8 @@ export class LocalSyncClient {
           enabled: this.enabled,
           serverMode: this.serverMode,
           hasVaultKey: Boolean(this.vaultKey),
+          googleEnabled: this.googleEnabled,
+          googleUser: this.googleUser,
           status: this.status,
           lastSyncAt: this.lastSyncAt,
           dailyBackupsCount: this.dailyBackupsCount,
@@ -195,10 +200,63 @@ export class LocalSyncClient {
     }
   }
 
+  async checkGoogleAuth() {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return null;
+    if (!this._authNoticeHandled) {
+      this._authNoticeHandled = true;
+      try {
+        const url = new URL(window.location.href);
+        const authParam = url.searchParams.get('auth');
+        if (authParam) {
+          url.searchParams.delete('auth');
+          window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+          if (authParam === 'google_ok') {
+            this.app?.showToast?.('Conta Google conectada! Sincronizando seu cofre...', 'success');
+          } else if (authParam === 'google_unconfigured') {
+            this.app?.showToast?.('Login Google ainda não configurado neste servidor.', 'info');
+          } else if (authParam === 'google_error') {
+            this.app?.showToast?.('Não foi possível entrar com o Google. Tente novamente.', 'error');
+          }
+        }
+      } catch {}
+    }
+
+    try {
+      const res = await fetch('/api/auth/me', { cache: 'no-store', credentials: 'same-origin' });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => null);
+      if (!data) return null;
+      this.googleEnabled = Boolean(data.googleEnabled);
+      this.googleUser = data.authenticated ? data.user : null;
+      if (data.authenticated && data.vaultKey && VAULT_KEY_RE.test(data.vaultKey) && data.vaultKey !== this.vaultKey) {
+        this.vaultKey = data.vaultKey;
+        writeStorage(VAULT_KEY_STORAGE, data.vaultKey);
+        this.lastSyncedRevision = null;
+        writeStorage(SYNC_REV_STORAGE, null);
+        this.mergeBaseline = null;
+        this.knownSyncedTxIds.clear();
+      }
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  async logoutGoogle() {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    } catch {}
+    this.googleUser = null;
+    this.disconnectVaultKey();
+  }
+
   async init() {
     if (this.app?.isLocked) return;
     const gen = this.sessionGen;
     try {
+      await this.checkGoogleAuth();
+      if (gen !== this.sessionGen) return;
+
       const healthRes = await fetch(this.healthEndpoint, {
         cache: 'no-store',
         headers: this.getAuthHeaders()

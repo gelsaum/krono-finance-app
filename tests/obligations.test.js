@@ -108,7 +108,7 @@ test('browser reminders respect notification permission and pass a stable tag to
   fallback.permission = 'granted';
   assert.equal(await deliverBrowserNotification(entry), true);
   assert.deepEqual(showNotification.mock.calls[0].arguments, ['KRONO', {
-    body: 'Lembrete', icon: './icons/icon-192.png', tag: entry.idempotency_key
+    body: 'Lembrete', icon: './icons/krono-192.png', tag: entry.idempotency_key
   }]);
   navigator.serviceWorker.ready = Promise.resolve(null);
   assert.equal(await deliverBrowserNotification(entry), true);

@@ -11,3 +11,4 @@ qa-screenshots/
 
 .krono-vapid.json*
 *.push.json*
+client_secret*.json

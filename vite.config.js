@@ -5,6 +5,7 @@ import { createIngestMiddleware } from './mcp/ingestServer.js';
 import { createKronoRuntime } from './mcp/storage.js';
 import { createSyncMiddleware } from './mcp/syncServer.js';
 import { createRatesProxyMiddleware } from './mcp/ratesProxy.js';
+import { createGoogleAuthMiddleware } from './mcp/googleAuth.js';
 
 function kronoLocalSync() {
   let runtimePromise = null;
@@ -12,14 +13,17 @@ function kronoLocalSync() {
   const ingestMiddleware = createIngestMiddleware({ getRuntime });
   const syncMiddleware = createSyncMiddleware();
   const ratesProxyMiddleware = createRatesProxyMiddleware();
+  const googleAuthMiddleware = createGoogleAuthMiddleware();
   return {
     name: 'krono-local-sync',
     configureServer(server) {
+      server.middlewares.use(googleAuthMiddleware);
       server.middlewares.use(ingestMiddleware);
       server.middlewares.use(syncMiddleware);
       server.middlewares.use(ratesProxyMiddleware);
     },
     configurePreviewServer(server) {
+      server.middlewares.use(googleAuthMiddleware);
       server.middlewares.use(ingestMiddleware);
       server.middlewares.use(syncMiddleware);
       server.middlewares.use(ratesProxyMiddleware);

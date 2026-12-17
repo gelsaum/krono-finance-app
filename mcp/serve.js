@@ -10,6 +10,7 @@ import { sweep } from './push.js';
 import { createSyncMiddleware } from './syncServer.js';
 import { createVaultResolver } from './vaultManager.js';
 import { createRatesProxyMiddleware } from './ratesProxy.js';
+import { createGoogleAuthMiddleware } from './googleAuth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
@@ -48,12 +49,12 @@ function applySecurityHeaders(res) {
   res.setHeader('Permissions-Policy', 'camera=(), geolocation=()');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://open.er-api.com https://api.coingecko.com https://api.binance.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'"
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://lh3.googleusercontent.com; connect-src 'self' https://open.er-api.com https://api.coingecko.com https://api.binance.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'"
   );
 }
 
 function isRateLimited(req, pathname) {
-  if (!pathname.startsWith('/api/krono') && pathname !== '/mcp' && !pathname.startsWith('/mcp/')) {
+  if (!pathname.startsWith('/api/krono') && !pathname.startsWith('/api/auth') && pathname !== '/mcp' && !pathname.startsWith('/mcp/')) {
     return false;
   }
   const forwarded = req.headers?.['x-forwarded-for'];
@@ -155,6 +156,7 @@ async function startServer() {
   const ingestMiddleware = createIngestMiddleware({ runtime, mode, vaultResolver });
   const syncMiddleware = createSyncMiddleware({ dataFile, mode, vaultResolver });
   const ratesProxyMiddleware = createRatesProxyMiddleware();
+  const googleAuthMiddleware = createGoogleAuthMiddleware({ vaultsDir: vaultResolver.vaultsDir });
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -166,11 +168,12 @@ async function startServer() {
         return;
       }
 
-      await httpMcpMiddleware(req, res, async () => {
-        await ingestMiddleware(req, res, async () => {
-          await syncMiddleware(req, res, async () => {
-            await ratesProxyMiddleware(req, res, async () => {
-              if (req.method !== 'GET' && req.method !== 'HEAD') {
+      await googleAuthMiddleware(req, res, async () => {
+        await httpMcpMiddleware(req, res, async () => {
+          await ingestMiddleware(req, res, async () => {
+            await syncMiddleware(req, res, async () => {
+              await ratesProxyMiddleware(req, res, async () => {
+                if (req.method !== 'GET' && req.method !== 'HEAD') {
               res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
               res.end('Method Not Allowed');
               return;
@@ -203,7 +206,8 @@ async function startServer() {
             }
 
             res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-              res.end('Not Found');
+                res.end('Not Found');
+              });
             });
           });
         });

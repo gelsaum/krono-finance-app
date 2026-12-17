@@ -63,3 +63,20 @@ O app do **Claude no celular** usa conectores remotos cadastrados em **claude.ai
 4. Dê um nome (ex.: `KRONO Finance`), cole o link copiado em **Remote MCP server URL** e salve.
 5. Abra o app **Claude** no celular, toque no ícone de conectores/ferramentas no chat e ative **KRONO Finance**.
 
+---
+
+## Login com Google (Gmail / OAuth 2.0)
+
+Permite que cada usuário entre com sua conta Google/Gmail para sincronizar e recuperar seu cofre em qualquer celular ou navegador:
+
+1. No [Google Cloud Console](https://console.cloud.google.com/apis/credentials), crie um **ID do cliente OAuth 2.0** (tipo **Aplicativo da Web**).
+2. Em **URIs de redirecionamento autorizados**, adicione:
+   `https://SEU_DOMINIO/api/auth/google/callback`
+3. No **Coolify** (ou no ambiente da VPS), configure estas variáveis de ambiente:
+   - `GOOGLE_CLIENT_ID` — Client ID gerado no Google Cloud
+   - `GOOGLE_CLIENT_SECRET` — Client Secret gerado no Google Cloud
+   - `KRONO_SESSION_SECRET` — senha aleatória longa (mínimo 32 caracteres) para assinar o cookie de sessão
+   - `KRONO_PUBLIC_URL` *(opcional)* — URL pública completa (ex.: `https://krono.seudominio.com`)
+4. Faça o redeploy: o botão **Entrar com Google (Gmail)** aparecerá automaticamente em **Configurações → Sincronização & Isolamento**.
+
+

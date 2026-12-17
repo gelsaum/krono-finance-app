@@ -43,7 +43,7 @@ export class Maintenance {
   ].join(''));
   document.querySelectorAll('.maintenance-sheet .sheet-close-btn').forEach(b=>b.onclick=()=>this.app.modals.closeAll());
   if(el('app-version'))el('app-version').textContent='KRONO '+APP_VERSION;
-  if(!el('manage-accounts'))el('open-local-backups').insertAdjacentHTML('beforebegin','<button id="open-statement-import" class="btn-secondary" data-i18n="settings.import_stmt">📄 Importar Extrato (PDF/CSV/OFX)</button><button id="open-bank-profiles-settings" type="button" class="btn-secondary" data-i18n="settings.bank_profiles">🏦 Perfis de Banco (PDF/Extrato)</button><button id="manage-accounts" class="btn-secondary" data-i18n="settings.manage_accounts">Gerenciar contas e cartões</button><section class="sync-vault-card"><strong data-i18n="settings.sync_title">☁️ Sincronização & Isolamento</strong><p id="sync-backup-status" class="muted" role="status"></p><div id="sync-multi-disconnected" class="sync-vault-controls" hidden><input id="sync-vault-key-input" class="form-input" type="text" placeholder="Cole sua chave pessoal (ex: krono_...)" data-i18n-placeholder="settings.sync_key_placeholder" autocomplete="off"><button type="button" id="sync-generate-key-btn" class="btn-primary" data-i18n="settings.sync_create_key">🔑 Criar minha chave pessoal (Nuvem)</button><button type="button" id="sync-connect-key-btn" class="btn-secondary" data-i18n="settings.sync_connect_key">🔗 Conectar com chave existente</button></div><div id="sync-multi-connected" class="sync-vault-controls" hidden><p id="sync-vault-key-mask" class="muted"></p><button type="button" id="sync-copy-key-btn" class="btn-secondary" data-i18n="settings.sync_copy_key">📋 Copiar minha chave pessoal</button><button type="button" id="sync-copy-mcp-url-btn" class="btn-secondary" data-i18n="settings.sync_copy_mcp">🤖 Copiar link MCP (Claude celular)</button><button type="button" id="sync-disconnect-key-btn" class="btn-secondary" data-i18n="settings.sync_disconnect">🚪 Desconectar da nuvem</button></div><button id="trigger-daily-pc-backup" class="btn-secondary" data-i18n="settings.sync_daily_backup" hidden>Salvar backup diário no servidor</button></section><p id="backup-export-reminder" class="muted" role="status"></p><section class="update-card"><strong id="app-version">KRONO '+h(APP_VERSION)+'</strong><p id="app-update-status" class="muted" role="status">Verificando atualizações…</p><button id="check-app-update" class="btn-secondary" data-i18n="settings.check_update">Verificar atualização</button><button id="open-changelog-btn" type="button" class="btn-secondary" data-i18n="settings.changelog_btn">✨ Ver novidades da versão</button><button id="open-install-overlay-btn" type="button" class="btn-secondary" data-i18n="settings.install_overlay_btn" hidden>📲 Instalar app no celular</button><button id="apply-app-update" class="btn-primary" data-i18n="settings.apply_update" hidden>Atualizar agora</button></section>');
+  if(!el('manage-accounts'))el('open-local-backups').insertAdjacentHTML('beforebegin','<button id="open-statement-import" class="btn-secondary" data-i18n="settings.import_stmt">📄 Importar Extrato (PDF/CSV/OFX)</button><button id="open-bank-profiles-settings" type="button" class="btn-secondary" data-i18n="settings.bank_profiles">🏦 Perfis de Banco (PDF/Extrato)</button><button id="manage-accounts" class="btn-secondary" data-i18n="settings.manage_accounts">Gerenciar contas e cartões</button><section class="sync-vault-card"><strong data-i18n="settings.sync_title">☁️ Sincronização & Isolamento</strong><p id="sync-backup-status" class="muted" role="status"></p><div id="sync-google-box" class="sync-vault-controls"><div id="sync-google-profile" class="google-user-badge" hidden><img id="sync-google-avatar" class="google-user-avatar" alt=""><div class="google-user-meta"><strong id="sync-google-name"></strong><span id="sync-google-email" class="muted"></span></div><button type="button" id="sync-google-logout-btn" class="btn-secondary">Sair</button></div><button type="button" id="sync-google-login-btn" class="btn-google-login" hidden><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/><path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.09.73-2.48 1.16-4.22 1.16-3.24 0-5.99-2.19-6.97-5.14H1.02v3.14C3.03 21.14 7.21 24 12 24Z"/><path fill="#FBBC05" d="M5.03 14.01c-.25-.73-.39-1.52-.39-2.33s.14-1.6.39-2.33V6.21H1.02A11.98 11.98 0 0 0 0 11.68c0 1.93.46 3.76 1.02 5.47l4.01-3.14Z"/><path fill="#EA4335" d="M12 4.65c1.8 0 3.41.62 4.68 1.83l3.51-3.51C18.07 1.11 15.3 0 12 0 7.21 0 3.03 2.86 1.02 7.02l4.01 3.14c.98-2.95 3.73-5.51 6.97-5.51Z"/></svg><span>Entrar com Google (Gmail)</span></button></div><div id="sync-multi-disconnected" class="sync-vault-controls" hidden><input id="sync-vault-key-input" class="form-input" type="text" placeholder="Cole sua chave pessoal (ex: krono_...)" data-i18n-placeholder="settings.sync_key_placeholder" autocomplete="off"><button type="button" id="sync-generate-key-btn" class="btn-primary" data-i18n="settings.sync_create_key">🔑 Criar minha chave pessoal (Nuvem)</button><button type="button" id="sync-connect-key-btn" class="btn-secondary" data-i18n="settings.sync_connect_key">🔗 Conectar com chave existente</button></div><div id="sync-multi-connected" class="sync-vault-controls" hidden><p id="sync-vault-key-mask" class="muted"></p><button type="button" id="sync-copy-key-btn" class="btn-secondary" data-i18n="settings.sync_copy_key">📋 Copiar minha chave pessoal</button><button type="button" id="sync-copy-mcp-url-btn" class="btn-secondary" data-i18n="settings.sync_copy_mcp">🤖 Copiar link MCP (Claude celular)</button><button type="button" id="sync-disconnect-key-btn" class="btn-secondary" data-i18n="settings.sync_disconnect">🚪 Desconectar da nuvem</button></div><button id="trigger-daily-pc-backup" class="btn-secondary" data-i18n="settings.sync_daily_backup" hidden>Salvar backup diário no servidor</button></section><p id="backup-export-reminder" class="muted" role="status"></p><section class="update-card"><strong id="app-version">KRONO '+h(APP_VERSION)+'</strong><p id="app-update-status" class="muted" role="status">Verificando atualizações…</p><button id="check-app-update" class="btn-secondary" data-i18n="settings.check_update">Verificar atualização</button><button id="open-changelog-btn" type="button" class="btn-secondary" data-i18n="settings.changelog_btn">✨ Ver novidades da versão</button><button id="open-install-overlay-btn" type="button" class="btn-secondary" data-i18n="settings.install_overlay_btn" hidden>📲 Instalar app no celular</button><button id="apply-app-update" class="btn-primary" data-i18n="settings.apply_update" hidden>Atualizar agora</button></section>');
  }
  bind(){
   const settingsSearch = el('settings-search-input');
@@ -107,6 +107,23 @@ export class Maintenance {
    el('sync-copy-key-btn').onclick=async()=>{const key=this.app?.localSync?.vaultKey;if(!key)return;try{await navigator.clipboard.writeText(key);this.app.showToast('Chave pessoal copiada! Guarde em local seguro para usar em outro aparelho.','success');}catch{prompt('Copie sua chave pessoal do KRONO:',key);}};
    el('sync-copy-mcp-url-btn').onclick=async()=>{const key=this.app?.localSync?.vaultKey;if(!key)return;const url=`${window.location.origin}/mcp/${key}`;try{await navigator.clipboard.writeText(url);this.app.showToast('Link MCP copiado! Cole em Claude.ai → Connectors → Add custom connector.','success');}catch{prompt('Copie seu link MCP privado para o Claude:',url);}};
    el('sync-disconnect-key-btn').onclick=()=>{if(!confirm('Desconectar a sincronização na nuvem neste dispositivo? Seus dados atuais continuam salvos localmente.'))return;this.app?.localSync?.disconnectVaultKey();this.renderReminder();this.app.showToast('Sincronização na nuvem desconectada.','info');};
+   if(el('sync-google-login-btn')){
+    el('sync-google-login-btn').onclick=()=>{
+     const key=this.app?.localSync?.vaultKey;
+     if(key){
+      document.cookie=`krono_link_vault=${encodeURIComponent(key)}; Path=/; Max-Age=600; SameSite=Lax`;
+     }
+     window.location.href='/api/auth/google';
+    };
+   }
+   if(el('sync-google-logout-btn')){
+    el('sync-google-logout-btn').onclick=async()=>{
+     if(!confirm('Desconectar sua conta Google deste aparelho? Seus dados locais continuam salvos aqui.'))return;
+     await this.app?.localSync?.logoutGoogle();
+     this.renderReminder();
+     this.app.showToast('Conta Google desconectada.','info');
+    };
+   }
    el('open-statement-import').onclick=()=>this.openStatementImport();
    el('open-bank-profiles-settings').onclick=()=>this.openBankProfiles();
    el('open-bank-profiles-btn').onclick=()=>this.openBankProfiles();
@@ -403,6 +420,19 @@ export class Maintenance {
   let last=null;try{last=localStorage.getItem('krono_last_export')}catch{}const days=last?Math.floor((Date.now()-Date.parse(last))/86400000):null;el('backup-export-reminder').textContent=days===null?'Você ainda não exportou um backup neste dispositivo.':days>=7?`Faz ${days} dias desde a última exportação. Exporte um arquivo para guardar fora do app.`:'Última exportação iniciada: '+new Date(last).toLocaleDateString('pt-BR')+'. Confira se o arquivo foi salvo.';
   const sync=this.app?.localSync;const syncEl=el('sync-backup-status');const syncBtn=el('trigger-daily-pc-backup');
   const discBox=el('sync-multi-disconnected');const connBox=el('sync-multi-connected');const keyMask=el('sync-vault-key-mask');
+  const googleBtn=el('sync-google-login-btn');const googleProf=el('sync-google-profile');
+  if(googleBtn&&googleProf){
+   const gUser=sync?.googleUser;
+   const gEnabled=Boolean(sync?.googleEnabled);
+   googleBtn.hidden=!(gEnabled&&!gUser);
+   googleProf.hidden=!gUser;
+   if(gUser){
+    const av=el('sync-google-avatar');
+    if(av){av.src=gUser.picture||'';av.hidden=!gUser.picture;}
+    if(el('sync-google-name'))el('sync-google-name').textContent=gUser.name||gUser.email;
+    if(el('sync-google-email'))el('sync-google-email').textContent=gUser.email||'';
+   }
+  }
   if(syncEl&&syncBtn){
    const isMulti=sync?.serverMode==='multi';
    if(discBox)discBox.hidden=!(isMulti&&!sync?.enabled);
