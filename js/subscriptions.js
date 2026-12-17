@@ -4,7 +4,19 @@
 
 import { ratesEngine } from './rates.js';
 import { generateUUID } from './utils/formatters.js';
-import { addMonthsToDateOnly, roundForAsset } from './finance.js';
+import { addMonthsToDateOnly, roundForAsset, splitAmount } from './finance.js';
+
+function shares(store, members, amount, currency) {
+  if (!Array.isArray(members) || new Set(members).size !== members.length) {
+    throw new Error('Confira os participantes do rateio.');
+  }
+  if (!members.length) return [];
+  const [, ...amounts] = splitAmount(amount, members.length + 1, currency);
+  return members.map((id, index) => ({
+    person_id: store.activePerson(id).id,
+    total_amount: amounts[index]
+  }));
+}
 
 function normalizeIsoDate(raw) {
   if (!raw) return new Date().toISOString().slice(0, 10);
@@ -79,6 +91,7 @@ export const subscriptionMethods = {
     account_id = null,
     category_id = null,
     next_due_date = null,
+    shared_members = [],
     notes = ''
   }) {
     const cleanName = String(name || '').trim();
@@ -93,6 +106,7 @@ export const subscriptionMethods = {
     const sub = {
       id: generateUUID(),
       name: cleanName,
+      shared_members: shares(this, shared_members, val, curr).map(s => s.person_id),
       frequency,
       amount: val,
       currency: curr,
@@ -135,6 +149,8 @@ export const subscriptionMethods = {
     if (patch.next_due_date !== undefined) next.next_due_date = normalizeIsoDate(patch.next_due_date);
     if (patch.status !== undefined && ['active', 'paused'].includes(patch.status)) next.status = patch.status;
     if (patch.notes !== undefined) next.notes = String(patch.notes || '').trim();
+    next.shared_members = shares(this, patch.shared_members === undefined ? next.shared_members || [] : patch.shared_members,
+      next.amount, next.currency).map(s => s.person_id);
     next.updated_at = new Date().toISOString();
     Object.assign(sub, next);
     this.save();
@@ -216,6 +232,16 @@ export const subscriptionMethods = {
       subscription_cycle: cycle
     });
 
+    // Validate the entire cycle before changing balances or the schedule.
+    const receivables = shares(this, sub.shared_members || [], baseAmount, sub.currency).map(share => ({
+      ...this.buildReceivable({
+        ...share, title: tx.note, currency: sub.currency, due_date: sub.next_due_date
+      }),
+      subscription_id: sub.id,
+      subscription_cycle: cycle,
+      charge_transaction_id: tx.id
+    }));
+    this.receivables.unshift(...receivables);
     this.transactions.unshift(tx);
     this.applyBalanceChange(tx);
 
@@ -235,6 +261,6 @@ export const subscriptionMethods = {
     sub.updated_at = new Date().toISOString();
 
     this.save();
-    return { subscription: sub, occurrence: occ, transaction: tx };
+    return { subscription: sub, occurrence: occ, transaction: tx, receivables };
   }
 };

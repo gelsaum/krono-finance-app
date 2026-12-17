@@ -568,6 +568,7 @@ export function createKronoMcpServer(runtime) {
       currency: z.string().optional(),
       account_id: z.string().nullable().optional(),
       category_id: z.string().nullable().optional(),
+      shared_members: z.array(z.string().min(1)).optional().describe('IDs de list_people para dividir igualmente com você.'),
       next_due_date: z.string().optional(),
       notes: z.string().optional()
     },
@@ -592,6 +593,16 @@ export function createKronoMcpServer(runtime) {
   });
 
   registerJsonTool(server, runtime, {
+    name: 'list_people',
+    title: 'Central de Pessoas',
+    description: 'Lista pessoas, IDs e valores recebidos, pendentes e vencidos por moeda.',
+    mode: 'read',
+    inputSchema: {},
+    annotations: READ_ONLY,
+    handler: ctx => ({ people: ctx.store.getPeople() })
+  });
+
+  registerJsonTool(server, runtime, {
     name: 'list_receivables',
     title: 'Listar Contas a Receber',
     description: 'Lista valores a receber (empréstimos, vendas, reembolsos) com totais consolidados e histórico de recebimentos.',
@@ -612,6 +623,7 @@ export function createKronoMcpServer(runtime) {
     inputSchema: {
       title: z.string().min(1),
       debtor: z.string().optional(),
+      person_id: z.string().min(1).optional(),
       currency: z.string().optional(),
       total_amount: z.number().positive(),
       due_date: z.string().optional().describe('YYYY-MM-DD previsto para recebimento.'),

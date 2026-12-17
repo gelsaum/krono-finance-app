@@ -294,3 +294,25 @@
     width: 100%;
   }
 }
+
+.people-panel {
+  padding: 12px 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+.people-panel summary { color: var(--emerald-neon); cursor: pointer; font-weight: 700; padding: 6px 0; }
+.people-panel [hidden], #new-rec-debtor[hidden] { display: none !important; }
+.people-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.people-panel form { margin: 12px 0; }
+.people-panel form .people-row { flex-wrap: wrap; }
+.people-panel input { min-width: 0; }
+.people-panel input + input { margin-top: 8px; }
+.people-panel button { width: auto; min-height: 42px; padding: 6px 10px; font-size: .82rem; }
+.people-panel [data-add] { white-space: nowrap; }
+.people-panel [data-clear] { margin-top: 6px; max-width: 100%; overflow-wrap: anywhere; }
+.people-list { max-height: 38vh; overflow-y: auto; }
+.people-list .people-row { border-top: 1px solid var(--border-subtle); padding-top: 8px; }
+.people-list [data-person] { flex: 1; background: transparent; color: inherit; border: 0; text-align: left; padding-left: 0; cursor: pointer; overflow-wrap: anywhere; }
+.people-list small { display: block; line-height: 1.6; color: var(--text-secondary); font-size: .78rem; }
+.person-link { max-width: 100%; font-size: .83rem; }
