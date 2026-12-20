@@ -1,9 +1,15 @@
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.1.1';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
   {
    version: APP_VERSION,
+   date: '2026-12-20',
+   title: 'Formulários no celular',
+   items: ['Campos de data e moeda se adaptam à largura da tela. Os botões de sincronização ficam dentro do cartão mesmo com e-mails longos.']
+  },
+  {
+   version: '2.1.0',
    date: '2026-12-20',
    title: 'Espaço Familiar e Central de Pessoas',
    items: ['Em Configurações > Segurança & Nuvem > Espaço Familiar, convide pelo e-mail Google e escolha quais contas compartilhar. Aceite convites no mesmo menu.', 'Em Agenda > Contas > A receber, vincule cobranças antigas e novas a pessoas e veja o histórico por moeda. Em Assinaturas, defina acordos por pessoa e informe as taxas do mês. Carteiras mostra os totais de cada banco por moeda.']
@@ -200,6 +206,12 @@ const RELEASE_NOTES_BY_LANG = {
   {
    version: APP_VERSION,
    date: '2026-12-20',
+   title: 'Formularios en el móvil',
+   items: ['Los campos de fecha y moneda se adaptan a la pantalla. Los botones de sincronización caben incluso con correos largos.']
+  },
+  {
+   version: '2.1.0',
+   date: '2026-12-20',
    title: 'Espacio familiar y personas',
    items: ['En Configuración > Espacio familiar, invita por correo de Google y selecciona las cuentas para compartir.', 'En Agenda > Cuentas > Por cobrar, vincula cobros a personas y consulta su historial por moneda. Divide suscripciones en partes iguales para generar cobros al confirmar.']
   },
@@ -389,6 +401,12 @@ const RELEASE_NOTES_BY_LANG = {
  en: [
   {
    version: APP_VERSION,
+   date: '2026-12-20',
+   title: 'Mobile forms',
+   items: ['Date and currency fields fit narrower screens. Sync buttons stay inside their card even with long email addresses.']
+  },
+  {
+   version: '2.1.0',
    date: '2026-12-20',
    title: 'Family space and people',
    items: ['Open Espaço Familiar in Settings to invite a Google account, choose shared accounts or accept an invitation.', 'In Planner > Bills > Receivables, link receipts to people and review their history by currency. Split subscriptions equally to create receivables on confirmation.']

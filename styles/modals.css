@@ -137,7 +137,7 @@
 
 .form-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -532,3 +532,44 @@
   display: none !important;
 }
 
+
+/* Allow native selects and date pickers to shrink within their grid tracks. */
+.form-row > *, .form-group, .sheet-header > :first-child,
+.bottom-sheet :is(.form-input, .form-select, form, button),
+.settings-groups-stack, .settings-section-card, .sync-vault-card > *,
+.sync-vault-controls > *, .update-card > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.form-group > :is(.form-input, .form-select) { width: 100%; }
+.sheet-header { gap: 10px; }
+.sheet-close-btn { flex-shrink: 0; }
+.bottom-sheet :is(button, .form-label, .sheet-title, .muted) { overflow-wrap: anywhere; }
+.bottom-sheet { padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
+
+/* Longer controls need a full line before their selected value gets clipped. */
+.form-row:has(input[type=date], #new-acc-type, #account-edit-type) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+.sync-vault-card, .sync-vault-controls, .update-card {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.google-user-badge { flex-wrap: wrap; }
+.google-user-meta { flex: 1 1 9rem; }
+.google-user-meta :is(strong, span) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: visible;
+}
+#sync-google-logout-btn { flex: 1 0 auto; min-height: 44px; }
+.settings-inline-row { flex-wrap: wrap; }
+.settings-inline-row > button { padding-block: 8px; }
+
+@media (max-width: 359px) {
+  .bottom-sheet { padding-inline: 14px; }
+  .form-row { grid-template-columns: minmax(0, 1fr); }
+  .settings-section-card, .sync-vault-card { padding: 10px; }
+}
