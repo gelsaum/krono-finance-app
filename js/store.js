@@ -373,6 +373,9 @@ class Store {
       try {
         this.people = [];
         this.receivables = [];
+        this.subscriptions = [];
+        this.payables = [];
+        this.institutionGroups = [];
         const accountsJson = localStorage.getItem('krono_accounts');
         const txsJson = localStorage.getItem('krono_transactions');
         const fixedJson = localStorage.getItem('krono_fixed_expenses');
