@@ -23,11 +23,13 @@ export const receivableMethods = {
   getReceivables({ status = null } = {}) {
     const today = getZonedDateTimeParts(new Date(),this.notificationSettings?.timezone).dateStr;
     const list = Array.isArray(this.receivables) ? this.receivables : [];
+    const names = new Map(this.people.map(p => [p.id, p.name]));
     const enriched = list.map(r => {
       const hasOverdue = r.status !== 'received' && r.status !== 'cancelled'
         && Boolean(r.due_date && r.due_date < today && r.remaining_amount > 0);
       return {
         ...r,
+        debtor: names.get(r.person_id) ?? r.debtor,
         payments: r.payments || [],
         has_overdue: hasOverdue
       };
@@ -41,7 +43,7 @@ export const receivableMethods = {
     });
   },
 
-  getReceivablesSummary(currency = null) {
+  getReceivablesSummary(currency = null, personId = null) {
     const baseCurr = currency || this.settings?.baseCurrency || 'PYG';
     const items = this.getReceivables();
 
@@ -55,6 +57,7 @@ export const receivableMethods = {
     let pendingCount = 0;
 
     for (const r of items) {
+      if (personId && r.person_id !== personId) continue;
       if (r.status === 'received' || r.status === 'cancelled' || !(r.remaining_amount > 0)) continue;
       const valBase = ratesEngine.convert(r.remaining_amount, r.currency, baseCurr, side);
       totalToReceive += valBase;
@@ -73,9 +76,17 @@ export const receivableMethods = {
     };
   },
 
-  createReceivable({
+  createReceivable(input) {
+    const receivable = this.buildReceivable(input);
+    this.receivables.unshift(receivable);
+    this.save();
+    return receivable;
+  },
+
+  buildReceivable({
     title,
     debtor = '',
+    person_id = null,
     currency = null,
     total_amount,
     due_date = null,
@@ -88,12 +99,12 @@ export const receivableMethods = {
     const total = roundForAsset(Number(total_amount), curr);
     if (!Number.isFinite(total) || total <= 0) throw new Error('Informe um valor maior que zero.');
 
-    if (!Array.isArray(this.receivables)) this.receivables = [];
     const now = new Date().toISOString();
-    const receivable = {
+    return {
       id: generateUUID(),
       title: cleanTitle,
-      debtor: String(debtor || '').trim(),
+      person_id,
+      debtor: person_id != null ? this.activePerson(person_id).name : String(debtor || '').trim(),
       currency: curr,
       total_amount: total,
       remaining_amount: total,
@@ -105,20 +116,25 @@ export const receivableMethods = {
       created_at: now,
       updated_at: now
     };
-    this.receivables.unshift(receivable);
-    this.save();
-    return receivable;
   },
 
   updateReceivable(id, patch = {}) {
     const r = (this.receivables || []).find(x => x.id === id);
     if (!r) throw new Error('Conta a receber não encontrada.');
+    if (r.charge_transaction_id && patch.person_id !== undefined && patch.person_id !== r.person_id) {
+      throw new Error('O participante deste rateio pertence ao ciclo confirmado.');
+    }
+    const person = patch.person_id != null ? this.activePerson(patch.person_id) : null;
     if (patch.title !== undefined) {
       const t = String(patch.title || '').trim();
       if (!t) throw new Error('Informe uma descrição válida.');
       r.title = t;
     }
-    if (patch.debtor !== undefined) r.debtor = String(patch.debtor || '').trim();
+    if (patch.person_id !== undefined) {
+      r.person_id = patch.person_id;
+      if (person) r.debtor = person.name;
+    }
+    if (!r.person_id && patch.debtor !== undefined) r.debtor = String(patch.debtor || '').trim();
     if (patch.notes !== undefined) r.notes = String(patch.notes || '').trim();
     if (patch.due_date !== undefined) r.due_date = normalizeIsoDate(patch.due_date);
     r.updated_at = new Date().toISOString();
@@ -135,7 +151,7 @@ export const receivableMethods = {
     return r;
   },
 
-  receiveReceivable(receivableId, { accountId, amount = null, date = null, categoryId = null, note = '' }) {
+  receiveReceivable(receivableId, { accountId, actualCredit = null, amount = null, date = null, categoryId = null, note = '' }) {
     const r = (this.receivables || []).find(x => x.id === receivableId);
     if (!r) throw new Error('Conta a receber não encontrada.');
     if (r.status === 'received' || r.status === 'cancelled') {
@@ -156,7 +172,7 @@ export const receivableMethods = {
     const targetAsset = acc.default_currency;
     const creditAmount = targetAsset === r.currency
       ? payAmount
-      : ratesEngine.convert(payAmount, r.currency, targetAsset, targetAsset === 'PYG' ? 'buy' : 'mid');
+      : actualCredit != null ? roundForAsset(actualCredit,targetAsset) : ratesEngine.convert(payAmount, r.currency, targetAsset, targetAsset === 'PYG' ? 'buy' : 'mid');
 
     if (!Number.isFinite(creditAmount) || creditAmount <= 0) {
       throw new Error('Não foi possível converter o valor para a moeda da conta.');
@@ -166,9 +182,10 @@ export const receivableMethods = {
       ? new Date(`${normalizeIsoDate(date)}T12:00:00`).toISOString()
       : new Date().toISOString();
 
+    const debtor = this.people.find(p => p.id === r.person_id)?.name ?? r.debtor;
     const txNote = note
       ? String(note).trim()
-      : `Recebimento • ${r.title}${r.debtor ? ` (${r.debtor})` : ''}`;
+      : `Recebimento • ${r.title}${debtor ? ` (${debtor})` : ''}`;
 
     const createdTx = this.createTransaction({
       tx_type: 'INCOME',

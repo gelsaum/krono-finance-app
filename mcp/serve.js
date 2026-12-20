@@ -156,7 +156,7 @@ async function startServer() {
   const ingestMiddleware = createIngestMiddleware({ runtime, mode, vaultResolver });
   const syncMiddleware = createSyncMiddleware({ dataFile, mode, vaultResolver });
   const ratesProxyMiddleware = createRatesProxyMiddleware();
-  const googleAuthMiddleware = createGoogleAuthMiddleware({ vaultsDir: vaultResolver.vaultsDir });
+  const googleAuthMiddleware = createGoogleAuthMiddleware({ vaultsDir: vaultResolver.vaultsDir, resolver: vaultResolver });
 
   const server = http.createServer(async (req, res) => {
     try {

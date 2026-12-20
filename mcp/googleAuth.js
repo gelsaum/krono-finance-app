@@ -3,6 +3,7 @@
    Zero external dependencies — uses Node crypto + native fetch
    ========================================================================== */
 
+import { familyHandler } from './family.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -86,7 +87,7 @@ function constantTimeStrEquals(a, b) {
   return timingSafeEqual(ba, bb);
 }
 
-export function createGoogleAuthMiddleware({ vaultsDir, fetchImpl = globalThis.fetch } = {}) {
+export function createGoogleAuthMiddleware({ vaultsDir, resolver, fetchImpl = globalThis.fetch } = {}) {
   const baseVaultsDir = vaultsDir ? resolveDataFilePath(vaultsDir) : resolveDataFilePath('~/.krono/vaults');
   const usersFile = path.join(baseVaultsDir, '_google_users.json');
   const secretFile = path.join(baseVaultsDir, '_session.secret');
@@ -161,6 +162,7 @@ export function createGoogleAuthMiddleware({ vaultsDir, fetchImpl = globalThis.f
     };
   }
 
+  const family = familyHandler({dir:baseVaultsDir, resolver, readUsers:readUsersMap, sendJson});
   return async function googleAuthMiddleware(req, res, next) {
     const rawUrl = req.url || '/';
     const url = new URL(rawUrl, 'http://localhost');
@@ -170,6 +172,9 @@ export function createGoogleAuthMiddleware({ vaultsDir, fetchImpl = globalThis.f
       return typeof next === 'function' ? await next() : undefined;
     }
 
+    if (pathname === '/api/auth/family') {
+      return family(req,res,verifyToken(parseCookies(req)[SESSION_COOKIE]));
+    }
     const cfg = getClientConfig();
     const secure = isHttpsRequest(req);
 
@@ -283,6 +288,7 @@ export function createGoogleAuthMiddleware({ vaultsDir, fetchImpl = globalThis.f
 
         const sessionToken = signToken({
           sub: profile.sub,
+          verifiedEmail: profile.email_verified === true ? profile.email.trim().toLowerCase() : null,
           exp: Date.now() + SESSION_MAX_AGE_SEC * 1000
         });
         redirect(res, '/?auth=google_ok', [

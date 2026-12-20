@@ -662,3 +662,5 @@ input:checked + .slider:before {
 .institution-group-children[hidden] {
   display: none;
 }
+.institution-group-left > div { min-width: 0; }
+.institution-group-balance { text-align:right; line-height:1.45; }

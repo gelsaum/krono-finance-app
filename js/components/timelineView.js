@@ -274,6 +274,7 @@ export class TimelineView {
                     ${category ? `<span>•</span><span class="tx-category-name">${escapeHtml(category.name)}</span>` : ''}
                     <span>•</span>
                     <span>${escapeHtml(formatTime(tx.tx_date))}</span>
+                    ${tx.created_by_name ? `<span> · ${escapeHtml(tx.created_by_name)}</span>` : ''}
                     ${tx.installment_count ? `<span>• Parcela ${escapeHtml(tx.installment_number)}/${escapeHtml(tx.installment_count)}</span>` : ''}
                     ${tx.adjustment ? '<span>• Ajuste de saldo</span>' : ''}
                   </div>

@@ -1,9 +1,15 @@
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '2.1.0';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
   {
    version: APP_VERSION,
+   date: '2026-12-20',
+   title: 'Espaço Familiar e Central de Pessoas',
+   items: ['Em Configurações > Segurança & Nuvem > Espaço Familiar, convide pelo e-mail Google e escolha quais contas compartilhar. Aceite convites no mesmo menu.', 'Em Agenda > Contas > A receber, vincule cobranças antigas e novas a pessoas e veja o histórico por moeda. Em Assinaturas, defina acordos por pessoa e informe as taxas do mês. Carteiras mostra os totais de cada banco por moeda.']
+  },
+  {
+   version: '2.0.0',
    date: '2026-12-15',
    title: 'Agenda financeira e simulador Posso comprar?',
    items: [
@@ -193,6 +199,12 @@ const RELEASE_NOTES_BY_LANG = {
  es: [
   {
    version: APP_VERSION,
+   date: '2026-12-20',
+   title: 'Espacio familiar y personas',
+   items: ['En Configuración > Espacio familiar, invita por correo de Google y selecciona las cuentas para compartir.', 'En Agenda > Cuentas > Por cobrar, vincula cobros a personas y consulta su historial por moneda. Divide suscripciones en partes iguales para generar cobros al confirmar.']
+  },
+  {
+   version: '2.0.0',
    date: '2026-12-15',
    title: 'Agenda financiera y simulador de compras',
    items: [
@@ -377,6 +389,12 @@ const RELEASE_NOTES_BY_LANG = {
  en: [
   {
    version: APP_VERSION,
+   date: '2026-12-20',
+   title: 'Family space and people',
+   items: ['Open Espaço Familiar in Settings to invite a Google account, choose shared accounts or accept an invitation.', 'In Planner > Bills > Receivables, link receipts to people and review their history by currency. Split subscriptions equally to create receivables on confirmation.']
+  },
+  {
+   version: '2.0.0',
    date: '2026-12-15',
    title: 'Financial calendar and purchase simulator',
    items: [

@@ -73,14 +73,25 @@ export function validateBackup(data) {
     || !data.notifications.every(n => text(n.type) && ['due_soon', 'overdue', 'daily_entry', 'test'].includes(n.type)
       && text(n.title) && text(n.body) && optionalText(n.idempotency_key) && optionalText(n.read_at)
       && optionalText(n.dismissed_at) && text(n.created_at)))) return false;
+  if (data.people != null && (!Array.isArray(data.people) || !unique(data.people)
+    || !data.people.every(p => p.id.trim() && text(p.name) && p.name.trim() && optionalText(p.alias)
+      && (p.archived == null || typeof p.archived === 'boolean')))) return false;
+  const people = new Set((data.people || []).map(p => p.id));
   if (data.subscriptions != null && (!Array.isArray(data.subscriptions) || !unique(data.subscriptions)
     || !data.subscriptions.every(s => text(s.name) && ['weekly', 'monthly', 'yearly'].includes(s.frequency)
+      && (s.agreements == null || (Array.isArray(s.agreements) && !s.shared_members?.length
+        && s.agreements.every(r => object(r) && optionalText(r.destination_id) && people.has(r.person_id) && ['PYG','BRL','USD'].includes(r.currency) && number(r.total_amount) && r.total_amount >= 0)
+        && new Set(s.agreements.map(r=>r.person_id)).size === s.agreements.length))
+      && (s.shared_members == null || (Array.isArray(s.shared_members)
+        && new Set(s.shared_members).size === s.shared_members.length && s.shared_members.every(id => people.has(id))))
       && number(s.amount) && s.amount > 0 && currency(s.currency)
       && optionalText(s.account_id) && optionalText(s.category_id)
       && text(s.next_due_date) && ['active', 'paused'].includes(s.status)
       && (s.occurrences == null || Array.isArray(s.occurrences))))) return false;
   if (data.receivables != null && (!Array.isArray(data.receivables) || !unique(data.receivables)
     || !data.receivables.every(r => text(r.title) && currency(r.currency)
+      && optionalText(r.destination_id) && optionalText(r.charge_transaction_id) && optionalText(r.subscription_id) && optionalText(r.subscription_cycle)
+      && (r.person_id == null || people.has(r.person_id))
       && number(r.total_amount) && r.total_amount >= 0
       && number(r.remaining_amount) && r.remaining_amount >= 0
       && ['open', 'partially_paid', 'received', 'cancelled'].includes(r.status)

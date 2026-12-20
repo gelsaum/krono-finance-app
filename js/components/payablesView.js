@@ -1,3 +1,4 @@
+import { PeopleView, personOptions } from './peopleView.js';
 import {today} from '../planning.js';
 /* ==========================================================================
    PAYABLES VIEW (CONTAS A PAGAR, FIADO & PARCELAMENTOS)
@@ -35,6 +36,10 @@ export class PayablesView {
     this.activeReceivableId = null;
     this.mountSheets();
     this.bindEvents();
+    this.people = new PeopleView(this);
+    el('new-rec-person').onchange = () => {
+      el('new-rec-debtor').hidden = !!el('new-rec-person').value;
+    };
   }
 
   mountSheets() {
@@ -151,6 +156,9 @@ export class PayablesView {
           </label>
           <label class="form-group">
             <span class="form-label" data-i18n="plan.debtor">Devedor / Cliente (opcional)</span>
+            <select id="new-rec-person" class="form-select"></select>
+          </label>
+          <label class="form-group">
             <input id="new-rec-debtor" type="text" class="form-input" maxlength="80" placeholder="Ex: João Silva">
           </label>
           <div class="form-row">
@@ -201,6 +209,7 @@ export class PayablesView {
               <input id="receive-rec-date" type="date" class="form-input">
             </label>
           </div>
+          <label id="actual-wrap" class="form-group"><span id="actual-label" class="form-label"></span><input class="form-input" id="actual-credit" inputmode="decimal"></label>
           <button type="submit" class="btn-primary" data-i18n="plan.confirmReceipt">Confirmar Recebimento</button>
         </form>
       </div>
@@ -241,6 +250,7 @@ export class PayablesView {
         const total = num(el('new-rec-amount').value, curr);
         store.createReceivable({
           title: el('new-rec-title').value,
+          person_id: el('new-rec-person').value || null,
           debtor: el('new-rec-debtor').value,
           currency: curr,
           total_amount: total,
@@ -263,6 +273,7 @@ export class PayablesView {
         const amt = num(el('receive-rec-amount').value, r.currency);
         store.receiveReceivable(this.activeReceivableId, {
           accountId: el('receive-rec-account').value,
+          actualCredit: el('actual-credit').required ? num(el('actual-credit').value,el('actual-credit').dataset.currency) : null,
           amount: amt,
           date: el('receive-rec-date').value || null
         });
@@ -453,6 +464,9 @@ export class PayablesView {
   }
 
   openAddReceivableModal() {
+    const person = el('new-rec-person');
+    person.innerHTML = personOptions(this.people.selected, tr('Digitar nome ou deixar em branco','Escribir nombre o dejar en blanco','Enter a name or leave blank'));
+    person.onchange();
     const currSel = el('new-rec-currency');
     if (currSel) currSel.value = ['USD','BRL'].includes(store.settings.baseCurrency)?store.settings.baseCurrency:'PYG';
     const dueEl = el('new-rec-due');
@@ -469,6 +483,19 @@ export class PayablesView {
     if (accSel) {
       accSel.innerHTML = activeAccs.map(a => `<option value="${h(a.id)}">${h(a.name)} (${h(a.default_currency)})</option>`).join('');
     }
+    const matching = activeAccs.filter(a => a.default_currency === r.currency);
+    const same = matching.find(a => a.id === r.destination_id) || matching.find(a => a.type === 'FIAT_BANK') || matching[0];
+    if (same) accSel.value = same.id;
+    accSel.onchange = () => {
+      const currency = activeAccs.find(a => a.id === accSel.value)?.default_currency;
+      const input = el('actual-credit');
+      input.value = '';
+      input.dataset.currency = currency;
+      input.required = !!currency && currency !== r.currency;
+      el('actual-wrap').style.display = input.required ? '' : 'none';
+      el('actual-label').textContent = 'Valor líquido que entrou na conta em ' + currency;
+    };
+    accSel.onchange();
     el('receive-rec-caption').textContent = `${r.title}${r.debtor ? ' • ' + r.debtor : ''} • ${tr("Restante:","Restante:","Remaining:")} ${money(r.remaining_amount, r.currency)}`;
     el('receive-rec-amount').value = String(r.remaining_amount);
     el('receive-rec-date').value = today(store);
@@ -479,12 +506,14 @@ export class PayablesView {
     const listEl = el('receivables-list');
     if (!listEl || typeof store.getReceivablesSummary !== 'function') return;
 
-    const summary = store.getReceivablesSummary();
+    this.people.render();
+    const summary = store.getReceivablesSummary(null, this.people.selected);
     if (el('receivables-kpi-open')) el('receivables-kpi-open').textContent = money(summary.totalToReceive, summary.currency);
     if (el('receivables-kpi-month')) el('receivables-kpi-month').textContent = money(summary.expectedThisMonth, summary.currency);
     renderPendingSummary('receivables', summary.pendingCount, summary.overdueTotal, summary.currency);
 
-    const items = store.getReceivables({ status: this.receivableFilter });
+    const items = store.getReceivables({ status: this.receivableFilter })
+      .filter(r => !this.people.selected || this.people.selected === r.person_id);
     if (!items.length) {
       listEl.innerHTML = `<div class="empty-state" style="padding: 24px; text-align: center; color: var(--text-muted);">${h(t('payables.empty_receive'))}</div>`;
       return;
@@ -494,7 +523,9 @@ export class PayablesView {
       const receivedVal = Math.max(0, r.total_amount - r.remaining_amount);
       const pct = r.total_amount > 0 ? Math.min(100, Math.round((receivedVal / r.total_amount) * 100)) : 0;
       const done = r.status === 'received' || r.status === 'cancelled';
-      const statusBadge = r.status === 'received'
+      const statusBadge = r.status === 'cancelled'
+        ? '<span class="payable-badge">'+tr("Cancelada","Cancelada","Cancelled")+'</span>'
+        : r.status === 'received'
         ? '<span class="payable-badge paid">'+tr("Recebida","Cobrada","Received")+'</span>'
         : r.has_overdue
           ? '<span class="payable-badge overdue">'+tr("Vencida","Vencida","Overdue")+'</span>'
@@ -511,15 +542,18 @@ export class PayablesView {
               <div class="payable-meta">${r.debtor ? h(r.debtor) + ' • ' : ''}${tr("Prev.:","Prev.","Expected")} ${h(localDay(r.due_date) || '—')}${r.notes ? ' • ' + h(r.notes) : ''}</div>
             </div>
             <div class="payable-amounts">
-              <div class="payable-remaining text-emerald sensitive-data">${h(money(r.remaining_amount, r.currency))}</div>
-              <div class="payable-total-sub">Total: ${h(money(r.total_amount, r.currency))}</div>
+              <div class="payable-remaining text-emerald sensitive-data">${h(money(r.status === 'cancelled' ? 0 : r.remaining_amount, r.currency))}</div>
+              <div class="payable-total-sub sensitive-data">Total: ${h(money(r.total_amount, r.currency))}</div>
             </div>
           </div>
           <div class="payable-meta" style="display:flex;justify-content:space-between;">
-            <span>${tr("Recebido:","Cobrado:","Received:")} ${h(money(receivedVal, r.currency))}</span>
+            <span class="sensitive-data">${tr("Recebido:","Cobrado:","Received:")} ${h(money(receivedVal, r.currency))}</span>
             <span>${pct}%</span>
           </div>
           <div class="payable-progress-track"><div class="payable-progress-fill" style="width:${pct}%"></div></div>
+          ${r.charge_transaction_id ? '' : `<select class="form-select person-link" aria-label="${tr('Vincular pessoa','Vincular persona','Link person')} · ${h(r.title)}" data-link-person="${h(r.id)}">
+            ${personOptions(r.person_id, r.person_id ? tr('Desvincular','Desvincular','Unlink') : tr('Vincular pessoa','Vincular persona','Link person'))}
+          </select>`}
           ${(r.payments || []).length ? `
             <details class="payable-details">
               <summary>${tr("Histórico de recebimentos","Historial de cobros","Receipt history")} (${r.payments.length})</summary>

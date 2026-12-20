@@ -1,3 +1,4 @@
+import { peopleMethods } from './people.js';
 /* ==========================================================================
    STORE & OFFLINE-FIRST PERSISTENCE (STORE.JS)
    Implements Database Schema from Section 5 of the Architecture Document
@@ -338,6 +339,7 @@ class Store {
       this.notificationSettings = structuredClone(DEFAULT_NOTIFICATION_SETTINGS);
       this.notifications = [];
       this.subscriptions = [];
+      this.people = [];
       this.receivables = [];
       this.customCurrencies = structuredClone(DEFAULT_CUSTOM_CURRENCIES);
       this.settings = { ...defaultSettings, authEnabled: true };
@@ -356,6 +358,7 @@ class Store {
           this.notificationSettings = { ...structuredClone(DEFAULT_NOTIFICATION_SETTINGS), ...(data.notificationSettings || {}) };
           this.notifications = data.notifications || [];
           this.subscriptions = data.subscriptions || [];
+          this.people = data.people || [];
           this.receivables = data.receivables || [];
           this.settings = { ...defaultSettings, ...(data.settings || {}) };
           this.customCurrencies = data.customCurrencies || structuredClone(DEFAULT_CUSTOM_CURRENCIES);
@@ -368,6 +371,8 @@ class Store {
 
     if (!loadedFromComplete) {
       try {
+        this.people = [];
+        this.receivables = [];
         const accountsJson = localStorage.getItem('krono_accounts');
         const txsJson = localStorage.getItem('krono_transactions');
         const fixedJson = localStorage.getItem('krono_fixed_expenses');
@@ -556,6 +561,7 @@ class Store {
       subscription_cycle: txData.subscription_cycle || null,
       receivable_id: txData.receivable_id || null,
       adjustment: Boolean(txData.adjustment),
+      ...(this.googleActor ? {created_by_name:this.googleActor} : {}),
       source: txData.source || null,
       external_id: txData.external_id || null,
       base_currency: this.settings.baseCurrency,
@@ -598,7 +604,12 @@ class Store {
       if (occurrence && subscription.occurrences.at(-1) !== occurrence) {
         throw new Error('Estorne primeiro a cobrança mais recente desta assinatura.');
       }
+      const shares = this.receivables.filter(r => r.charge_transaction_id === id);
+      if (shares.some(r => r.payments?.length)) {
+        throw new Error('Estorne os recebimentos do rateio antes de excluir a cobrança.');
+      }
       const related = [
+        ...shares.map(r => ['receivables', r]),
         ['payables', this.payables?.find(item => item.id === tx.payable_id && item.payments?.some(payment => payment.transaction_id === id))],
         ['receivables', this.receivables?.find(item => item.id === tx.receivable_id && item.payments?.some(payment => payment.transaction_id === id))],
         ['subscriptions', occurrence ? subscription : null]
@@ -606,6 +617,7 @@ class Store {
       deleted.related = related.map(([field, item]) => ({ field, before: structuredClone(item) }));
       // Revert balance change
       this.revertBalanceChange(tx);
+      for (const share of shares) share.status = 'cancelled';
       this.transactions.splice(idx, 1);
       this.revertPayablePaymentByTransactionId(id);
       this.revertReceivablePaymentByTransactionId(id);
@@ -1002,6 +1014,7 @@ class Store {
     this.categories = structuredClone(DEFAULT_CATEGORIES);
     this.institutionGroups = [];
     this.payables = [];
+    this.people = [];
     this.receivables = [];
     this.subscriptions = [];
     this.notifications = [];
@@ -1052,6 +1065,7 @@ class Store {
       notificationSettings: this.notificationSettings || structuredClone(DEFAULT_NOTIFICATION_SETTINGS),
       notifications: this.notifications || [],
       subscriptions: this.subscriptions || [],
+      people: this.people || [],
       receivables: this.receivables || [],
       settings: this.settings
     }, null, pretty ? 2 : undefined);
@@ -1078,6 +1092,7 @@ class Store {
     this.notifications = [];
     this.notificationSettings = structuredClone(DEFAULT_NOTIFICATION_SETTINGS);
     this.subscriptions = [];
+    this.people = [];
     this.receivables = [];
     if (empty) {
       this.accounts = [];
@@ -1191,6 +1206,7 @@ class Store {
     this.notificationSettings = { ...structuredClone(DEFAULT_NOTIFICATION_SETTINGS), ...(data.notificationSettings || {}) };
     this.notifications = data.notifications || [];
     this.subscriptions = data.subscriptions || [];
+    this.people = data.people || [];
     this.receivables = data.receivables || [];
     this.settings = { ...defaultSettings, ...(data.settings || {}) };
     this.customCurrencies = data.customCurrencies || structuredClone(DEFAULT_CUSTOM_CURRENCIES);
@@ -1369,6 +1385,7 @@ class Store {
         this.notificationSettings = { ...structuredClone(DEFAULT_NOTIFICATION_SETTINGS), ...(data.notificationSettings || {}) };
         this.notifications = Array.isArray(data.notifications) ? data.notifications : [];
         this.subscriptions = Array.isArray(data.subscriptions) ? data.subscriptions : [];
+        this.people = Array.isArray(data.people) ? data.people : [];
         this.receivables = Array.isArray(data.receivables) ? data.receivables : [];
         this.customCurrencies = [];
         ratesEngine.customCryptoPrices = {};
@@ -1417,5 +1434,5 @@ class Store {
   }
 }
 
-Object.assign(Store.prototype, enhancedMethods, billingMethods, payableMethods, notificationMethods, subscriptionMethods, receivableMethods);
+Object.assign(Store.prototype, enhancedMethods, billingMethods, payableMethods, notificationMethods, subscriptionMethods, peopleMethods, receivableMethods);
 export const store = new Store();
