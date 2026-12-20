@@ -84,7 +84,7 @@ test('invalid splits leave the ledger unchanged, future edits preserve earlier c
   assert.throws(() => ledger.updateSubscription(sub.id, { shared_members: [ids[0], ids[0]] }));
   assert.throws(() => ledger.updateSubscription(sub.id, { shared_members: ['missing'] }));
   assert.throws(() => ledger.confirmSubscriptionCharge(sub.id, { amount: 2 }));
-  assert.equal(ledger.exportJSON(), before);
+  assert.deepEqual({...JSON.parse(ledger.exportJSON()),exportedAt:null}, {...JSON.parse(before),exportedAt:null});
   const broken = JSON.parse(before);
   broken.people = [];
   assert.equal(validateBackup(broken), false);
@@ -94,4 +94,49 @@ test('invalid splits leave the ledger unchanged, future edits preserve earlier c
   const second = ledger.confirmSubscriptionCharge(sub.id);
   assert.equal(second.receivables[0].total_amount, 45000);
   assert.equal(ledger.getReceivables().length, 3);
+});
+
+test('variable charges keep fixed terms across cycles and use actual bank credit', () => {
+  const {ledger, account, ids, input}=fixture();
+  ids.push(...['Duda','Fer','Kevin'].map(name=>ledger.createPerson({name}).id));
+  const agreements=ids.map((person_id,i)=>({person_id,currency:i===2?'BRL':'PYG',total_amount:[30000,30000,30,0,0][i]}));
+  const sub=ledger.addSubscription({...input,shared_members:[],agreements});
+  assert.throws(()=>ledger.confirmSubscriptionCharge(sub.id,{amount:151641,iva:-1}));
+  const cycle=ledger.confirmSubscriptionCharge(sub.id,{amount:151641,iva:10000,foreignFee:2500});
+  assert.equal(account.balances.PYG,35859);
+  assert.deepEqual(cycle.receivables.map(r=>[r.total_amount,r.currency]),[[30000,'PYG'],[30000,'PYG'],[30,'BRL']]);
+  ledger.receiveReceivable(cycle.receivables[2].id,{accountId:account.id,actualCredit:40000});
+  assert.equal(account.balances.PYG,75859);
+  const next=ledger.confirmSubscriptionCharge(sub.id,{amount:152154});
+  assert.equal(next.transaction.amount_from,152154);
+  assert.deepEqual(next.occurrence.agreements,agreements);
+  assert.ok(validateBackup(JSON.parse(ledger.exportJSON())));
+});
+
+test('institution balances and card invoices keep their native currencies', async () => {
+  const { institutionTotals } = await import('../js/finance.js');
+  const brl = [{default_currency:'BRL',balances:{BRL:2.59,PYG:0}},
+               {default_currency:'BRL',balances:{BRL:148.34}}];
+  assert.deepEqual(institutionTotals(brl), [['BRL',150.93]]);
+  assert.deepEqual(institutionTotals([...brl,{default_currency:'PYG',balances:{PYG:2500,USD:8}}]),
+    [['BRL',150.93],['PYG',2500],['USD',8]]);
+  assert.deepEqual(institutionTotals([{default_currency:'BRL',invoice:9},{default_currency:'PYG',invoice_amount:4500}],true),
+    [['BRL',9],['PYG',4500]]);
+});
+
+test('a BRL agreement keeps its chosen bank and credits only that account', () => {
+  const {ledger,account,input,ids}=fixture();
+  const bank=ledger.addAccount({name:'Bank',type:'FIAT_BANK',default_currency:'BRL',initial_balance:2.59});
+  const sub=ledger.addSubscription({...input,shared_members:[],agreements:[
+    {person_id:ids[0],total_amount:30,currency:'BRL',destination_id:bank.id}
+  ]});
+  const {receivables:[r]}=ledger.confirmSubscriptionCharge(sub.id);
+  assert.equal(r.destination_id,bank.id);
+  const before=account.balances.PYG;
+  const result=ledger.receiveReceivable(r.id,{accountId:r.destination_id});
+  assert.equal(result.transaction.asset_to,'BRL');
+  assert.equal(result.transaction.amount_to,30);
+  assert.equal(account.balances.PYG,before);
+  assert.equal(bank.balances.BRL,32.59);
+  assert.ok(validateBackup(JSON.parse(ledger.exportJSON())));
 });

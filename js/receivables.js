@@ -151,7 +151,7 @@ export const receivableMethods = {
     return r;
   },
 
-  receiveReceivable(receivableId, { accountId, amount = null, date = null, categoryId = null, note = '' }) {
+  receiveReceivable(receivableId, { accountId, actualCredit = null, amount = null, date = null, categoryId = null, note = '' }) {
     const r = (this.receivables || []).find(x => x.id === receivableId);
     if (!r) throw new Error('Conta a receber não encontrada.');
     if (r.status === 'received' || r.status === 'cancelled') {
@@ -172,7 +172,7 @@ export const receivableMethods = {
     const targetAsset = acc.default_currency;
     const creditAmount = targetAsset === r.currency
       ? payAmount
-      : ratesEngine.convert(payAmount, r.currency, targetAsset, targetAsset === 'PYG' ? 'buy' : 'mid');
+      : actualCredit != null ? roundForAsset(actualCredit,targetAsset) : ratesEngine.convert(payAmount, r.currency, targetAsset, targetAsset === 'PYG' ? 'buy' : 'mid');
 
     if (!Number.isFinite(creditAmount) || creditAmount <= 0) {
       throw new Error('Não foi possível converter o valor para a moeda da conta.');

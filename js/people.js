@@ -25,7 +25,7 @@ export const peopleMethods = {
   updatePerson(id, patch) {
     const person = this.people.find(p => p.id === id);
     if (!person) throw new Error('Pessoa não encontrada.');
-    if (patch.archived && this.subscriptions?.some(s => s.shared_members?.includes(id))) {
+    if (patch.archived && this.subscriptions?.some(s => s.shared_members?.includes(id) || s.agreements?.some(r => r.person_id === id))) {
       throw new Error('Retire a pessoa do rateio das assinaturas antes de arquivar.');
     }
     const changes = fields({ ...person, ...patch });

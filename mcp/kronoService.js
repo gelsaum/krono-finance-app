@@ -822,6 +822,7 @@ export function manageSubscription(ctx, input = {}) {
       currency: normalizeAsset(input.currency) || store.settings.baseCurrency || 'PYG',
       account_id: input.account_id || null,
       category_id: input.category_id || null,
+      agreements: input.agreements,
       shared_members: input.shared_members,
       next_due_date: input.next_due_date || null,
       notes: input.notes || ''
@@ -848,6 +849,7 @@ export function confirmSubscriptionCharge(ctx, input = {}) {
     accountId: input.account_id || null,
     date: input.date || null,
     amount: input.amount ?? null,
+    iva: input.iva, foreignFee: input.foreign_fee,
     expectedDueDate: input.expected_due_date
   });
   return { ok: true, ...result };

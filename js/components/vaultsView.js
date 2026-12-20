@@ -1,3 +1,10 @@
+import { institutionTotals } from '../finance.js';
+
+function displayTotals(accounts, invoices = false) {
+  return institutionTotals(accounts, invoices)
+    .map(([currency, amount]) => escapeHtml(formatCurrency(amount, currency))).join('<br>');
+}
+
 /* ==========================================================================
    VAULTS VIEW (CARTEIRAS & BANCOS) (VAULTSVIEW.JS)
    Section 2.2 of Architecture: Multi-currency, Crypto & Credit Cards
@@ -286,7 +293,7 @@ export class VaultsView {
       accounts,
       'FIAT',
       renderFiatCard,
-      children => escapeHtml(formatCurrency(children.reduce((s, c) => s + (c.totalBase || 0), 0), baseCurr)),
+      children => displayTotals(children),
       '🏛️'
     );
   }
@@ -435,8 +442,7 @@ export class VaultsView {
       'CREDIT_CARD',
       renderCreditCard,
       children => {
-        const totalDebt = children.reduce((s, c) => s + ratesEngine.convert(c.invoice ?? c.invoice_amount ?? 0, c.default_currency, baseCurr, baseCurr === 'PYG' ? 'sell' : 'mid'), 0);
-        return `<span class="text-rose">${escapeHtml(formatCurrency(totalDebt, baseCurr))}</span>`;
+        return `<span class="text-rose">${displayTotals(children, true)}</span>`;
       },
       '💳'
     );

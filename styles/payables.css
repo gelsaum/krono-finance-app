@@ -316,3 +316,21 @@
 .people-list [data-person] { flex: 1; background: transparent; color: inherit; border: 0; text-align: left; padding-left: 0; cursor: pointer; overflow-wrap: anywhere; }
 .people-list small { display: block; line-height: 1.6; color: var(--text-secondary); font-size: .78rem; }
 .person-link { max-width: 100%; font-size: .83rem; }
+.agreement-modal {margin:auto;width:min(94vw,450px);max-height:90dvh;border-radius:20px;padding:18px;color:#f5f7fa;border:1px solid #424852;background:#12171f;overflow:auto;font-size:14px;line-height:1.45;color-scheme:dark}
+.agreement-modal::backdrop{background:#040709c9}
+.agreement-modal .sheet-close-btn {position:static}
+.agreement-modal p,.cycle-box small,.agreement small {color:#b5bfca}
+.agreement-modal output{font-weight:700;color:var(--emerald-neon);font-size:16px}
+.agreement-modal [role=alert]{color:#ff9494}
+.agreement-modal [role=alert]:empty{display:none}
+.agreement,.cycle-box{background:var(--bg-darkest);border-radius:12px;padding:12px;line-height:1.65;font-size:14px;flex:1 0 100%;margin:8px 0}
+.agreement div{display:flex;justify-content:space-between;gap:8px}
+.agreement div:last-child {border-top:1px solid var(--border-subtle);margin-top:6px;padding-top:6px}
+.term{display:grid;align-items:center;grid-template-columns:1fr 84px 90px;gap:6px}
+.term label{overflow-wrap:anywhere}
+.term input[type=checkbox]{accent-color:var(--emerald-neon)}
+.term input,.term select{min-width:0;padding:8px}
+.term :disabled{opacity:.4}
+#subscriptions-list .enhance-row>div:first-child{flex-basis:100%!important}
+.term .destination { grid-column:1 / -1; }
+.term .destination[hidden] { display:none; }

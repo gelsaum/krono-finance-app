@@ -521,6 +521,7 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
               accountId: body.account_id || null,
               date: body.date || null,
               amount: body.amount ?? null,
+              iva: body.iva, foreignFee: body.foreign_fee,
               expectedDueDate: body.expected_due_date
             });
             return { status: 200, payload: { ok: true, ...out } };

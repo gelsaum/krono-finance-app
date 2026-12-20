@@ -49,3 +49,23 @@ export function calculateSavingsRate(income, expense) {
   if (!(income > 0)) return 0;
   return Math.max(-999, Math.min(100, Math.round(((income - expense) / income) * 100)));
 }
+
+// Keep each institution's native balances separate from portfolio valuation.
+export function institutionTotals(accounts, invoices = false) {
+  const sums = new Map();
+  function add(currency, value) {
+    sums.set(currency, (sums.get(currency) || 0) + Number(value || 0));
+  }
+  for (const account of accounts) {
+    const currency = account.default_currency;
+    if (invoices) {
+      add(currency, account.invoice ?? account.invoice_amount);
+      continue;
+    }
+    add(currency, account.balances?.[currency]);
+    for (const [other, value] of Object.entries(account.balances || {})) {
+      if (other !== currency && Math.abs(value) > 1e-8) add(other, value);
+    }
+  }
+  return [...sums].map(([currency, value]) => [currency, roundForAsset(value, currency)]);
+}

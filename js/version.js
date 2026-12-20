@@ -4,9 +4,9 @@ const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
   {
    version: APP_VERSION,
-   date: '2026-12-17',
+   date: '2026-12-20',
    title: 'Central de Pessoas',
-   items: ['Em Agenda > Contas > A receber, vincule cobranças antigas e novas a pessoas e veja o histórico por moeda. Em Assinaturas, divida o valor igualmente para gerar cobranças ao confirmar.']
+   items: ['Em Agenda > Contas > A receber, vincule cobranças antigas e novas a pessoas e veja o histórico por moeda. Em Assinaturas, defina acordos por pessoa e informe as taxas do mês. Carteiras mostra os totais de cada banco por moeda.']
   },
   {
    version: '2.0.0',
@@ -199,7 +199,7 @@ const RELEASE_NOTES_BY_LANG = {
  es: [
   {
    version: APP_VERSION,
-   date: '2026-12-17',
+   date: '2026-12-20',
    title: 'Personas',
    items: ['En Agenda > Cuentas > Por cobrar, vincula cobros a personas y consulta su historial por moneda. Divide suscripciones en partes iguales para generar cobros al confirmar.']
   },
@@ -389,7 +389,7 @@ const RELEASE_NOTES_BY_LANG = {
  en: [
   {
    version: APP_VERSION,
-   date: '2026-12-17',
+   date: '2026-12-20',
    title: 'People',
    items: ['In Planner > Bills > Receivables, link receipts to people and review their history by currency. Split subscriptions equally to create receivables on confirmation.']
   },

@@ -1,3 +1,4 @@
+import { plan, history, editTerms, charge } from './agreements.js';
 import { splitAmount } from '../finance.js';
 import {today} from '../planning.js';
 import {tr,localDay} from '../utils/i18n.js';
@@ -147,19 +148,11 @@ export class SubscriptionsView {
     });
 
     el('subscriptions-list')?.addEventListener('click', e => {
-      const confirmBtn = e.target.closest('[data-sub-confirm]');
-      if (confirmBtn) {
-        if (this.lastConfirmedId === confirmBtn.dataset.subConfirm && Date.now() - this.lastConfirmedAt < 1500) return;
-        try {
-          const res = store.confirmSubscriptionCharge(confirmBtn.dataset.subConfirm, {
-            expectedDueDate: confirmBtn.dataset.dueDate
-          });
-          this.lastConfirmedId = confirmBtn.dataset.subConfirm;
-          this.lastConfirmedAt = Date.now();
-          this.app.showToast(`Lançado no extrato (${res.occurrence.cycle})!`, 'success');
-        } catch (err) {
-          this.app.showToast(err.message, 'error');
-        }
+      const btn=e.target.closest('[data-sub-confirm],[data-terms]');
+      if (btn) {
+        const sub=store.getSubscriptions().find(s=>s.id===(btn.dataset.terms||btn.dataset.subConfirm));
+        if (btn.dataset.terms) editTerms(sub);
+        else charge(sub,btn.dataset.dueDate,this.app);
         return;
       }
       const toggleBtn = e.target.closest('[data-sub-toggle]');
@@ -195,6 +188,7 @@ export class SubscriptionsView {
     if (sub?.account_id) el('sub-account').value = sub.account_id;
     if (sub?.category_id) el('sub-category').value = sub.category_id;
     const selected = sub?.shared_members || [];
+    el('sub-split').hidden = !!sub?.agreements;
     el('sub-split').open = selected.length > 0;
     el('sub-members').innerHTML = store.people.filter(p => !p.archived).map(p => `
       <label class="people-row">
@@ -243,14 +237,17 @@ export class SubscriptionsView {
               ${tr("Próx.","Próx.","Next")} ${h(localDay(s.next_due_date))} • ${h(acc ? acc.name : tr('Sem conta','Sin cuenta','No account'))}
             </p>
             <small class="sensitive-data text-emerald">${h(preview(s.amount, s.currency, s.shared_members?.length))}</small>
+            ${plan(s)}
             ${shares.length ? `<p class="payable-meta">${h(last.cycle)} · ${shares.filter(r => r.status === 'received').length}/${shares.length} ${tr('pagos','pagados','paid')}</p>` : ''}
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <strong class="sensitive-data" style="margin-right:4px;">${h(money(s.amount, s.currency))}</strong>
-            ${!isPaused ? `<button type="button" class="btn-secondary" data-sub-confirm="${h(s.id)}" data-due-date="${h(s.next_due_date)}">${tr("Confirmar","Confirmar","Confirm")}</button>` : ''}
+            <strong class="sensitive-data" style="margin-right:4px;">Previsto · ${h(money(s.amount, s.currency))}</strong>
+            ${!isPaused ? `<button type="button" class="btn-secondary" data-sub-confirm="${h(s.id)}" data-due-date="${h(s.next_due_date)}">Lançar cobrança</button>` : ''}
+            <button type="button" class="btn-secondary" data-terms="${h(s.id)}">Acordos</button>
             <button type="button" class="btn-secondary" data-sub-toggle="${h(s.id)}">${isPaused ? tr('Reativar','Reactivar','Resume') : tr('Pausar','Pausar','Pause')}</button>
             <button type="button" class="btn-secondary" data-sub-edit="${h(s.id)}">${tr("Editar","Editar","Edit")}</button>
           </div>
+          ${history(s)}
         </div>
       `;
     }).join('');

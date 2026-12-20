@@ -6,6 +6,17 @@ import { ratesEngine } from './rates.js';
 import { generateUUID } from './utils/formatters.js';
 import { addMonthsToDateOnly, roundForAsset, splitAmount } from './finance.js';
 
+function agreements(store, rows) {
+  if (!Array.isArray(rows) || new Set(rows.map(r => r.person_id)).size !== rows.length) throw Error('Confira os participantes.');
+  return rows.map(({person_id, currency, total_amount, destination_id}) => {
+    store.activePerson(person_id);
+    if (!['PYG','USD','BRL'].includes(currency) || !Number.isFinite(total_amount) || total_amount < 0 ||
+      roundForAsset(total_amount,currency) !== total_amount) throw Error('Confira o valor combinado.');
+    const dest = store.accounts.find(a => a.id === destination_id && !a.archived && a.default_currency === currency);
+    return {person_id, currency, total_amount, ...(dest ? {destination_id: dest.id} : {})};
+  });
+}
+
 function shares(store, members, amount, currency) {
   if (!Array.isArray(members) || new Set(members).size !== members.length) {
     throw new Error('Confira os participantes do rateio.');
@@ -92,8 +103,10 @@ export const subscriptionMethods = {
     category_id = null,
     next_due_date = null,
     shared_members = [],
+    agreements: terms = null,
     notes = ''
   }) {
+    if (terms && shared_members.length) throw Error('Escolha apenas uma forma de divisão.');
     const cleanName = String(name || '').trim();
     if (!cleanName) throw new Error('Informe o nome da assinatura ou recorrência.');
     if (!['weekly', 'monthly', 'yearly'].includes(frequency)) throw new Error('Frequência inválida.');
@@ -106,6 +119,7 @@ export const subscriptionMethods = {
     const sub = {
       id: generateUUID(),
       name: cleanName,
+      agreements: terms ? agreements(this,terms) : null,
       shared_members: shares(this, shared_members, val, curr).map(s => s.person_id),
       frequency,
       amount: val,
@@ -151,6 +165,8 @@ export const subscriptionMethods = {
     if (patch.notes !== undefined) next.notes = String(patch.notes || '').trim();
     next.shared_members = shares(this, patch.shared_members === undefined ? next.shared_members || [] : patch.shared_members,
       next.amount, next.currency).map(s => s.person_id);
+    if (patch.agreements !== undefined) next.agreements = patch.agreements === null ? null : agreements(this,patch.agreements);
+    if (next.agreements && next.shared_members.length) throw Error('Escolha apenas uma forma de divisão.');
     next.updated_at = new Date().toISOString();
     Object.assign(sub, next);
     this.save();
@@ -175,7 +191,7 @@ export const subscriptionMethods = {
     return true;
   },
 
-  confirmSubscriptionCharge(id, { accountId = null, date = null, amount = null, expectedDueDate } = {}) {
+  confirmSubscriptionCharge(id, { accountId = null, date = null, amount = null, iva = 0, foreignFee = 0, expectedDueDate } = {}) {
     const sub = (this.subscriptions || []).find(s => s.id === id);
     if (!sub) throw new Error('Assinatura não encontrada.');
     if (sub.status === 'paused') throw new Error('Reative a assinatura antes de confirmar a cobrança.');
@@ -203,7 +219,9 @@ export const subscriptionMethods = {
     const acc = this.accounts.find(a => a.id === targetAccId && !a.archived);
     if (!acc) throw new Error('Selecione uma conta ou cartão ativo para lançar a assinatura.');
 
-    const baseAmount = amount != null ? roundForAsset(Number(amount), sub.currency) : sub.amount;
+    const principal = amount != null ? roundForAsset(Number(amount), sub.currency) : sub.amount;
+    if (![principal,iva,foreignFee].every(v => Number.isFinite(v) && v >= 0 && roundForAsset(v,sub.currency) === v) || principal <= 0) throw Error('Confira os valores do extrato.');
+    const baseAmount = roundForAsset(principal + iva + foreignFee, sub.currency);
     if (!Number.isFinite(baseAmount) || baseAmount <= 0) throw new Error('Valor inválido.');
 
     const debitAmount = acc.default_currency === sub.currency
@@ -233,12 +251,15 @@ export const subscriptionMethods = {
     });
 
     // Validate the entire cycle before changing balances or the schedule.
-    const receivables = shares(this, sub.shared_members || [], baseAmount, sub.currency).map(share => ({
+    const terms = sub.agreements ? agreements(this,sub.agreements) : null;
+    const charges = terms ? terms.filter(r => r.total_amount > 0) : shares(this, sub.shared_members || [], baseAmount, sub.currency);
+    const receivables = charges.map(share => ({
       ...this.buildReceivable({
-        ...share, title: tx.note, currency: sub.currency, due_date: sub.next_due_date
+        ...share, title: tx.note, currency: share.currency || sub.currency, due_date: sub.next_due_date
       }),
       subscription_id: sub.id,
       subscription_cycle: cycle,
+      destination_id: share.destination_id || null,
       charge_transaction_id: tx.id
     }));
     this.receivables.unshift(...receivables);
@@ -251,6 +272,7 @@ export const subscriptionMethods = {
       cycle,
       due_date: sub.next_due_date,
       paid_at: txDateIso,
+      principal, iva, foreignFee, agreements: terms,
       amount: baseAmount,
       currency: sub.currency,
       transaction_id: tx.id,

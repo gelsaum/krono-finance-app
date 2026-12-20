@@ -568,6 +568,10 @@ export function createKronoMcpServer(runtime) {
       currency: z.string().optional(),
       account_id: z.string().nullable().optional(),
       category_id: z.string().nullable().optional(),
+      agreements: z.array(z.object({
+        person_id: z.string().min(1), currency: z.enum(['BRL','PYG','USD']),
+        total_amount: z.number().nonnegative(), destination_id: z.string().optional()
+      })).nullable().optional(),
       shared_members: z.array(z.string().min(1)).optional().describe('IDs de list_people para dividir igualmente com você.'),
       next_due_date: z.string().optional(),
       notes: z.string().optional()
@@ -583,6 +587,8 @@ export function createKronoMcpServer(runtime) {
     mode: 'write',
     inputSchema: {
       subscription_id: z.string().min(1),
+      iva: z.number().nonnegative().optional(),
+      foreign_fee: z.number().nonnegative().optional(),
       expected_due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       account_id: z.string().optional(),
       date: z.string().optional(),
