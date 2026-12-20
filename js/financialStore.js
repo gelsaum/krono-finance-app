@@ -45,6 +45,8 @@ export const enhancedMethods = {
     }
     if(old.fixed_expense_id){const item=this.fixedExpenses.find(f=>f.id===old.fixed_expense_id),o=item?.occurrences?.find(o=>o.period===old.fixed_period);if(o){draft.fixed_paid_currency=o.currency;draft.fixed_paid_value=old.asset_from===draft.asset_from?this.fixedPaymentValue(old,o)*draft.amount_from/old.amount_from:ratesEngine.convert(draft.amount_from,draft.asset_from,o.currency);}}
     const updated=this.createTransaction(draft,id);updated.id=id;
+    if (old.created_by_name) updated.created_by_name = old.created_by_name;
+    else delete updated.created_by_name;
     const income=old.tx_type==='INCOME';const asset=income?'asset_to':'asset_from';const amount=income?'amount_to':'amount_from';
     if(old[asset]===updated[asset] && old.base_currency && Number.isFinite(old.base_currency_value)) {
       updated.base_currency=old.base_currency; updated.base_currency_value=old.base_currency_value*updated[amount]/old[amount];updated.exchange_rate_snapshot=old.exchange_rate_snapshot;

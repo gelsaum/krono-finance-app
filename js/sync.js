@@ -228,6 +228,7 @@ export class LocalSyncClient {
       if (!data) return null;
       this.googleEnabled = Boolean(data.googleEnabled);
       this.googleUser = data.authenticated ? data.user : null;
+      store.googleActor = this.googleUser?.name || this.googleUser?.email || null;
       if (data.authenticated && data.vaultKey && VAULT_KEY_RE.test(data.vaultKey) && data.vaultKey !== this.vaultKey) {
         this.vaultKey = data.vaultKey;
         writeStorage(VAULT_KEY_STORAGE, data.vaultKey);
@@ -247,6 +248,7 @@ export class LocalSyncClient {
       await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
     } catch {}
     this.googleUser = null;
+    store.googleActor = null;
     this.disconnectVaultKey();
   }
 

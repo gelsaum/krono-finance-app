@@ -561,6 +561,7 @@ class Store {
       subscription_cycle: txData.subscription_cycle || null,
       receivable_id: txData.receivable_id || null,
       adjustment: Boolean(txData.adjustment),
+      ...(this.googleActor ? {created_by_name:this.googleActor} : {}),
       source: txData.source || null,
       external_id: txData.external_id || null,
       base_currency: this.settings.baseCurrency,

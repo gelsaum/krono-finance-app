@@ -4,6 +4,7 @@
    ========================================================================== */
 
 import { Planner } from './components/planner.js';
+import { bindFamily } from './components/familyView.js';
 import { store } from './store.js';
 import { ratesEngine } from './rates.js';
 import { FastPadController } from './components/fastPad.js';
@@ -51,6 +52,7 @@ class App {
     this.bindTopBar();
     this.bindLanguageSwitcher();
     this.bindLockScreen();
+    bindFamily(this);
     this.bindKeyboardShortcuts();
 
     // 4. Check if App is Protected by PIN
@@ -260,6 +262,7 @@ class App {
   // --- Lock Screen & Authentication Engine ---
   lockApp() {
     this.isLocked = true;
+    document.getElementById('family-dialog')?.close();
     this.enteredPin = '';
     const lockScreen = document.getElementById('lock-screen');
     const errorMsg = document.getElementById('lock-error-msg');

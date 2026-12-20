@@ -334,3 +334,15 @@
 #subscriptions-list .enhance-row>div:first-child{flex-basis:100%!important}
 .term .destination { grid-column:1 / -1; }
 .term .destination[hidden] { display:none; }
+
+#family-dialog .family-content { display:grid; gap:14px; overflow-wrap:anywhere; }
+#family-dialog section { border:1px solid var(--border-medium); background:var(--bg-darkest); padding:12px; border-radius:12px; }
+#family-dialog p { margin:5px 0; }
+#family-dialog small { color:var(--text-secondary); }
+#family-dialog .family-actions { display:flex; gap:8px; flex-wrap:wrap; }
+#family-dialog .family-actions button { width:auto; min-height:42px; flex:1; }
+#family-dialog summary, #family-dialog a { color:var(--emerald-neon); cursor:pointer; }
+#family-dialog form { margin-top:12px; }
+#family-dialog input[type=checkbox] { accent-color:var(--emerald-neon); width:18px; height:18px; }
+#family-dialog .family-choice { display:flex; gap:10px; align-items:center; min-height:38px; }
+#family-dialog [role=alert] { color:#ffa5a5; }
