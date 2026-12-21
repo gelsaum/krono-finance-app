@@ -1,3 +1,4 @@
+import { recordChanges } from '../js/utils/ledgerInsights.js';
 import path from 'node:path';
 import {changeDevice,pushKeys} from './push.js';
 import { validateBackup } from '../js/utils/backup.js';
@@ -242,13 +243,6 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
             if (req.kronoSpace.permission==='admin' && current.state?.accounts?.length && !incomingState.accounts.length) {
               return {status:422,payload:{error:'Apenas o titular pode limpar o espaço.'}};
             }
-            const existing = new Map((current.state?.transactions || []).map(tx=>[tx.id,tx]));
-            for (const tx of incomingState.transactions) {
-              const old=existing.get(tx.id);
-              if (!old) tx.created_by_name=req.kronoSpace.actor;
-              else if (old.created_by_name) tx.created_by_name=old.created_by_name;
-              else delete tx.created_by_name;
-            }
           }
           const incomingRevision = computeRevision(incomingState);
 
@@ -266,10 +260,15 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
             };
           }
 
+          if (current.state?.properties?.length && !Array.isArray(incomingState.properties)) {
+            return {status:422,payload:{error:'Atualize o KRONO para preservar os bens cadastrados.'}};
+          }
+          const actor=req.kronoSpace?.actor || req.kronoActor || 'Acesso por chave';
+          const activity=recordChanges(current.state,incomingState,actor);
           const written = await writeStateFileAtomic(targetFile, incomingState);
           return {
             status: 200,
-            payload: { ok: true, revision: written.revision }
+            payload: { ok: true, revision: written.revision, activity }
           };
         });
 

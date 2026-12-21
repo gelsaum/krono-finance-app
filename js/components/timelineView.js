@@ -166,7 +166,8 @@ export class TimelineView {
         const accMatch = (accFrom && accFrom.name.toLowerCase().includes(query))
           || (accTo && accTo.name.toLowerCase().includes(query));
 
-        if (!noteMatch && !tagMatch && !assetMatch && !amountMatch && !dateMatch && !catMatch && !accMatch) continue;
+        const linked=[tx.responsible,tx.created_by_name,store.properties.find(a=>a.id===tx.asset_id)?.name].some(s=>String(s||'').toLowerCase().includes(query));
+        if (!linked && !noteMatch && !tagMatch && !assetMatch && !amountMatch && !dateMatch && !catMatch && !accMatch) continue;
       }
 
       if (!tx.adjustment) {
@@ -274,6 +275,8 @@ export class TimelineView {
                     ${category ? `<span>•</span><span class="tx-category-name">${escapeHtml(category.name)}</span>` : ''}
                     <span>•</span>
                     <span>${escapeHtml(formatTime(tx.tx_date))}</span>
+                    ${tx.asset_id ? `<span> · ${escapeHtml(store.properties.find(a=>a.id===tx.asset_id)?.name)}</span>` : ''}
+                    ${tx.responsible ? `<span> · ${tx.tx_type==='INCOME'?'Recebeu':'Pagou'}: ${escapeHtml(tx.responsible)}</span>` : ''}
                     ${tx.created_by_name ? `<span> · ${escapeHtml(tx.created_by_name)}</span>` : ''}
                     ${tx.installment_count ? `<span>• Parcela ${escapeHtml(tx.installment_number)}/${escapeHtml(tx.installment_count)}</span>` : ''}
                     ${tx.adjustment ? '<span>• Ajuste de saldo</span>' : ''}

@@ -133,7 +133,7 @@ export const billingMethods={
     this.rollFixedExpenses();const item=this.fixedExpenses.find(f=>f.id===id),o=item?.occurrences.find(o=>o.period===period);
     const account=this.getFixedPaymentAccounts().find(a=>a.id===accountId);
     if(!o||!account||!Number.isFinite(amount)||amount<=0||amount>this.occurrenceState(item,o).remaining+EPS)throw new Error('Confira a conta e o valor pendente desta despesa.');
-    return this.addTransaction({tx_type:'EXPENSE',account_from_id:account.id,asset_from:account.default_currency,amount_from:ratesEngine.convert(amount,o.currency,account.default_currency),category_id:item.category_id,note:item.name+' • '+period,fixed_expense_id:id,fixed_period:period,fixed_paid_value:amount,fixed_paid_currency:o.currency});
+    return this.addTransaction({tx_type:'EXPENSE',account_from_id:account.id,asset_from:account.default_currency,amount_from:ratesEngine.convert(amount,o.currency,account.default_currency),asset_id:item.asset_id,category_id:item.category_id,note:item.name+' • '+period,fixed_expense_id:id,fixed_period:period,fixed_paid_value:amount,fixed_paid_currency:o.currency});
   },
   toggleFixedExpensePaid(id,accountId=null){
     this.rollFixedExpenses();const item=this.fixedExpenses.find(f=>f.id===id);if(!item)return;

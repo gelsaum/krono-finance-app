@@ -173,6 +173,11 @@ export function createGoogleAuthMiddleware({ vaultsDir, resolver, fetchImpl = gl
     if (pathname === '/api/auth/spaces' || (req.headers['x-krono-space'] && pathname.startsWith('/api/krono/'))) {
       return spaces(req,res,verifyToken(parseCookies(req)[SESSION_COOKIE]),next);
     }
+    if (pathname==='/api/krono/state' && req.method==='PUT') {
+      const session=verifyToken(parseCookies(req)[SESSION_COOKIE]);
+      const me=session?.sub && readUsersMap()[session.sub];
+      if(me && me.vaultKey && me.vaultKey===req.headers['x-krono-vault']) req.kronoActor=me.name||me.email;
+    }
     if (!pathname.startsWith('/api/auth/')) {
       return typeof next === 'function' ? await next() : undefined;
     }

@@ -529,6 +529,7 @@ export class FastPadController {
     }
 
     const txData = {
+      ...this.links,
       tx_type: this.txType,
       account_from_id: this.txType === 'INCOME' ? null : this.selectedAccountId,
       account_to_id: this.txType === 'INCOME' ? this.selectedAccountId : null,
@@ -554,6 +555,7 @@ export class FastPadController {
     this.noteText = '';
     this.selectedTags.clear();
     const noteInput = document.getElementById('fastpad-note-input');
+    this.resetLinks?.();
     if (noteInput) noteInput.value = '';
     this.renderCategories();
     this.renderTags();

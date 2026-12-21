@@ -6,7 +6,7 @@
 
 import { validateBackup } from './backup.js';
 
-const COUPLED_FIELDS = ['payables', 'people', 'receivables', 'subscriptions', 'notifications', 'notificationSettings'];
+const COUPLED_FIELDS = ['properties', 'payables', 'people', 'receivables', 'subscriptions', 'notifications', 'notificationSettings'];
 
 function comparableFields(state) {
   return Object.fromEntries(COUPLED_FIELDS.map(field => [field, state[field] ?? (field === 'notificationSettings' ? null : [])]));
@@ -23,6 +23,7 @@ function fixedPaymentAccounts(state) {
 
 export function captureMergeBaseline(state) {
   return {
+    rows: new Map(state.transactions.map(t=>[t.id,JSON.stringify(t)])),
     coupled: JSON.stringify(comparableFields(state)),
     groups: JSON.stringify([state.institutionGroups || [], groupAssignments(state)]),
     fixedPaymentAccounts: fixedPaymentAccounts(state)
@@ -110,6 +111,22 @@ export function mergeConflictingStates(remoteState, localState, knownSyncedTxIds
   }
   const accountsById = new Map(merged.accounts.map(a => [a.id, a]));
 
+  // Preserve edits to individual transactions. Never silently replace a competing edit.
+  let edited=false;
+  const byId=new Map(localState.transactions.map(t=>[t.id,t]));
+  for(const id of knownSyncedTxIds) {
+    const before=baseline?.rows?.get(id);
+    if(!before || local.rows.get(id)===before || local.rows.get(id)===remote.rows.get(id)) continue;
+    if(remote.rows.get(id)!==before) return {ok:false,reason:'concurrent_edits'};
+    if(!byId.has(id)) continue;
+    const index=merged.transactions.findIndex(t=>t.id===id);
+    if(index<0) return {ok:false,reason:'concurrent_edits'};
+    applyDelta(accountsById,remoteAccIds,merged.transactions[index],-1);
+    merged.transactions[index]=structuredClone(byId.get(id));
+    applyDelta(accountsById,remoteAccIds,merged.transactions[index],1);
+    edited=true;
+  }
+
   // Transactions deleted on this device after the last sync must not be resurrected.
   const deletedLocally = remoteState.transactions.filter(t => knownSyncedTxIds.has(t.id) && !localTxIds.has(t.id));
   for (const tx of deletedLocally) {
@@ -164,7 +181,7 @@ export function mergeConflictingStates(remoteState, localState, knownSyncedTxIds
     mergedTransactionsCount,
     removedTransactionsCount,
     mergedAccountsCount,
-    changed: Boolean(mergedTransactionsCount || removedTransactionsCount || mergedAccountsCount || extras
+    changed: Boolean(edited || mergedTransactionsCount || removedTransactionsCount || mergedAccountsCount || extras
       || fixedPaymentAccountChanged || takeLocal.coupled || takeLocal.groups)
   };
 }

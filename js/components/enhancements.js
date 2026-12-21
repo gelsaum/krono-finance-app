@@ -1,3 +1,4 @@
+import { setLinks } from './insights.js';
 import { renderUpcoming } from './planner.js';
 import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
@@ -60,7 +61,7 @@ export class Enhancements {
    const old=store.transactions.find(t=>t.id===this.editId);if(!old)throw new Error('Lançamento não encontrado.');
    const income=old.tx_type==='INCOME',swap=old.tx_type==='SWAP';const asset=el('edit-asset').value.trim().toUpperCase();
    if(!Object.hasOwn(ratesEngine.rates,asset)||(swap&&!Object.hasOwn(ratesEngine.rates,el('edit-to-asset').value.trim().toUpperCase())))throw new Error('Use uma moeda cadastrada.');
-   const data={note:el('edit-note').value,tags:old.tags||[],category_id:el('edit-category').value||null,tx_date:new Date(el('edit-date').value).toISOString()};
+   const data={asset_id:el('edit-property').value||null,responsible:el('edit-responsible').value,note:el('edit-note').value,tags:old.tags||[],category_id:el('edit-category').value||null,tx_date:new Date(el('edit-date').value).toISOString()};
    if(income){data.account_to_id=el('edit-to').value;data.asset_to=asset;data.amount_to=number(el('edit-amount').value,asset);}else{data.account_from_id=el('edit-from').value;data.asset_from=asset;data.amount_from=number(el('edit-amount').value,asset);}
    if(swap){data.account_to_id=el('edit-to').value;data.asset_to=el('edit-to-asset').value.trim().toUpperCase();data.amount_to=number(el('edit-received').value,data.asset_to);data.fee_amount=number(el('edit-fee').value,asset);}
    store.updateTransaction(this.editId,data);this.app.modals.closeAll();this.app.showToast('Lançamento atualizado.','success');
@@ -78,7 +79,7 @@ export class Enhancements {
  }
  openEdit(id){
   const t=store.transactions.find(t=>t.id===id);if(!t)return;if(t.adjustment){this.app.showToast('Exclua o ajuste e concilie novamente para corrigi-lo.','info');return;}
-  this.editId=id;const income=t.tx_type==='INCOME',swap=t.tx_type==='SWAP';
+  setLinks('edit',t);this.editId=id;const income=t.tx_type==='INCOME',swap=t.tx_type==='SWAP';
   const accounts=options(store.accounts.map(a=>[a.id,a.name+' ('+a.default_currency+')']));el('edit-from').innerHTML=accounts;el('edit-to').innerHTML=accounts;
   el('edit-from').value=t.account_from_id||'';el('edit-to').value=t.account_to_id||'';
   el('edit-from').closest('label').hidden=income;el('edit-to').closest('label').hidden=!income&&!swap;

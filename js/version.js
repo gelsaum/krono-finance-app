@@ -1,9 +1,15 @@
-export const APP_VERSION = '2.2.0';
+export const APP_VERSION = '2.3.0';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
   {
    version: APP_VERSION,
+   date: '2026-12-21',
+   items: ['Vincule lançamentos a bens e pessoas. Veja custos em Carteiras e alterações no Extrato.'],
+   title: 'Bens e atividade do espaço'
+  },
+  {
+   version: '2.2.0',
    date: '2026-12-21',
    title: 'Meus espaços',
    items: ['Toque no logo para trocar de espaço. Convide alguém para administrar todas as contas ou crie um espaço separado.']
@@ -212,6 +218,12 @@ const RELEASE_NOTES_BY_LANG = {
   {
    version: APP_VERSION,
    date: '2026-12-21',
+   items: ['Consulta gastos por bien y persona, y el historial de cambios.'],
+   title: 'Bienes y actividad'
+  },
+  {
+   version: '2.2.0',
+   date: '2026-12-21',
    title: 'Mis espacios',
    items: ['Toca el logo para cambiar de espacio, invitar a un administrador o crear un espacio separado.']
   },
@@ -413,6 +425,12 @@ const RELEASE_NOTES_BY_LANG = {
  en: [
   {
    version: APP_VERSION,
+   date: '2026-12-21',
+   items: ['Track expenses by asset and person, and view recent changes.'],
+   title: 'Assets and activity'
+  },
+  {
+   version: '2.2.0',
    date: '2026-12-21',
    title: 'My spaces',
    items: ['Tap the logo to switch spaces, invite an administrator or create a separate space.']

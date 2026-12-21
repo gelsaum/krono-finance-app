@@ -112,8 +112,8 @@ export function createSpaces({dir,resolver,readUsers,sendJson}) {
         } else requireThat(action==='list','Operação inválida.',400);
         if(action!=='list') save(rows);
         const spaces=rows.filter(s=>role(s,sub)).map(s=>({
-          id:s.id,name:s.name,home:s.id===home.id,owner:users[s.owner]?.email,role:role(s,sub),
-          members:s.members.map(m=>({id:m.id,email:m.email,active:!!m.sub,self:m.sub===sub,expired:!m.sub&&m.expires<=Date.now()}))
+          id:s.id,name:s.name,home:s.id===home.id,ownerName:users[s.owner]?.name,owner:users[s.owner]?.email,role:role(s,sub),
+          members:s.members.map(m=>({id:m.id,email:m.email,name:m.sub?users[m.sub]?.name:null,active:!!m.sub,self:m.sub===sub,expired:!m.sub&&m.expires<=Date.now()}))
         }));
         const invites=rows.filter(s=>!s.archived&&!role(s,sub)).flatMap(s=>s.members.filter(match).map(m=>({
           id:s.id,member:m.id,name:s.name,owner:users[s.owner]?.email,verify:session.verifiedEmail!==m.email

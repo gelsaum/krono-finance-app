@@ -420,8 +420,12 @@ export class LocalSyncClient {
     if (this.app?.isLocked) return false;
     this.isApplyingRemote = true;
     try {
+      const prior=store.activity?.[0]?.id;
+      const changed=this.lastSyncAt && state.activity?.length && prior!==state.activity[0].id;
       const ok = store.importJSON(JSON.stringify(state), { preserveLocalPin: true });
       if (ok) {
+        if(changed && state.activity[0].actor!==store.googleActor && readStorage('activity_alerts')!=='off')
+          this.app?.showToast?.('Novas movimentações no espaço. Veja o histórico no Extrato.', 'info');
         this.knownSyncedTxIds = new Set((state.transactions || []).map(t => t.id));
         this.mergeBaseline = captureMergeBaseline(state);
         this.lastSyncedRevision = revision || null;
@@ -559,6 +563,7 @@ export class LocalSyncClient {
         return { ok: false };
       }
 
+      if (Array.isArray(data.activity)) store.activity=data.activity;
       this.lastSyncedRevision = data.revision;
       this.lastSyncAt = new Date().toISOString();
       this.knownSyncedTxIds = new Set((state.transactions || []).map(t => t.id));

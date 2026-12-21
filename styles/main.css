@@ -829,3 +829,30 @@ body.privacy-mode :is(#fixed-payment-caption,#fixed-payments-list article>div,#a
 #spaces-dialog [role=alert] {position:sticky;bottom:0;background:#12171f;padding:8px}
 body[data-scoped] :is(#family-open,.limited-access,#sync-multi-connected,#sync-multi-disconnected,#sync-google-login-btn,#notif-background),
 body[data-scoped=admin] :is(#clear-all-data-btn,label:has(#import-json-input),#open-local-backups) {display:none!important}
+
+/* Linked movements, property reports and activity */
+.ins-bar {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ins-bar button {min-width:0;max-width:100%;min-height:44px;white-space:normal;font-size:.8rem;padding:8px}
+.quick-context-bar .ins-bar button {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:4px 8px;min-height:34px}
+#link-entry {background:var(--bg-surface-elevated);color:var(--emerald-neon);border:1px solid var(--border-medium)}
+#open-assets {display:flex;justify-content:space-between;min-height:46px;color:var(--emerald-neon)}
+#insights {background:var(--bg-surface);padding:0;scroll-padding-top:78px}
+#insights header {position:sticky;top:0;z-index:2;display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--bg-surface);border-bottom:1px solid var(--border-medium);padding:12px 16px}
+#insights h2 {font-size:1.14rem;overflow-wrap:anywhere}
+#insights h3 {font-size:1rem}
+#insights .sheet-close-btn {width:44px;height:44px;color:var(--emerald-neon);font-size:26px;border-color:#84ac39}
+#insights :is(main,section,label,form) {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;overflow-wrap:anywhere}
+#insights main {padding:16px;gap:14px}
+#insights :is(section,details,.ins-entry,.ins-empty) {border-radius:14px;padding:13px;background:var(--bg-surface-elevated);border:1px solid var(--border-medium);color:var(--text-primary);text-align:left}
+#insights summary {cursor:pointer;color:var(--emerald-neon);padding:6px 0}
+#insights details>*:not(summary) {margin-top:10px}
+#insights :is(input,textarea,select,button) {min-width:0;max-width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+#insights :is(section div,.ins-entry div,[data-do=detail]) {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+#insights [data-do=detail] {text-align:left}
+#insights b {color:var(--emerald-neon);font-family:var(--font-mono);font-size:.9rem}
+#insights small {display:block;color:#b0bbcc;line-height:1.5;font-size:.78rem}
+#insights progress {width:100%;accent-color:var(--emerald-neon)}
+#insights .ins-toggle {display:flex;align-items:center}
+#insights [role=alert]:not(:empty) {padding:12px}
+#insights .ins-entry {cursor:pointer}
+#edit-tx-form [hidden],#subscription-form [hidden],#add-payable-form [hidden],#add-fixed-expense-form [hidden] {display:none!important}

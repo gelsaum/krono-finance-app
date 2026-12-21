@@ -723,6 +723,7 @@ export class ModalsController {
 
       try {
         store.addFixedExpense({
+          asset_id: document.getElementById('fixed-property')?.value || null,
           name,
           amount,
           currency,

@@ -328,9 +328,11 @@ export function parseNaturalText(ctx, { text }) {
 
 export function addTransaction(ctx, input) {
   const { store, ratesEngine } = ctx;
+  if(input.asset_id && !store.properties.some(a=>a.id===input.asset_id && a.status==='active')) throw Error('Bem indisponível.');
   const txType = input.tx_type;
   const payload = {
     tx_type: txType,
+    asset_id: input.asset_id || null,
     account_from_id: input.account_from_id || null,
     account_to_id: input.account_to_id || null,
     asset_from: normalizeAsset(input.asset_from),

@@ -1,3 +1,4 @@
+import { setLinks } from './insights.js';
 import { plan, history, editTerms, charge } from './agreements.js';
 import { splitAmount } from '../finance.js';
 import {today} from '../planning.js';
@@ -124,6 +125,7 @@ export class SubscriptionsView {
           amount,
           next_due_date: el('sub-next-due').value,
           account_id: el('sub-account').value || null,
+          asset_id: el('sub-property')?.value || null,
           category_id: el('sub-category').value || null
         };
         if (this.editingId) {
@@ -187,6 +189,7 @@ export class SubscriptionsView {
     el('sub-next-due').value = sub ? sub.next_due_date : today(store);
     if (sub?.account_id) el('sub-account').value = sub.account_id;
     if (sub?.category_id) el('sub-category').value = sub.category_id;
+    setLinks('sub',sub||{});
     const selected = sub?.shared_members || [];
     el('sub-split').hidden = !!sub?.agreements;
     el('sub-split').open = selected.length > 0;

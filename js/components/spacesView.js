@@ -1,3 +1,4 @@
+import { store as ledger } from '../store.js';
 import { activeSpace, ledgerStorage, scopedHeaders, spaces, switchSpace } from '../storage/space.js';
 import { escapeHtml as h } from '../utils/formatters.js';
 
@@ -78,6 +79,8 @@ export function bindSpaces(app) {
     const selected=result.spaces.find(current);
     if (!selected || (activeSpace && result.sub!==activeSpace.sub)) return switchSpace();
     data=result;
+    ledger.memberNames=[selected.ownerName||selected.owner,...selected.members.filter(m=>m.active).map(m=>m.name||m.email)];
+    window.dispatchEvent(new Event('space-members'));
     label.textContent=selected.name;
     label.title=selected.name+' · '+selected.owner;
     label.classList.toggle('invited',data.invites.length>0);

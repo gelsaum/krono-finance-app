@@ -1,3 +1,4 @@
+import { bindInsights } from './components/insights.js';
 import { bindSpaces, prepareSpace } from './components/spacesView.js';
 import { ledgerStorage as localStorage, activeSpace } from './storage/space.js';
 /* ==========================================================================
@@ -55,6 +56,7 @@ class App {
     this.bindLanguageSwitcher();
     this.bindLockScreen();
     bindFamily(this);
+    bindInsights(this);
     bindSpaces(this);
     this.bindKeyboardShortcuts();
 
@@ -266,6 +268,7 @@ class App {
   // --- Lock Screen & Authentication Engine ---
   lockApp() {
     this.isLocked = true;
+    document.getElementById('insights')?.close();
     document.getElementById('spaces-dialog')?.close();
     document.getElementById('family-dialog')?.close();
     this.enteredPin = '';
@@ -391,6 +394,7 @@ class App {
       // If locked, shortcuts are blocked
       if (this.isLocked) return;
 
+      if (document.querySelector('dialog[open]')) return;
       // Escape closes modals
       if (e.key === 'Escape') {
         this.modals.closeAll();
