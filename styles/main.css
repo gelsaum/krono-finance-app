@@ -703,8 +703,49 @@ body.privacy-mode .report-grid strong, body.privacy-mode #forecast-summary { fil
 .notif-badge.hide { display:none; }
 .notif-setting-card { padding:12px;border:1px solid var(--border-subtle);border-radius:12px;background:rgba(255,255,255,0.02);display:grid;gap:8px; }
 .notif-chip-group { display:flex;flex-wrap:wrap;gap:6px; }
-.notif-center-actions { display:flex; flex-wrap:wrap; gap:8px; }
-.notif-center-actions button { min-height:44px; }
+/* Keep labels readable even with larger system fonts. */
+.notif-center-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 8px;
+  flex: none;
+}
+.notif-center-actions #notif-mark-all-read { grid-column: 1 / -1; }
+#notifications-center-sheet .notif-center-actions button {
+  min-height: 44px;
+  height: auto;
+  padding: 10px 8px;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+  line-height: 1.3;
+}
+
+#settings-sheet { scroll-padding-top: 72px; }
+#settings-sheet > .sheet-header {
+  position: sticky;
+  top: -16px; /* Offset the sheet's top padding. */
+  z-index: 5;
+  flex: none;
+  background: var(--bg-surface);
+  padding: 10px 0;
+  margin-top: -10px;
+  border-bottom: 1px solid var(--border-medium);
+}
+#settings-sheet .sheet-close-btn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 28px;
+  line-height: 1;
+  color: var(--emerald-neon);
+  background: #263426;
+  border: 1px solid #84ac39;
+}
+#settings-sheet .sheet-close-btn:is(:hover, :focus-visible, :active) {
+  background: var(--emerald-neon);
+  color: var(--bg-darkest);
+}
 .notif-center-actions button:disabled, .notif-setting-card button:disabled {
   opacity:0.55;
   cursor:default;
