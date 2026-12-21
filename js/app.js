@@ -268,6 +268,7 @@ class App {
   // --- Lock Screen & Authentication Engine ---
   lockApp() {
     this.isLocked = true;
+    document.getElementById('move-picker')?.close();
     document.getElementById('insights')?.close();
     document.getElementById('spaces-dialog')?.close();
     document.getElementById('family-dialog')?.close();
@@ -462,7 +463,7 @@ class App {
   }
 
   openSwapModal() {
-    this.modals.openSwapModal();
+    this.fastPad.setTxType('SWAP');
   }
 
   openAddFixedExpenseModal() {

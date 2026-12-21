@@ -24,7 +24,6 @@ export class Enhancements {
   document.querySelectorAll('.enhancement-sheet .sheet-close-btn').forEach(btn=>btn.addEventListener('click',()=>this.app.modals.closeAll()));
   if(!el('open-local-backups'))el('open-crypto-manager-btn').insertAdjacentHTML('beforebegin','<button id="open-local-backups" class="btn-secondary">↩ Cópias de recuperação</button><button id="open-reconcile" class="btn-secondary">✓ Conferir saldo das contas</button>');
   el('fastpad-account-pill').closest('.context-row-top').insertAdjacentHTML('afterend',`<label id="installment-control" class="installment-control" hidden>Parcelas <select id="fastpad-installments" aria-label="Número de parcelas">${Array.from({length:36},(_,i)=>`<option value="${i+1}">${i+1===1?'À vista':(i+1)+'x'}</option>`).join('')}</select></label>`);
-  el('swap-to-account').closest('.form-group').insertAdjacentHTML('afterend',`${field('swap-net-received','Valor líquido recebido (opcional; vazio usa a estimativa)','text','inputmode="decimal" placeholder="Valor que chegou à conta"')}${field('swap-fee','Tarifa adicional na moeda de origem','text','inputmode="decimal" value="0"')}<p class="muted">O valor enviado mais a tarifa sai da origem. O valor líquido informado entra no destino; inclua nele o spread já descontado pela corretora.</p>`);
   const dashContainer = el('tab-dashboard')?.querySelector('.dashboard-container') || el('tab-dashboard');
   dashContainer.insertAdjacentHTML('beforeend',
    '<section class="section-card report-card">' +

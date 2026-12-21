@@ -36,7 +36,7 @@ export class ModalsController {
     this.app = app;
     this.bindBackdropEvents();
     this.bindAddAccountForm();
-    this.bindSwapForm();
+
     this.bindSettingsModal();
     this.bindSetPinForm();
     this.bindCustomCryptoManager();
@@ -392,120 +392,6 @@ export class ModalsController {
     }
 
     this.openSheet('add-account-sheet');
-  }
-
-  // --- 4. Swap / Transfer Modal ---
-  bindSwapForm() {
-    const form = document.getElementById('swap-modal-form');
-    if (!form) return;
-
-    const fromAccSelect = document.getElementById('swap-from-account');
-    const toAccSelect = document.getElementById('swap-to-account');
-    const fromAmountInput = document.getElementById('swap-from-amount');
-    const quoteLabel = document.getElementById('swap-quote-label');
-    const toAmountPreview = document.getElementById('swap-to-amount-preview');
-
-    const swapSideForPair = (fromAsset, toAsset) => {
-      if (toAsset === 'PYG' && ['USD', 'USDT', 'BRL'].includes(fromAsset)) return 'buy';
-      if (fromAsset === 'PYG' && ['USD', 'USDT', 'BRL'].includes(toAsset)) return 'sell';
-      return 'mid';
-    };
-
-    const updateQuote = () => {
-      const fromAccId = fromAccSelect?.value;
-      const toAccId = toAccSelect?.value;
-      const fromAcc = store.accounts.find(a => a.id === fromAccId);
-      const toAcc = store.accounts.find(a => a.id === toAccId);
-      const amount = parseFlexibleNumber(fromAmountInput?.value, fromAcc?.default_currency);
-
-      if (fromAcc && toAcc && amount > 0) {
-        const fromAsset = fromAcc.default_currency;
-        const toAsset = toAcc.default_currency;
-        const side = swapSideForPair(fromAsset, toAsset);
-        const converted = ratesEngine.convert(amount, fromAsset, toAsset, side);
-        const unitRate = ratesEngine.convert(1, fromAsset, toAsset, side);
-        const pairKey = (fromAsset === 'BRL' || toAsset === 'BRL') ? 'BRL_PYG' : 'USD_PYG';
-        const pairQuote = (fromAsset === 'PYG' || toAsset === 'PYG') ? ratesEngine.getPairQuote(pairKey) : null;
-        if (quoteLabel) {
-          if (pairQuote && side !== 'mid') {
-            const originLabel = pairQuote.source === 'manual' ? 'Manual' : (pairQuote.source === 'cambios_chaco' ? 'Cambios Chaco' : 'Referência');
-            quoteLabel.textContent = `${originLabel} (${side === 'buy' ? 'Compra' : 'Venda'}): Compra Gs. ${pairQuote.buy.toLocaleString('es-PY')} / Venda Gs. ${pairQuote.sell.toLocaleString('es-PY')}`;
-          } else {
-            quoteLabel.textContent = `Estimativa: 1 ${fromAsset} ≈ ${unitRate.toFixed(4)} ${toAsset}. ` + (ratesEngine.lastUpdated ? 'Cotação salva em '+ratesEngine.lastUpdated.toLocaleString('pt-BR') : 'Cotação de referência, ainda sem atualização online.');
-          }
-        }
-        if (toAmountPreview) toAmountPreview.textContent = formatCurrency(converted, toAsset);
-      } else {
-        if (toAmountPreview) toAmountPreview.textContent = '0';
-      }
-    };
-
-    if (fromAmountInput) {
-      fromAmountInput.addEventListener('input', (e) => {
-        updateQuote();
-      });
-    }
-
-    if (fromAccSelect) fromAccSelect.addEventListener('change', updateQuote);
-    if (toAccSelect) toAccSelect.addEventListener('change', updateQuote);
-
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const fromAccId = fromAccSelect.value;
-      const toAccId = toAccSelect.value;
-      const amount = parseFlexibleNumber(fromAmountInput.value, store.accounts.find(a => a.id === fromAccId)?.default_currency);
-
-      if (!Number.isFinite(amount) || amount <= 0 || !fromAccId || !toAccId || fromAccId === toAccId) {
-        this.app.showToast('Selecione contas distintas e valor válido!', 'error');
-        return;
-      }
-
-      const fromAcc = store.accounts.find(a => a.id === fromAccId);
-      const toAcc = store.accounts.find(a => a.id === toAccId);
-      const manual=document.getElementById('swap-net-received').value.trim();
-      const side = swapSideForPair(fromAcc.default_currency, toAcc.default_currency);
-      const toAmount = manual ? parseFlexibleNumber(manual,toAcc.default_currency) : ratesEngine.convert(amount, fromAcc.default_currency, toAcc.default_currency, side);
-      const fee=parseFlexibleNumber(document.getElementById('swap-fee').value,fromAcc.default_currency);
-      if(!Number.isFinite(toAmount)||toAmount<=0||!Number.isFinite(fee)||fee<0){this.app.showToast('Confira valor recebido e tarifa.','error');return;}
-
-      store.addTransaction({
-        tx_type: 'SWAP',
-        account_from_id: fromAcc.id,
-        account_to_id: toAcc.id,
-        asset_from: fromAcc.default_currency,
-        amount_from: amount,
-        asset_to: toAcc.default_currency,
-        amount_to: toAmount,
-        fee_amount: fee,
-        category_id: null,
-        tags: ['#swap'],
-        note: `Conversão ${fromAcc.default_currency} ➔ ${toAcc.default_currency}`
-      });
-
-      this.closeAll();
-      this.app.showToast('Swap / Transferência executada!', 'success');
-    });
-  }
-
-  openSwapModal() {
-    const fromSelect = document.getElementById('swap-from-account');
-    const toSelect = document.getElementById('swap-to-account');
-
-    if (fromSelect && toSelect) {
-      const optionsHtml = store.accounts.filter(a=>!a.archived).map(a => `
-        <option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} (${escapeHtml(a.default_currency)})</option>
-      `).join('');
-
-      fromSelect.innerHTML = optionsHtml;
-      toSelect.innerHTML = optionsHtml;
-      if (store.accounts.filter(a=>!a.archived).length > 1) {
-        toSelect.selectedIndex = 1;
-      }
-    }
-
-    document.getElementById('swap-net-received').value='';
-    document.getElementById('swap-fee').value='0';
-    this.openSheet('swap-sheet');
   }
 
   // --- 5. Settings & Backup Modal ---

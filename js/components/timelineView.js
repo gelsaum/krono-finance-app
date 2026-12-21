@@ -257,7 +257,12 @@ export class TimelineView {
           baseSubText = `≈ ${escapeHtml(formatCurrency(baseVal, baseCurr))}`;
         }
 
-        const details = isSwap ? `<div class="tx-transfer-detail sensitive-data">${escapeHtml(t('timeline.received'))} `+escapeHtml(formatCurrency(tx.amount_to,tx.asset_to))+` • ${escapeHtml(t('timeline.fx_effective'))} 1 `+escapeHtml(tx.asset_from)+' = '+Number(tx.amount_to/tx.amount_from).toLocaleString(getLocale(),{maximumFractionDigits:8})+' '+escapeHtml(tx.asset_to)+(tx.fee_amount>0?` • ${escapeHtml(t('timeline.fee'))} `+escapeHtml(formatCurrency(tx.fee_amount,tx.asset_from)):'')+'</div>' : '';
+        const totalDebit=tx.amount_from+(tx.fee_amount||0);
+        const inverse=tx.asset_from==='PYG'||(tx.asset_from==='BRL'&&tx.asset_to==='USD');
+        const effective=inverse?totalDebit/tx.amount_to:tx.amount_to/totalDebit;
+        const quote=isSwap&&tx.asset_from!==tx.asset_to
+          ? ` • ${escapeHtml(t('timeline.fx_effective'))} 1 ${escapeHtml(inverse?tx.asset_to:tx.asset_from)} = ${effective.toLocaleString(getLocale(),{maximumFractionDigits:10})} ${escapeHtml(inverse?tx.asset_from:tx.asset_to)}` : '';
+        const details = isSwap ? `<div class="tx-transfer-detail sensitive-data">${escapeHtml(t('timeline.received'))} ${escapeHtml(formatCurrency(tx.amount_to,tx.asset_to))}${quote}${tx.fee_amount>0?` • ${escapeHtml(t('timeline.fee'))} ${escapeHtml(formatCurrency(tx.fee_amount,tx.asset_from))} • Débito total ${escapeHtml(formatCurrency(totalDebit,tx.asset_from))}`:''}</div>` : '';
         const extraBadges = [
           details,
           tx.exchange_rate_snapshot ? `<span class="tx-rate-snapshot-badge" title="Cotação Histórica Gravada">⚡ ${escapeHtml(tx.exchange_rate_snapshot)}</span>` : ''

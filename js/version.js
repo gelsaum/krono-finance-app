@@ -1,9 +1,15 @@
-export const APP_VERSION = '2.3.0';
+export const APP_VERSION = '2.4.0';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
   {
    version: APP_VERSION,
+   date: '2026-12-21',
+   title: 'Movimentar',
+   items: ['Transfira entre contas, registre câmbio com referência da Yrendague de Nueva Esperanza e movimente cripto.']
+  },
+  {
+   version: '2.3.0',
    date: '2026-12-21',
    items: ['Vincule lançamentos a bens e pessoas. Veja custos em Carteiras e alterações no Extrato.'],
    title: 'Bens e atividade do espaço'
@@ -218,6 +224,12 @@ const RELEASE_NOTES_BY_LANG = {
   {
    version: APP_VERSION,
    date: '2026-12-21',
+   title: 'Mover dinero',
+   items: ['Transferencias, cambio con referencia de Yrendague de Nueva Esperanza y criptomonedas.']
+  },
+  {
+   version: '2.3.0',
+   date: '2026-12-21',
    items: ['Consulta gastos por bien y persona, y el historial de cambios.'],
    title: 'Bienes y actividad'
   },
@@ -425,6 +437,12 @@ const RELEASE_NOTES_BY_LANG = {
  en: [
   {
    version: APP_VERSION,
+   date: '2026-12-21',
+   title: 'Move money',
+   items: ['Transfers, exchange with Yrendague Nueva Esperanza quotes and crypto.']
+  },
+  {
+   version: '2.3.0',
    date: '2026-12-21',
    items: ['Track expenses by asset and person, and view recent changes.'],
    title: 'Assets and activity'

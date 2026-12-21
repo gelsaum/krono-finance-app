@@ -102,7 +102,7 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
     const rawUrl = req.url || '/';
     const pathname = rawUrl.split('?')[0];
 
-    if (pathname === '/api/krono/rates/chaco' || !pathname.startsWith('/api/krono')) {
+    if (pathname === '/api/krono/rates/yrendague' || !pathname.startsWith('/api/krono')) {
       if (typeof next === 'function') return await next();
       sendJson(res, 404, { error: 'Not found' });
       return;

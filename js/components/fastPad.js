@@ -1,3 +1,4 @@
+import { Movement } from './movement.js';
 /* ==========================================================================
    FAST PAD CONTROLLER (FASTPAD.JS)
    Section 2.1 of Architecture: Input-First, < 3s Fast Logger
@@ -88,6 +89,7 @@ export class FastPadController {
     this.selectedTags = new Set();
     this.noteText = '';
 
+    this.movement = new Movement(this);
     this.initDefaultAccount();
     this.bindEvents();
     this.render();
@@ -270,11 +272,13 @@ export class FastPadController {
     if (!labelEl) return;
     if (this.txType === 'EXPENSE') labelEl.textContent = t('fastpad.submit_expense');
     else if (this.txType === 'INCOME') labelEl.textContent = t('fastpad.submit_income');
-    else if (this.txType === 'SWAP') labelEl.textContent = t('fastpad.submit_swap');
+    else if (this.txType === 'SWAP') this.movement.refresh();
     else labelEl.textContent = t('fastpad.submit_default');
   }
 
   setTxType(type) {
+    if(type==='SWAP' && this.txType==='SWAP')return;
+    if(this.txType==='SWAP') this.movement.exit();
     this.txType = type;
     document.querySelectorAll('.tx-type-btn').forEach(b => {
       b.classList.toggle('active', b.dataset.type === type);
@@ -286,18 +290,14 @@ export class FastPadController {
       if (type === 'EXPENSE') submitBtn.classList.add('btn-expense');
       else if (type === 'SWAP') submitBtn.classList.add('btn-swap');
     }
+    if(type==='SWAP') return this.movement.enter();
     this.setTxTypeLabel();
-
-    // If swap selected, show swap modal option or configure dual accounts
-    if (type === 'SWAP') {
-      this.app.openSwapModal();
-    }
-
     this.renderVisor();
     this.renderContext();
   }
 
   handleKeyPress(key) {
+    if(this.txType==='SWAP') return this.movement.key(key);
     // Tactile vibration if supported
     if (navigator.vibrate) navigator.vibrate(12);
 
@@ -509,7 +509,7 @@ export class FastPadController {
 
   submitTransaction() {
     if (this.txType === 'SWAP') {
-      this.app.openSwapModal();
+      this.movement.submit();
       return;
     }
     const account = this.getSelectedAccount();
@@ -585,7 +585,7 @@ export class FastPadController {
         return;
       }
     }
-    if (parsed.tx_type) this.setTxType(parsed.tx_type);
+    if (parsed.tx_type && parsed.tx_type!=='SWAP') this.setTxType(parsed.tx_type);
     if (account && store.getAccountCurrencies(account).includes(currency)) {
       this.selectedCurrency = currency;
     }
@@ -611,6 +611,7 @@ export class FastPadController {
       if (noteInput) noteInput.value = parsed.note;
     }
 
+    if(parsed.tx_type==='SWAP') return this.setTxType('SWAP');
     this.renderCategories();
     this.renderTags();
     this.renderContext();
@@ -672,6 +673,7 @@ export class FastPadController {
   }
 
   render() {
+    if(this.txType==='SWAP')return this.movement.refresh();
     if (!this.getSelectedAccount()) this.initDefaultAccount();
     const account = this.getSelectedAccount();
     if (account && !store.getAccountCurrencies(account).includes(this.selectedCurrency)) {

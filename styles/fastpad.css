@@ -683,3 +683,49 @@
     font-size: 0.88rem;
   }
 }
+
+/* Movimentar shares the Fast Pad keypad. */
+.fastpad-container.moving > :is(.visor-card,.quick-context-bar,.ai-nlp-bar,.onboarding-banner),
+#movement[hidden],#movement [hidden],#movement.mv-empty > :not(#mv-review){display:none!important}
+.fastpad-container.moving {justify-content:flex-start;gap:8px;flex:none}
+.tx-type-btn {min-width:0;padding-inline:4px}
+.tx-type-btn[data-type="SWAP"] {flex:1.35}
+#movement {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;font-size:.83rem}
+#movement button,#move-picker button {cursor:pointer;color:var(--text-primary);border:1px solid var(--border-medium);border-radius:12px;background:var(--bg-surface);font:inherit;min-width:0;min-height:36px;padding:6px 10px;overflow-wrap:anywhere}
+#movement button[aria-pressed=true] {border-color:var(--emerald-neon);color:var(--emerald-neon);background:#1a261b}
+#movement small,#move-picker small {display:block;font-size:.73rem;color:var(--text-secondary);overflow-wrap:anywhere;line-height:1.4}
+#movement .mv-strip,.mv-chips {display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+#mv-kind,.mv-chips {flex:1}
+#movement :is(#mv-star,#mv-flip),#move-picker .sheet-close-btn {font-size:21px;color:var(--emerald-neon);line-height:1;min-width:40px}
+#movement .mv-leg {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:5px;background:var(--bg-surface);border:1px solid var(--border-medium);padding:4px;border-radius:16px}
+#movement .mv-leg [data-pick] {text-align:left;border:0;display:grid;align-content:center;gap:2px;padding:5px 8px}
+.mv-leg strong {font-size:.92rem;overflow-wrap:anywhere}
+#movement .mv-value {font:700 clamp(.95rem,4vw,1.21rem) var(--font-mono);text-align:right;padding:8px}
+#movement .mv-value[aria-pressed=true]::after {content:'';display:inline-block;width:2px;height:1em;vertical-align:middle;background:currentColor}
+#movement .mv-chips button {padding:4px 9px;min-height:34px;border-radius:24px}
+#movement #mv-rate {flex:1 1 120px;text-align:left;font-weight:700}
+#movement #mv-auto,#movement #mv-lock {font-size:.74rem;padding:4px 7px}
+#mv-source,#mv-diff {margin-top:3px}
+#mv-more summary {cursor:pointer;color:var(--text-secondary);padding:7px 2px}
+.mv-fees {display:grid;grid-template-columns:1.25fr 1fr;gap:7px}
+#movement :is(select,input) {width:100%;max-width:100%;min-width:0;padding:9px;font-size:.85rem}
+#mv-hint {margin:5px 0}
+#mv-review {padding:8px 10px;border-radius:10px;background:var(--bg-surface-elevated);text-align:center;font-weight:600;overflow-wrap:anywhere}
+#mv-review.warning {color:#ffbe60}
+.moving .submit-action-btn {min-height:48px;height:auto;padding:10px;font-size:1rem;white-space:normal;overflow-wrap:anywhere}
+.moving .submit-action-btn:disabled {opacity:.5}
+#move-picker .form-input {margin:12px 0}
+.mv-list {display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
+#move-picker .mv-list button {display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;align-items:center;text-align:left;padding:12px;min-height:52px}
+#move-picker .mv-list small {color:var(--emerald-neon);font-size:.86rem}
+#move-picker .sheet-header {position:sticky;top:-18px;background:#12171f;padding:10px 0;z-index:1}
+@media(max-height:760px){
+  .fastpad-container.moving,#movement {gap:4px}
+  .moving .keypad-btn {height:40px}
+  .moving .keypad-grid {gap:4px}
+}
+@media(max-width:355px){
+  #movement .mv-chips button {padding:4px 6px}
+  .tx-type-btn {font-size:.72rem}
+  .mv-fees {grid-template-columns:minmax(0,1fr)}
+}
