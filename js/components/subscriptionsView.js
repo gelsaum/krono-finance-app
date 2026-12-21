@@ -1,5 +1,5 @@
 import { setLinks } from './insights.js';
-import { plan, history, editTerms, charge } from './agreements.js';
+import { plan, history, editTerms, charge, splitEditor } from './agreements.js';
 import { splitAmount } from '../finance.js';
 import {today} from '../planning.js';
 import {tr,localDay} from '../utils/i18n.js';
@@ -11,10 +11,6 @@ import { store } from '../store.js';
 import { escapeHtml as h, formatCurrency as money, parseFlexibleNumber as num } from '../utils/formatters.js';
 
 const el = id => document.getElementById(id);
-
-function participants() {
-  return Array.from(el('sub-members').querySelectorAll('input:checked'), box => box.value);
-}
 
 function preview(amount, currency, count) {
   if (!count) return '';
@@ -93,11 +89,9 @@ export class SubscriptionsView {
             <select id="sub-category" class="form-select"></select>
           </label>
           <details class="people-panel" id="sub-split">
-            <summary>${tr('Dividir igualmente','Dividir en partes iguales','Split equally')}</summary>
-            <p class="payable-meta">${tr('Você + pessoas selecionadas. Ao confirmar, cada parte vai para A receber.','Tú y las personas seleccionadas. Al confirmar, cada parte pasa a Por cobrar.','You and the selected people. Confirming adds each share to receivables.')}</p>
-            <div id="sub-members"></div>
+            <summary>Dividir com outras pessoas</summary>
+            <div class="split-editor" id="sub-members"></div>
           </details>
-          <output class="sensitive-data text-emerald" id="sub-preview" aria-live="polite"></output>
           <button type="submit" class="btn-primary" data-i18n="plan.saveSubscription">Salvar Assinatura</button>
           <button type="button" id="sub-delete-btn" class="btn-danger-outline" hidden data-i18n="plan.deleteSubscription">🗑️ Excluir assinatura</button>
         </form>
@@ -109,7 +103,7 @@ export class SubscriptionsView {
   }
 
   bindEvents() {
-    el('subscription-form')?.addEventListener('input', () => this.updatePreview());
+    for (const id of ['sub-currency','sub-amount']) el(id)?.addEventListener('input',()=>this.split?.preview());
     el('btn-add-subscription')?.addEventListener('click', () => this.openForm());
 
     el('subscription-form')?.addEventListener('submit', e => {
@@ -118,7 +112,7 @@ export class SubscriptionsView {
         const curr = el('sub-currency').value || store.settings.baseCurrency || 'PYG';
         const amount = num(el('sub-amount').value, curr);
         const payload = {
-          shared_members: participants(),
+          ...this.split.read(),
           name: el('sub-name').value,
           frequency: el('sub-frequency').value,
           currency: curr,
@@ -169,11 +163,6 @@ export class SubscriptionsView {
     });
   }
 
-  updatePreview() {
-    const currency = el('sub-currency').value;
-    el('sub-preview').textContent = preview(num(el('sub-amount').value, currency), currency, participants().length);
-  }
-
   openForm(subId = null) {
     this.editingId = subId;
     const sub = subId ? store.getSubscriptions().find(s => s.id === subId) : null;
@@ -190,15 +179,11 @@ export class SubscriptionsView {
     if (sub?.account_id) el('sub-account').value = sub.account_id;
     if (sub?.category_id) el('sub-category').value = sub.category_id;
     setLinks('sub',sub||{});
-    const selected = sub?.shared_members || [];
-    el('sub-split').hidden = !!sub?.agreements;
-    el('sub-split').open = selected.length > 0;
-    el('sub-members').innerHTML = store.people.filter(p => !p.archived).map(p => `
-      <label class="people-row">
-        <input type="checkbox" value="${h(p.id)}" ${selected.includes(p.id) ? 'checked' : ''}>
-        ${h(p.name)} ${p.alias ? ' · ' + h(p.alias) : ''}
-      </label>`).join('') || tr('Cadastre amigos em Contas → A receber → Central de Pessoas.','Agrega personas en Cuentas → Por cobrar.','Add people under Bills → Receivables.');
-    this.updatePreview();
+    el('sub-split').open=!!(sub?.agreements?.length || sub?.shared_members?.length);
+    this.split=splitEditor(el('sub-members'),sub,()=>{
+      const currency=el('sub-currency').value;
+      return {currency,amount:num(el('sub-amount').value,currency)};
+    });
     el('sub-delete-btn').hidden = !sub;
 
     this.app.modals.openSheet('subscription-form-sheet');
@@ -246,7 +231,7 @@ export class SubscriptionsView {
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <strong class="sensitive-data" style="margin-right:4px;">Previsto · ${h(money(s.amount, s.currency))}</strong>
             ${!isPaused ? `<button type="button" class="btn-secondary" data-sub-confirm="${h(s.id)}" data-due-date="${h(s.next_due_date)}">Lançar cobrança</button>` : ''}
-            <button type="button" class="btn-secondary" data-terms="${h(s.id)}">Acordos</button>
+            <button type="button" class="btn-secondary" data-terms="${h(s.id)}">Gerenciar rateio</button>
             <button type="button" class="btn-secondary" data-sub-toggle="${h(s.id)}">${isPaused ? tr('Reativar','Reactivar','Resume') : tr('Pausar','Pausar','Pause')}</button>
             <button type="button" class="btn-secondary" data-sub-edit="${h(s.id)}">${tr("Editar","Editar","Edit")}</button>
           </div>
