@@ -252,7 +252,7 @@ class App {
         const isPrivate = store.togglePrivacyMode();
         document.body.classList.toggle('privacy-mode', isPrivate);
         privacyBtn.classList.toggle('active', isPrivate);
-        this.showToast(isPrivate ? 'Modo Privacidade ativado (valores ocultos)' : 'Modo Privacidade desativado', 'info');
+        privacyBtn.setAttribute('aria-pressed', String(isPrivate));
       });
     }
 
@@ -477,30 +477,45 @@ class App {
   showToast(message, type = 'success', options = {}) {
     const container = document.getElementById('toast-container');
     if (!container) return;
-
+    if (this.activeToast?.element.isConnected && this.activeToast.type === 'error' && type !== 'error') return;
+    this.activeToast?.dismiss();
+    container.replaceChildren();
     const toast = document.createElement('div');
-    toast.className = `toast toast-${type}`;
-    
-    let icon = '✓';
-    if (type === 'error') icon = '✕';
-    else if (type === 'info') icon = 'ℹ';
-
-    const iconEl = document.createElement('span');
-    iconEl.style.fontWeight = '800';
-    iconEl.textContent = icon;
-    const messageEl = document.createElement('span');
-    if(/Gs\.|\$|[0-9]+ [A-Z]{3}/.test(message))messageEl.className='sensitive-data';
-    messageEl.textContent = message;
-    toast.append(iconEl, messageEl);
-    if(options.action) { const btn=document.createElement('button');btn.type='button';btn.className='toast-action';btn.textContent=options.label||'Desfazer';btn.onclick=()=>{try{options.action();toast.remove()}catch(error){this.showToast(error.message,'error')}};toast.append(btn); }
+    toast.className = 'toast toast-' + type;
+    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    Object.assign(toast.style, {display:'flex', alignItems:'center', gap:'8px', width:'100%', maxWidth:'100%', boxSizing:'border-box', touchAction:'none', pointerEvents:'auto', borderRadius:'20px', position:'relative', overflow:'hidden'});
+    const icon = document.createElement('span');
+    icon.textContent = type === 'error' ? '✕' : type === 'info' ? 'ℹ' : type === 'warning' ? '!' : '✓';
+    const label = document.createElement('span');
+    label.textContent = String(message);
+    label.style.cssText = 'flex:1;min-width:0;overflow-wrap:anywhere';
+    if (/Gs\.|\$|[0-9]+ [A-Z]{3}/.test(message)) label.className = 'sensitive-data';
+    toast.append(icon,label);
+    let timer, started, remaining = options.duration || (options.action ? 10000 : type === 'error' ? 6000 : type === 'warning' ? 4000 : 2000);
+    const dismiss = () => { clearTimeout(timer); toast.remove(); if (this.activeToast?.element === toast) this.activeToast = null; };
+    const resume = () => { clearTimeout(timer); started = performance.now(); timer = setTimeout(dismiss, Math.max(0,remaining)); };
+    const pause = () => { clearTimeout(timer); if(started != null) remaining -= performance.now()-started; started = null; };
+    if(options.action) {
+      const btn = document.createElement('button');
+      btn.type='button'; btn.className='toast-action'; btn.textContent=options.label||'Desfazer';
+      btn.onclick=async()=>{dismiss();try{await options.action()}catch(error){this.showToast(error.message,'error')}};
+      toast.append(btn);
+    }
+    const close = document.createElement('button');
+    close.type='button'; close.textContent='×'; close.setAttribute('aria-label','Fechar notificação');
+    close.style.cssText='flex:none;width:36px;height:36px;background:transparent;border:0;color:inherit;font-size:22px;cursor:pointer';
+    close.onclick=dismiss; toast.append(close);
+    let origin;
+    toast.addEventListener('pointerdown', e=>{if(e.target.closest('button'))return;origin={x:e.clientX,y:e.clientY};toast.setPointerCapture(e.pointerId);pause()});
+    toast.addEventListener('pointermove', e=>{if(!origin)return;const x=e.clientX-origin.x,y=Math.min(0,e.clientY-origin.y);toast.style.transform='translate('+x+'px,'+y+'px)'});
+    const finish = e=>{if(!origin)return;const x=e.clientX-origin.x,y=e.clientY-origin.y;origin=null;if(Math.abs(x)>65||y< -45){dismiss();return}toast.style.transform='';resume()};
+    toast.addEventListener('pointerup',finish);
+    toast.addEventListener('pointercancel',()=>{origin=null;toast.style.transform='';resume()});
+    toast.addEventListener('focusin',pause);
+    toast.addEventListener('focusout',()=>{if(!origin)resume()});
     container.appendChild(toast);
-
-    setTimeout(() => {
-      toast.style.opacity = '0';
-      toast.style.transform = 'translateY(-10px)';
-      toast.style.transition = 'all 0.25s ease';
-      setTimeout(() => toast.remove(), 250);
-    }, options.duration || (options.action ? 10000 : 3500));
+    this.activeToast={element:toast,type,dismiss};
+    resume();
   }
 }
 
