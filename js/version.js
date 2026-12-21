@@ -1,9 +1,15 @@
-export const APP_VERSION = '2.1.1';
+export const APP_VERSION = '2.2.0';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
   {
    version: APP_VERSION,
+   date: '2026-12-21',
+   title: 'Meus espaços',
+   items: ['Toque no logo para trocar de espaço. Convide alguém para administrar todas as contas ou crie um espaço separado.']
+  },
+  {
+   version: '2.1.1',
    date: '2026-12-20',
    title: 'Formulários no celular',
    items: ['Campos de data e moeda se adaptam à largura da tela. Os botões de sincronização ficam dentro do cartão mesmo com e-mails longos.']
@@ -205,6 +211,12 @@ const RELEASE_NOTES_BY_LANG = {
  es: [
   {
    version: APP_VERSION,
+   date: '2026-12-21',
+   title: 'Mis espacios',
+   items: ['Toca el logo para cambiar de espacio, invitar a un administrador o crear un espacio separado.']
+  },
+  {
+   version: '2.1.1',
    date: '2026-12-20',
    title: 'Formularios en el móvil',
    items: ['Los campos de fecha y moneda se adaptan a la pantalla. Los botones de sincronización caben incluso con correos largos.']
@@ -401,6 +413,12 @@ const RELEASE_NOTES_BY_LANG = {
  en: [
   {
    version: APP_VERSION,
+   date: '2026-12-21',
+   title: 'My spaces',
+   items: ['Tap the logo to switch spaces, invite an administrator or create a separate space.']
+  },
+  {
+   version: '2.1.1',
    date: '2026-12-20',
    title: 'Mobile forms',
    items: ['Date and currency fields fit narrower screens. Sync buttons stay inside their card even with long email addresses.']

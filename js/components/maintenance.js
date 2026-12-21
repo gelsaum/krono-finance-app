@@ -1,3 +1,4 @@
+import { ledgerStorage as localStorage, activeSpace } from '../storage/space.js';
 import { APP_VERSION, getReleaseNotes } from '../version.js';
 import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
@@ -119,7 +120,7 @@ export class Maintenance {
    if(el('sync-google-logout-btn')){
     el('sync-google-logout-btn').onclick=async()=>{
      if(!confirm('Desconectar sua conta Google deste aparelho? Seus dados locais continuam salvos aqui.'))return;
-     await this.app?.localSync?.logoutGoogle();
+     if (await this.app?.localSync?.logoutGoogle() === false) return;
      this.renderReminder();
      this.app.showToast('Conta Google desconectada.','info');
     };
@@ -445,7 +446,7 @@ export class Maintenance {
     const when=sync.lastSyncAt?new Date(sync.lastSyncAt).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'agora';
     const bkp=sync.lastDailyBackup?`Backup diário: ${sync.lastDailyBackup} (${sync.dailyBackupsCount} salvos)`:'Backup diário automático ativo';
     syncEl.textContent=isMulti
-     ? `Cofre pessoal sincronizado na nuvem (${when}) • ${bkp}.`
+     ? `${activeSpace ? "Espaço" : "Cofre pessoal"} sincronizado na nuvem (${when}) • ${bkp}.`
      : `Sincronizado com o servidor local (${when}) • ${bkp}.`;
     syncBtn.hidden=false;
    }else if(isMulti){

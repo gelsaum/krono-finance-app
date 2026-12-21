@@ -769,3 +769,22 @@ body.privacy-mode :is(#fixed-payment-caption,#fixed-payments-list article>div,#a
 .google-user-avatar{width:34px;height:34px;border-radius:50%;object-fit:cover;flex-shrink:0;}
 .google-user-meta{display:flex;flex-direction:column;min-width:0;flex:1;}
 .google-user-meta strong,.google-user-meta span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.8rem;}
+
+/* Selector and shared space controls */
+#spaces-open {background:none;border:0;padding:0;text-align:left;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
+#spaces-open img {max-width:98px}
+#space-name {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--emerald-neon);font-size:12px;font-weight:600;line-height:16px;position:relative;padding-right:14px}
+#space-name::after {content:'▾';position:absolute;right:2px}
+#space-name.invited::before {content:'● ';color:#ffc460}
+#spaces-dialog header,.space-row {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.space-stack,.space-stack form,.space-stack section:not(.space-row),.space-stack label {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;overflow-wrap:anywhere}
+.space-stack {margin-top:14px}
+.space-stack form,.space-stack section {padding:12px;border:1px solid #343e50;background:#192130;border-radius:15px}
+.space-row[aria-current=true] {border-color:var(--emerald-neon)}
+.space-row [data-space=select] {background:none;color:inherit;text-align:left;border:none;min-width:0;flex:1;cursor:pointer;min-height:48px;overflow-wrap:anywhere}
+.space-row small {display:block;color:#bbc4d2;margin-top:4px}
+.space-row [data-space=manage] {width:auto;padding:8px;min-height:44px;font-size:13px}
+.space-stack :is(input,button) {max-width:100%;min-width:0;white-space:normal}
+#spaces-dialog [role=alert] {position:sticky;bottom:0;background:#12171f;padding:8px}
+body[data-scoped] :is(#family-open,.limited-access,#sync-multi-connected,#sync-multi-disconnected,#sync-google-login-btn,#notif-background),
+body[data-scoped=admin] :is(#clear-all-data-btn,label:has(#import-json-input),#open-local-backups) {display:none!important}

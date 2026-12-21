@@ -1,3 +1,5 @@
+import { bindSpaces, prepareSpace } from './components/spacesView.js';
+import { ledgerStorage as localStorage, activeSpace } from './storage/space.js';
 /* ==========================================================================
    APP COORDINATOR & BOOTSTRAP (APP.JS)
    Zero-Friction Financial App (Fiat + Cripto)
@@ -53,6 +55,7 @@ class App {
     this.bindLanguageSwitcher();
     this.bindLockScreen();
     bindFamily(this);
+    bindSpaces(this);
     this.bindKeyboardShortcuts();
 
     // 4. Check if App is Protected by PIN
@@ -80,9 +83,10 @@ class App {
     this.syncLanguageUI();
 
     // 8. Hybrid Local Sync & IndexedDB Migration
-    void store.initIndexedDB().then(() => {
+    void (activeSpace ? Promise.resolve() : store.initIndexedDB()).then(() => {
       if (!initiallyProtected && store.isAuthRequired()) this.lockApp();
       this.localSync = new LocalSyncClient(this);
+      if (activeSpace && !this.isLocked && !store.accounts.length) this.switchTab('vaults');
       this.notificationsCenter.runEvaluation();
       this.notificationsCenter.openRequested();
     });
@@ -262,6 +266,7 @@ class App {
   // --- Lock Screen & Authentication Engine ---
   lockApp() {
     this.isLocked = true;
+    document.getElementById('spaces-dialog')?.close();
     document.getElementById('family-dialog')?.close();
     this.enteredPin = '';
     const lockScreen = document.getElementById('lock-screen');
@@ -495,7 +500,8 @@ class App {
 }
 
 // Instantiate on DOM ready
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  if (activeSpace && !await prepareSpace(store)) return;
   window.app = new App();
   const launch = document.querySelector('.krono-launch');
   if (!launch) return;

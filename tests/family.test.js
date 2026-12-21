@@ -1,3 +1,4 @@
+import { createSyncMiddleware } from '../mcp/syncServer.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -20,7 +21,8 @@ test('Google family invitations isolate accounts, roles, receipts and revocation
     const sub=options.headers.Authorization.split(' ')[1];
     return Response.json({sub,email:sub+'@example.org',email_verified:sub!=='unverified',name:sub});
   }});
-  const server=http.createServer(middleware);
+  const sync=createSyncMiddleware({vaultResolver:resolver});
+  const server=http.createServer((req,res)=>middleware(req,res,()=>sync(req,res)));
   t.after(()=>{
     server.close();
     fs.rmSync(dir,{recursive:true,force:true});
@@ -76,4 +78,47 @@ test('Google family invitations isolate accounts, roles, receipts and revocation
   const unverified=await login('unverified');
   const pending=await call(owner,'invite',{...invite,email:'unverified@example.org'});
   await call(unverified,'accept',{id:pending.spaces[0].id},401);
+
+  await t.test('Full spaces preserve the original vault, isolate new spaces and enforce revocation',async()=>{
+    async function spaces(cookie,action,params={},status=200) {
+      const r=await fetch(base+'spaces',{method:'POST',headers:{cookie,'X-Krono-Spaces':'1','Content-Type':'application/json'},
+        body:JSON.stringify({action,...params})});
+      const data=await r.json();
+      assert.equal(r.status,status,data.error);
+      assert.ok(!JSON.stringify(data).includes(vaultKey));
+      return data;
+    }
+    const home=(await spaces(owner,'list')).spaces[0];
+    const access={id:home.id};
+    const state=(cookie,sub,space=home.id,body)=>fetch(new URL('/api/krono/state',base),{
+      method:body?'PUT':'GET',headers:{cookie,'X-Krono-Space':space,'X-Krono-Member':sub,'Content-Type':'application/json'},
+      body:body && JSON.stringify(body)
+    });
+    assert.equal((await state(member,'member')).status,403);
+    const created=await spaces(owner,'create',{name:'CodeArt'});
+    const extra=created.spaces.find(s=>!s.home);
+    assert.deepEqual((await (await state(owner,'owner',extra.id)).json()).state.accounts,[]);
+    await spaces(owner,'archive',access,403);
+    await spaces(owner,'invite',{...access,email:'member@example.org'});
+    const invitation=(await spaces(member,'list')).invites[0];
+    const target={...access,member:invitation.member};
+    await spaces(other,'accept',target,403);
+    assert.equal((await state(member,'member')).status,403);
+    await spaces(member,'accept',target);
+    assert.equal((await state(member,'owner')).status,403);
+    assert.equal((await state(member,'member',extra.id)).status,403);
+    await spaces(member,'archive',access,403);
+    const {state:shared,revision}=await (await state(member,'member')).json();
+    assert.deepEqual(shared,readStateFile(file).state);
+    assert.equal(shared.accounts.length,2);
+    const write=(name)=>state(member,'member',home.id,{state:{...shared,accounts:shared.accounts.map(a=>({...a,name}))},baseRevision:revision,force:true});
+    const results=await Promise.all([write('A'),write('B')]);
+    assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+    assert.equal(readStateFile(file).state.transactions.length,1);
+    await spaces(owner,'remove',target);
+    assert.equal((await state(member,'member')).status,403);
+    assert.equal((await write('C')).status,403);
+    await spaces(owner,'archive',{id:extra.id});
+    assert.equal((await state(owner,'owner',extra.id)).status,403);
+  });
 });

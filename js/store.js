@@ -1,3 +1,4 @@
+import { ledgerStorage as localStorage } from './storage/space.js';
 import { peopleMethods } from './people.js';
 /* ==========================================================================
    STORE & OFFLINE-FIRST PERSISTENCE (STORE.JS)

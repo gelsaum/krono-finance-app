@@ -1,3 +1,4 @@
+import { ledgerStorage as localStorage } from '../storage/space.js';
 /* ==========================================================================
    MODALS CONTROLLER (MODALS.JS)
    Account Picker, Currency Picker, New Account, Swap, Categories & Backup

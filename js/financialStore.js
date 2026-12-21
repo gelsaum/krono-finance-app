@@ -1,3 +1,4 @@
+import { ledgerStorage as localStorage } from './storage/space.js';
 import { ratesEngine } from './rates.js';
 import { generateUUID, monthKey } from './utils/formatters.js';
 import { invoicePeriod, addMonthsClamped, splitAmount, periodDate } from './finance.js';

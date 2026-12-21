@@ -227,7 +227,7 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
 
       const incomingState = body?.state;
       const baseRevision = body?.baseRevision ?? null;
-      const force = Boolean(body?.force);
+      const force = !req.kronoSpace && Boolean(body?.force);
 
       if (!validateBackup(incomingState)) {
         sendJson(res, 400, { error: 'Estado inválido pelo schema validateBackup().' });
@@ -237,6 +237,19 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
       try {
         const result = await withFileLock(targetFile, async () => {
           const current = readStateFile(targetFile);
+          if (req.kronoSpace) {
+            if (!req.kronoSpace.authorized()) return {status:403,payload:{error:'Acesso revogado.'}};
+            if (req.kronoSpace.permission==='admin' && current.state?.accounts?.length && !incomingState.accounts.length) {
+              return {status:422,payload:{error:'Apenas o titular pode limpar o espaço.'}};
+            }
+            const existing = new Map((current.state?.transactions || []).map(tx=>[tx.id,tx]));
+            for (const tx of incomingState.transactions) {
+              const old=existing.get(tx.id);
+              if (!old) tx.created_by_name=req.kronoSpace.actor;
+              else if (old.created_by_name) tx.created_by_name=old.created_by_name;
+              else delete tx.created_by_name;
+            }
+          }
           const incomingRevision = computeRevision(incomingState);
 
           if (current.exists && !force && baseRevision !== current.revision) {

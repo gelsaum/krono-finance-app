@@ -1,3 +1,4 @@
+import { ledgerStorage as localStorage } from '../storage/space.js';
 import {store} from '../store.js';
 import {agenda,dayKey,today,simulate,suggestRecurring,reserves} from '../planning.js';
 import {tr,getLocale,localDay} from '../utils/i18n.js';

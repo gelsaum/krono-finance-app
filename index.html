@@ -91,7 +91,7 @@
     <!-- Top Sticky Header -->
     <header class="top-header">
       <div class="brand-section">
-        <div class="brand-title"><img src="./icons/krono.svg" alt="KRONO Finance" width="361" height="107"></div>
+        <button type="button" class="brand-title" id="spaces-open" aria-label="Trocar espaço"><img src="./icons/krono.svg" alt="KRONO Finance" width="361" height="107"><span id="space-name">Família</span></button>
         <span id="sync-status-pill" class="sync-status-pill hide" title="Sincronização local ativa"></span>
       </div>
 
@@ -816,8 +816,9 @@
           </div>
 
           <section class="sync-vault-card">
-            <button type="button" id="family-open" class="btn-secondary">Espaço Familiar</button>
-            <p class="muted">Convide alguém pelo e-mail Google ou veja os convites recebidos.</p>
+            <button type="button" id="settings-spaces" class="btn-secondary">Meus espaços e convites</button>
+            <button type="button" id="family-open" class="btn-secondary">Compartilhar contas específicas</button>
+            <p class="muted"><span class="limited-access">Os convites por conta mantêm o acesso limitado.</span></p>
           </section>
           <section class="sync-vault-card">
             <strong data-i18n="settings.sync_title">☁️ Sincronização & Isolamento</strong>
