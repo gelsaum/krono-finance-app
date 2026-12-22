@@ -42,6 +42,10 @@ function propertyForm(a={}) {
     <form data-form="asset" data-key="${h(a.id||'')}">
       <label>Nome<input class="form-input" name="name" required maxlength="60" placeholder="Ex. Civic" value="${h(a.name||'')}"></label>
       <label>Tipo<select class="form-select" name="kind">${kinds.map(k=>opt(k,k,a.kind)).join('')}</select></label>
+      <details><summary>Veículo e revisão</summary>
+      <label>Quilometragem atual<input type="number" class="form-input" name="odometer" min="0" max="9999999" value="${h(String(a.odometer??''))}"></label>
+      <label>Próxima revisão em km<input type="number" class="form-input" name="nextService" min="0" max="9999999" value="${h(String(a.nextService??''))}"></label>
+      <label>Data da revisão<input type="date" class="form-input" name="serviceDate" value="${h(String(a.serviceDate||''))}"></label></details>
       <label>Moeda dos valores<select name="currency" class="form-select">${['PYG','BRL','USD'].map(k=>opt(k,k,currency)).join('')}</select></label>
       <label>Valor estimado<input class="form-input" name="value" inputmode="decimal" placeholder="Opcional" value="${a.value??''}"></label>
       <details ${a.date||a.notes||a.purchase?'open':''}><summary>Compra e observações</summary>
@@ -67,6 +71,16 @@ function catalog() {
     <button class="btn-primary" data-do="form">+ Adicionar bem</button>
     ${inactive.length?`<details><summary>Arquivados e vendidos (${inactive.length})</summary>${list(inactive)}</details>`:''}`;
 }
+function fuelStats(all) {
+  const stops=all.filter(t=>t.tx_type==='EXPENSE'&&t.litres>0&&t.mileage>0).sort((a,b)=>a.tx_date.localeCompare(b.tx_date));
+  if(!stops.length)return '';
+  const first=stops[0],last=stops.at(-1),distance=last.mileage-first.mileage;
+  const litres=stops.slice(1).reduce((s,t)=>s+t.litres,0);
+  if(distance<=0||!litres||stops.some((t,i)=>i&&t.mileage<=stops[i-1].mileage))return '<small>Para calcular o consumo, registre dois tanques completos com quilometragem crescente.</small>';
+  const cost=totals(stops.slice(1)).map(b=>amount(b.expense/distance,b.currency)+'/km').join(' · ');
+  return `<section class="kr-box sensitive-data"><strong>${(distance/litres).toFixed(2)} km/l</strong>
+  <span>${distance} km · ${stops.length} abastecimentos</span><small>Custo de combustível · ${cost}. Estimativa entre tanques completos, considerando todos os abastecimentos registrados desde o primeiro.</small></section>`;
+}
 function detail(a,month) {
   const all=movements(store.transactions,null,a.id);
   const rows=all.filter(t=>periodOf(t)===month);
@@ -78,6 +92,10 @@ function detail(a,month) {
   return `<div class="ins-bar">${button('assets','‹ Bens') }${button('form','Editar bem',a.id)}</div>
     <p>${h(a.kind)} · ${statuses[a.status]} ${a.value!=null?amount(a.value,a.currency):''}</p>
     ${a.date||a.purchase!=null?`<small>Compra · ${h(a.date||'')} ${a.purchase!=null?amount(a.purchase,a.currency):''}</small>`:''}
+    ${['Carro','Moto'].includes(a.kind)?`<div class="sensitive-data">${a.odometer?Number(a.odometer).toLocaleString('pt-BR')+' km':''}
+      ${a.nextService&&a.odometer?Number(a.nextService)<=Number(a.odometer)?'<strong class="text-rose">Revisão pendente</strong>':' · Revisão em '+(a.nextService-a.odometer)+' km':''}
+      ${a.serviceDate?' · '+h(String(a.serviceDate).split('-').reverse().join('/')):''}</div>`:''}
+    ${fuelStats(all)}
     ${a.notes?`<p>${h(a.notes)}</p>`:''}
     ${monthField(month)}<small>Inclui lançamentos do mês inteiro, inclusive parcelas futuras. Transferências e ajustes ficam fora.</small>${buckets(rows)}
     ${expenses.length?'<h3>Gastos por categoria</h3>':''}
@@ -153,7 +171,8 @@ export function bindInsights(app) {
     el('notice-activity').textContent=(unread?'● ':'')+'Atividade do espaço';
     el('open-activity').textContent=(unread?'● ':'')+'Histórico de alterações';
   }
-  app.fastPad.resetLinks=()=>{draft.asset_id=null;draft.responsible=null;refresh();};
+  app.fastPad.refreshLinks=refresh;
+  app.fastPad.resetLinks=()=>{draft.asset_id=null;draft.responsible=null;draft.mileage=null;draft.litres=null;refresh();};
   store.subscribe(()=>{
     refresh();
     if(modal.open && !app.isLocked && ['summary','activity','assets','detail'].includes(screen)) open(screen,key,true);
@@ -175,6 +194,10 @@ export function bindInsights(app) {
       link:()=>`<form data-form="link"><label>Bem<select class="form-select" name="asset_id">${propertyOptions(draft.asset_id)}</select></label>
         ${personField(draft.responsible).replace('list="space-people"','list="quick-people"')}
         <datalist id="quick-people">${people().map(n=>opt(n,n)).join('')}</datalist>
+        <details ${draft.litres?'open':''}><summary>Abastecimento · tanque completo</summary>
+        <label>Quilometragem<input class="form-input" name="mileage" type="number" min="1" max="9999999" value="${draft.mileage||''}"></label>
+        <label>Litros<input class="form-input" name="litres" type="number" min="0.001" max="9999" step="0.001" value="${draft.litres||''}"></label>
+        <p role="alert"></p></details>
         <small>A conta selecionada define onde o saldo muda. O nome serve para o resumo do espaço.</small>
         <button class="btn-primary">Aplicar ao lançamento</button>${button('reset','Remover vínculos')}</form>`
     };
@@ -210,7 +233,12 @@ export function bindInsights(app) {
     const f=e.target;
     const data=Object.fromEntries(new FormData(f));
     if(f.dataset.form==='link'){
-      Object.assign(draft,{asset_id:data.asset_id||null,responsible:data.responsible.trim()||null});
+      if((data.litres||data.mileage)&&(!['Carro','Moto'].includes(property(data.asset_id)?.kind)||!data.litres||!data.mileage||app.fastPad.txType!=='EXPENSE')){
+        f.querySelector('details').open=true;
+        f.querySelector('[role=alert]').textContent='Escolha um carro ou moto e preencha os dois campos em uma despesa.';
+        return;
+      }
+      Object.assign(draft,{litres:Number(data.litres)||null,mileage:Number(data.mileage)||null,asset_id:data.asset_id||null,responsible:data.responsible.trim()||null});
       refresh();return modal.close();
     }
     const warn=message=>{modal.querySelector('[role=alert]').textContent=message;};

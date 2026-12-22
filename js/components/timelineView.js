@@ -53,6 +53,30 @@ export class TimelineView {
     // 1. Search Box (debounced 150ms)
     const searchInput = document.getElementById('timeline-search-input');
     if (searchInput) {
+      const fav=document.createElement('details');
+      fav.className='kr-filters';
+      fav.innerHTML='<summary>Buscas salvas</summary><button class="btn-create">Salvar busca atual</button><div></div>';
+      document.getElementById('timeline-state').after(fav);
+      const list=fav.querySelector('div');
+      const save=items=>{store.settings.savedSearches=items;store.save();};
+      const load=()=>{try{const items=store.settings.savedSearches;return Array.isArray(items)?items.filter(s=>typeof s==='string').slice(0,12):[];}catch{return []}};
+      const draw=()=>{
+        list.replaceChildren();
+        for(const term of load()){
+          const row=document.createElement('div'),use=document.createElement('button'),remove=document.createElement('button');
+          row.className='kr-line';use.className='btn-create sensitive-data';use.textContent=term;
+          use.onclick=()=>{searchInput.value=term;searchInput.dispatchEvent(new Event('input'));fav.open=false;};
+          remove.textContent='Remover';remove.className='btn-create';
+          remove.onclick=()=>{save(load().filter(t=>t!==term));draw();};
+          row.append(use,remove);list.append(row);
+        }
+      };
+      fav.ontoggle=draw;
+      fav.querySelector('button').onclick=()=>{
+        const term=searchInput.value.trim();
+        if(!term)return this.app.showToast('Digite uma busca no extrato.','info');
+        save([...new Set([term,...load()])].slice(0,12));draw();
+      };
       searchInput.addEventListener('input', (e) => {
         this.searchQuery = e.target.value.toLowerCase().trim();
         clearTimeout(this._searchTimer);

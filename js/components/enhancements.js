@@ -1,3 +1,4 @@
+import {periodDate} from '../finance.js';
 import { setLinks } from './insights.js';
 import { renderUpcoming } from './planner.js';
 import { store } from '../store.js';
@@ -93,7 +94,7 @@ export class Enhancements {
  openReconcile(id){el('reconcile-account').innerHTML=options(store.accounts.filter(a=>!a.archived&&a.type!=='CREDIT_CARD').map(a=>[a.id,a.name]));if(id)el('reconcile-account').value=id;this.updateReconcile();el('reconcile-actual').value='';this.app.modals.openSheet('reconcile-sheet')}
  updateReconcile(){const a=store.accounts.find(a=>a.id===el('reconcile-account').value);el('reconcile-asset').innerHTML=options(Object.keys(a?.balances||{}).map(c=>[c,c]));this.renderReconcileCurrent()}
  renderReconcileCurrent(){const a=store.accounts.find(a=>a.id===el('reconcile-account').value);const c=el('reconcile-asset').value;el('reconcile-current').textContent='Saldo no KRONO: '+money(a?.balances[c]||0,c)}
- openInvoices(id){this.cardId=id;const card=store.accounts.find(a=>a.id===id);if(!card)return;const linesByPeriod=this._groupInvoiceLines(card);el('invoice-caption').textContent=card.name+' • '+t('invoices.caption_suffix',{close:card.closing_day,due:card.due_day});el('invoices-list').innerHTML=store.getCardInvoices(id).map(i=>`<article class="enhance-row"><div><strong>${h(i.period)}</strong><p class="muted">${h(t('invoices.due_prefix'))} ${i.due.toLocaleDateString('pt-BR')}${i.due<new Date(new Date().setHours(0,0,0,0))&&i.amount>0?' • '+h(t('invoices.overdue')):''}</p><p class="sensitive-data">${h(money(i.amount,card.default_currency))}${i.credit>0?' • crédito '+h(money(i.credit,card.default_currency)):''}</p></div>${i.amount>0?`<button class="btn-secondary" data-pay-period="${h(i.period)}">${h(t('invoices.pay_btn'))}</button>`:`<span>${h(t('invoices.paid'))}</span>`}<details class="invoice-lines"><summary>${h(t('invoices.view_lines'))}</summary>${this.invoiceLines(card,i.period,linesByPeriod)}</details></article>`).join('');this.app.modals.openSheet('invoices-sheet')}
+ openInvoices(id){this.cardId=id;const card=store.accounts.find(a=>a.id===id);if(!card)return;const linesByPeriod=this._groupInvoiceLines(card);el('invoice-caption').textContent=card.name+' • '+t('invoices.caption_suffix',{close:card.closing_day,due:card.due_day});el('invoices-list').innerHTML=cardOutlook(card)+store.getCardInvoices(id).map(i=>`<article class="enhance-row"><div><strong>${h(i.period)}</strong><p class="muted">${h(t('invoices.due_prefix'))} ${i.due.toLocaleDateString('pt-BR')}${i.due<new Date(new Date().setHours(0,0,0,0))&&i.amount>0?' • '+h(t('invoices.overdue')):''}</p><p class="sensitive-data">${h(money(i.amount,card.default_currency))}${i.credit>0?' • crédito '+h(money(i.credit,card.default_currency)):''}</p></div>${i.amount>0?`<button class="btn-secondary" data-pay-period="${h(i.period)}">${h(t('invoices.pay_btn'))}</button>`:`<span>${h(t('invoices.paid'))}</span>`}<details class="invoice-lines"><summary>${h(t('invoices.view_lines'))}</summary>${this.invoiceLines(card,i.period,linesByPeriod)}</details></article>`).join('');this.app.modals.openSheet('invoices-sheet')}
  _groupInvoiceLines(card){
   const grouped=new Map();
   const push=(p,t)=>{let arr=grouped.get(p);if(!arr){arr=[];grouped.set(p,arr);}arr.push(t);};
@@ -148,4 +149,20 @@ export class Enhancements {
   el('rates-freshness').textContent=date?tr('Cotações de ','Cotizaciones del ','Rates from ')+date.toLocaleString(getLocale())+(stale?tr(' • antigas',' • antiguas',' • outdated'):''):tr('Cotações de referência, sem atualização online.','Cotizaciones de referencia, sin actualizar.','Reference rates, no online update.');
   el('rates-freshness').classList.toggle('is-stale',stale);
  }
+}
+
+function cardOutlook(card){
+  const now=new Date(), start=monthKey(now), currency=card.default_currency;
+  const invoices=store.getCardInvoices(card.id,now);
+  const rows=Array.from({length:12},(_,i)=>{
+    const period=monthKey(addMonthsClamped(periodDate(start),i));
+    return {period,value:invoices.find(x=>x.period===period)?.amount||0};
+  });
+  const peak=Math.max(1,...rows.map(r=>r.value));
+  const close=Number(card.closing_day)||18;
+  let next=periodDate(start,close);
+  if(now.getDate()>next.getDate())next=periodDate(monthKey(addMonthsClamped(periodDate(start),1)),close);
+  return `<details class="kr-box"><summary>Próximos 12 meses</summary>
+    <p>Próximo fechamento previsto em ${next.toLocaleDateString('pt-BR')}. Confira a data de corte no banco.</p>
+    <div class="sensitive-data">${rows.map(r=>`<div class="kr-line"><span>${r.period.slice(5)}/${r.period.slice(2,4)}</span><progress max="${peak}" value="${r.value}"></progress><b>${h(money(r.value,currency))}</b></div>`).join('')}</div></details>`;
 }

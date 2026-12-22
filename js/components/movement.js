@@ -288,6 +288,6 @@ export class Movement {
     this.pad.rawAmountStr='0';this.pad.pygExactOverride=false;
     this.pad.noteText='';document.getElementById('fastpad-note-input').value='';
     el('note').value='';this.setRoute(a,b);
-    this.pad.app.showToast('Movimentação registrada no extrato.','success');
+    this.pad.app.showToast('Movimentação registrada.','success',{label:'Ver extrato',action:()=>this.pad.app.switchTab('timeline')});
   }
 }

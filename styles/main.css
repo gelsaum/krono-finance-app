@@ -856,3 +856,32 @@ body[data-scoped=admin] :is(#clear-all-data-btn,label:has(#import-json-input),#o
 #insights [role=alert]:not(:empty) {padding:12px}
 #insights .ins-entry {cursor:pointer}
 #edit-tx-form [hidden],#subscription-form [hidden],#add-payable-form [hidden],#add-fixed-expense-form [hidden] {display:none!important}
+.kr-box,.kr-edit form {display:grid;gap:13px;min-width:0;font-size:.9rem;line-height:1.45}
+.kr-box {border:1px solid var(--border-medium);background:var(--bg-surface);border-radius:18px;padding:16px}
+.kr-box h3,.kr-edit h3{font-size:1rem}
+.kr-box summary{cursor:pointer;color:var(--emerald-neon);font-weight:700;padding:5px 0}
+.kr-box small,.kr-edit small {display:block;color:var(--text-secondary);font-size:.81rem}
+.kr-line {display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding-block:5px;font-size:.88rem;overflow-wrap:anywhere}
+.kr-line .form-select {width:auto;max-width:100%}
+.kr-box progress {width:100%;accent-color:var(--emerald-neon);height:8px;display:block;margin:8px 0}
+.kr-line progress {min-width:32px;flex:1}
+.kr-edit label {display:grid;gap:5px;min-width:0}
+.kr-edit .kr-line button {border:0;background:#253041;color:white;width:42px;height:42px;border-radius:50%;font-size:24px}
+.kr-edit form [role=alert] {color:#ff8197}
+.kr-goal {width:100%;text-align:left;font:inherit;color:inherit;background:#0d1420;overflow-wrap:anywhere;padding:14px;border-radius:14px;border:1px solid #2b3342;margin-block:5px;cursor:pointer}
+.kr-review {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:6px;margin-bottom:16px}
+.kr-review small{grid-column:1/-1;color:var(--emerald-neon)}
+.kr-review select {min-width:0}
+#kr-recent {display:flex;gap:6px;overflow:auto;min-width:0;max-width:100%;flex:none;scrollbar-width:none}
+#kr-recent:empty,.moving #kr-recent,.privacy-mode #kr-recent{display:none}
+#kr-recent button {background:#151e2a;border:1px solid #303b4b;color:var(--text-primary);padding:7px 11px;white-space:nowrap;max-width:80%;overflow:hidden;text-overflow:ellipsis;border-radius:18px;cursor:pointer;flex:none}
+.toast .kr-progress {position:absolute;inset:auto 12px 0;height:2px;transform-origin:left;background:var(--emerald-neon)}
+.toast-error .kr-progress{background:#ff607e}
+.toast-warning .kr-progress{background:#ffbd38}
+.toast-info .kr-progress{background:#65dbfa}
+.toast .toast-action{max-width:36%;overflow-wrap:anywhere;font-size:.82rem;min-height:38px}
+@media(prefers-reduced-motion:reduce){.toast .kr-progress{display:none}.toast{animation:none}}
+.kr-filters{font-size:.87rem;color:var(--text-secondary);min-width:0}
+.kr-filters summary{cursor:pointer;padding:6px}
+.kr-filters button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.kr-review select{width:100%}

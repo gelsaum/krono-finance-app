@@ -138,9 +138,15 @@ export class SubscriptionsView {
     el('sub-delete-btn')?.addEventListener('click', () => {
       if (!this.editingId) return;
       if (!confirm('Excluir esta assinatura? Os lançamentos anteriores no extrato serão preservados.')) return;
+      const original=store.subscriptions.find(s=>s.id===this.editingId);
+      if(!original)return;
+      const snapshot=structuredClone(original);
       store.deleteSubscription(this.editingId);
       this.app.modals.closeAll();
-      this.app.showToast('Assinatura excluída.', 'info');
+      this.app.showToast('Assinatura excluída.', 'info',{action:()=>{
+        if(store.subscriptions.some(s=>s.id===snapshot.id)||(snapshot.account_id&&!store.accounts.some(a=>a.id===snapshot.account_id)))throw Error('Confira a assinatura e a conta antes de restaurar.');
+        store.subscriptions.push(snapshot);store.save();
+      }});
     });
 
     el('subscriptions-list')?.addEventListener('click', e => {

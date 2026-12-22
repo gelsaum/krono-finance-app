@@ -369,6 +369,7 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
     }
     store.accounts = [];
     store.transactions = [];
+    store.goals = [];
     store.properties = [];
     store.activity = [];
     store.fixedExpenses = [];

@@ -340,6 +340,7 @@ class Store {
       this.notificationSettings = structuredClone(DEFAULT_NOTIFICATION_SETTINGS);
       this.notifications = [];
       this.subscriptions = [];
+      this.goals = [];
       this.properties = [];
       this.activity = [];
       this.people = [];
@@ -361,6 +362,7 @@ class Store {
           this.notificationSettings = { ...structuredClone(DEFAULT_NOTIFICATION_SETTINGS), ...(data.notificationSettings || {}) };
           this.notifications = data.notifications || [];
           this.subscriptions = data.subscriptions || [];
+          this.goals = data.goals || [];
           this.properties = data.properties || [];
           this.activity = data.activity || [];
           this.people = data.people || [];
@@ -376,6 +378,7 @@ class Store {
 
     if (!loadedFromComplete) {
       try {
+        this.goals = [];
         this.properties = [];
         this.activity = [];
         this.people = [];
@@ -572,6 +575,7 @@ class Store {
       subscription_cycle: txData.subscription_cycle || null,
       receivable_id: txData.receivable_id || null,
       adjustment: Boolean(txData.adjustment),
+      ...(type==='EXPENSE'&&txData.asset_id&&txData.litres>0&&txData.mileage>0?{litres:Number(txData.litres),mileage:Number(txData.mileage)}:{}),
       asset_id: txData.asset_id || null,
       responsible: String(txData.responsible || '').trim().slice(0,80) || null,
       ...(this.googleActor ? {created_by_name:this.googleActor} : {}),
@@ -1028,6 +1032,7 @@ class Store {
     this.categories = structuredClone(DEFAULT_CATEGORIES);
     this.institutionGroups = [];
     this.payables = [];
+    this.goals = [];
     this.properties = [];
     this.activity = [];
     this.people = [];
@@ -1081,6 +1086,7 @@ class Store {
       notificationSettings: this.notificationSettings || structuredClone(DEFAULT_NOTIFICATION_SETTINGS),
       notifications: this.notifications || [],
       subscriptions: this.subscriptions || [],
+      goals: this.goals || [],
       properties: this.properties || [],
       activity: this.activity || [],
       people: this.people || [],
@@ -1110,6 +1116,7 @@ class Store {
     this.notifications = [];
     this.notificationSettings = structuredClone(DEFAULT_NOTIFICATION_SETTINGS);
     this.subscriptions = [];
+    this.goals = [];
     this.properties = [];
     this.activity = [];
     this.people = [];
@@ -1226,6 +1233,7 @@ class Store {
     this.notificationSettings = { ...structuredClone(DEFAULT_NOTIFICATION_SETTINGS), ...(data.notificationSettings || {}) };
     this.notifications = data.notifications || [];
     this.subscriptions = data.subscriptions || [];
+    this.goals = data.goals || [];
     this.properties = data.properties || [];
     this.activity = data.activity || [];
     this.people = data.people || [];
@@ -1407,6 +1415,7 @@ class Store {
         this.notificationSettings = { ...structuredClone(DEFAULT_NOTIFICATION_SETTINGS), ...(data.notificationSettings || {}) };
         this.notifications = Array.isArray(data.notifications) ? data.notifications : [];
         this.subscriptions = Array.isArray(data.subscriptions) ? data.subscriptions : [];
+        this.goals = Array.isArray(data.goals) ? data.goals : [];
         this.properties = Array.isArray(data.properties) ? data.properties : [];
         this.activity = Array.isArray(data.activity) ? data.activity : [];
         this.people = Array.isArray(data.people) ? data.people : [];

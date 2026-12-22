@@ -260,6 +260,9 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
             };
           }
 
+          if (current.state?.goals?.length && !Array.isArray(incomingState.goals)) {
+            return {status:422,payload:{error:'Atualize o KRONO para preservar suas caixinhas.'}};
+          }
           if (current.state?.properties?.length && !Array.isArray(incomingState.properties)) {
             return {status:422,payload:{error:'Atualize o KRONO para preservar os bens cadastrados.'}};
           }

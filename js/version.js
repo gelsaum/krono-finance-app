@@ -1,9 +1,15 @@
-export const APP_VERSION = '2.4.0';
+export const APP_VERSION = '2.5.0';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
   {
    version: APP_VERSION,
+   date: '2026-12-21',
+   title: 'Planejamento financeiro',
+   items: ['Crie caixinhas no Saldo Livre, projete até 90 dias e revise categorias e bens antes de importar um extrato.']
+  },
+  {
+   version: '2.4.0',
    date: '2026-12-21',
    title: 'Movimentar',
    items: ['Transfira entre contas, registre câmbio com referência da Yrendague de Nueva Esperanza e movimente cripto.']
@@ -224,6 +230,12 @@ const RELEASE_NOTES_BY_LANG = {
   {
    version: APP_VERSION,
    date: '2026-12-21',
+   title: 'Planificación financiera',
+   items: ['Metas, proyección a 90 días y revisión de extractos.']
+  },
+  {
+   version: '2.4.0',
+   date: '2026-12-21',
    title: 'Mover dinero',
    items: ['Transferencias, cambio con referencia de Yrendague de Nueva Esperanza y criptomonedas.']
   },
@@ -437,6 +449,12 @@ const RELEASE_NOTES_BY_LANG = {
  en: [
   {
    version: APP_VERSION,
+   date: '2026-12-21',
+   title: 'Financial planning',
+   items: ['Savings goals, 90-day outlook and statement review.']
+  },
+  {
+   version: '2.4.0',
    date: '2026-12-21',
    title: 'Move money',
    items: ['Transfers, exchange with Yrendague Nueva Esperanza quotes and crypto.']

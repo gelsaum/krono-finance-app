@@ -204,16 +204,9 @@ class App {
     if (heroIcon) heroIcon.classList.remove('spinning');
     if (heroLabel) heroLabel.textContent = t('dash.refresh');
 
-    if (manual) {
-      if (updated) {
-        const btcUsd = Math.round(ratesEngine.getAssetPriceInUSD('BTC'));
-        const usdBrl = (ratesEngine.rates.BRL || 5.65).toFixed(2);
-        this.showToast(`Cotações sincronizadas! BTC: $${btcUsd.toLocaleString('en-US')} | USD/BRL: R$ ${usdBrl}`, 'info');
-      } else if (!navigator.onLine) {
-        this.showToast('Sem conexão com a internet. Usando cache local.', 'error');
-      } else {
-        this.showToast('Não foi possível atualizar agora. Mantidas as últimas cotações disponíveis.', 'error');
-      }
+    if (manual && !updated) {
+      this.showToast(navigator.onLine?'Cotações indisponíveis. Usando referência salva.':'Sem conexão. Usando referência salva.', 'error',
+        {label:'Tentar de novo', action:()=>this.refreshRates(true)});
     }
   }
 
@@ -268,6 +261,8 @@ class App {
   // --- Lock Screen & Authentication Engine ---
   lockApp() {
     this.isLocked = true;
+    this.activeToast?.dismiss();
+    document.querySelectorAll('.kr-edit[open]').forEach(d=>d.close());
     document.getElementById('move-picker')?.close();
     document.getElementById('insights')?.close();
     document.getElementById('spaces-dialog')?.close();
@@ -296,7 +291,7 @@ class App {
     void this.localSync?.init();
     this.notificationsCenter.runEvaluation();
     this.notificationsCenter.openRequested();
-    this.showToast('Acesso desbloqueado com sucesso!', 'info');
+
   }
 
   updatePinDots() {
@@ -477,7 +472,9 @@ class App {
   showToast(message, type = 'success', options = {}) {
     const container = document.getElementById('toast-container');
     if (!container) return;
-    if (this.activeToast?.element.isConnected && this.activeToast.type === 'error' && type !== 'error') return;
+    if(this.isLocked && !String(message).includes('PIN'))return;
+    const priorities={info:0,success:0,warning:1,error:2};
+    if(this.activeToast && priorities[this.activeToast.type]>priorities[type]) return;
     this.activeToast?.dismiss();
     container.replaceChildren();
     const toast = document.createElement('div');
@@ -493,8 +490,11 @@ class App {
     toast.append(icon,label);
     let timer, started, remaining = options.duration || (options.action ? 10000 : type === 'error' ? 6000 : type === 'warning' ? 4000 : 2000);
     const dismiss = () => { clearTimeout(timer); toast.remove(); if (this.activeToast?.element === toast) this.activeToast = null; };
-    const resume = () => { clearTimeout(timer); started = performance.now(); timer = setTimeout(dismiss, Math.max(0,remaining)); };
-    const pause = () => { clearTimeout(timer); if(started != null) remaining -= performance.now()-started; started = null; };
+    const line=document.createElement('i');
+    line.className='kr-progress';toast.append(line);
+    const progress=line.animate?.([{transform:'scaleX(1)'},{transform:'scaleX(0)'}],{duration:remaining,fill:'forwards'});
+    const resume = () => { progress?.play();clearTimeout(timer); started = performance.now(); timer = setTimeout(dismiss, Math.max(0,remaining)); };
+    const pause = () => { progress?.pause();clearTimeout(timer); if(started != null) remaining -= performance.now()-started; started = null; };
     if(options.action) {
       const btn = document.createElement('button');
       btn.type='button'; btn.className='toast-action'; btn.textContent=options.label||'Desfazer';
@@ -537,3 +537,4 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (event.target === launch) launch.remove();
   });
 });
+

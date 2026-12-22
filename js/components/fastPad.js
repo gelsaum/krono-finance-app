@@ -398,6 +398,7 @@ export class FastPadController {
   }
 
   renderContext() {
+    this.recentEntries();
     const hasActiveAccount = store.accounts.some(a => !a.archived);
     const onboardingBanner = document.getElementById('fastpad-onboarding-banner');
     if (onboardingBanner) {
@@ -542,9 +543,13 @@ export class FastPadController {
       note: this.noteText || (this.txType === 'INCOME' ? 'Receita' : 'Despesa')
     };
 
+    if(txData.litres&&(this.txType!=='EXPENSE'||Number(document.getElementById('fastpad-installments')?.value||1)>1||!txData.asset_id)){
+      return this.app.showToast('Confira o abastecimento. Use uma despesa à vista vinculada ao veículo.','warning');
+    }
+    let saved;
     try {
       const count=Number(document.getElementById('fastpad-installments')?.value||1);
-      if(account.type==='CREDIT_CARD'&&this.txType==='EXPENSE'&&count>1)store.addInstallments(txData,count);else store.addTransaction(txData);
+      if(account.type==='CREDIT_CARD'&&this.txType==='EXPENSE'&&count>1)store.addInstallments(txData,count);else saved=store.addTransaction(txData);
       const selector=document.getElementById('fastpad-installments');if(selector)selector.value='1';
     }
     catch (error) { this.app.showToast(error.message, 'error'); return; }
@@ -563,7 +568,16 @@ export class FastPadController {
 
     // Haptic & Success Toast
     if (navigator.vibrate) navigator.vibrate([30, 50, 30]);
-    this.app.showToast(tr('Lançamento salvo.','Movimiento guardado.','Entry saved.'), 'success');
+    this.app.showToast(tr('Lançamento salvo.','Movimiento guardado.','Entry saved.'), 'success',saved?this.undoEntry(saved):{label:'Ver parcelas',action:()=>this.app.switchTab('timeline')});
+  }
+
+  undoEntry(tx){
+    const snapshot=JSON.stringify(tx);
+    return {label:tr('Desfazer','Deshacer','Undo'), action:()=>{
+      if(JSON.stringify(store.transactions.find(t=>t.id===tx.id))!==snapshot)throw Error('O lançamento mudou. Confira o extrato.');
+      store.deleteTransaction(tx.id);
+      this.app.showToast('Lançamento desfeito.');
+    }};
   }
 
   processNLP(text) {
@@ -669,6 +683,37 @@ export class FastPadController {
     } catch (e) {
       micBtn.classList.remove('recording');
       this.processNLP("Almoço 45 mil guaranis banco Atlas");
+    }
+  }
+
+  recentEntries(){
+    let list=document.getElementById('kr-recent');
+    if(!list){
+      list=document.createElement('div');list.id='kr-recent';
+      document.querySelector('.ai-nlp-bar').after(list);
+    }
+    list.replaceChildren();
+    const seen=new Set();
+    for(const tx of store.transactions){
+      if(tx.tx_type!==this.txType||tx.adjustment||tx.installment_group||tx.subscription_id||tx.fixed_expense_id||tx.payable_id||tx.receivable_id)continue;
+      const income=tx.tx_type==='INCOME', account=income?tx.account_to_id:tx.account_from_id;
+      const currency=income?tx.asset_to:tx.asset_from, value=income?tx.amount_to:tx.amount_from;
+      if(account!==this.selectedAccountId||currency!==this.selectedCurrency||!value||!tx.note||seen.has(tx.note))continue;
+      seen.add(tx.note);
+      const btn=document.createElement('button');
+      btn.type='button';btn.textContent=tx.note+' · '+formatCurrency(value,currency);
+      btn.onclick=()=>{
+        this.resetLinks?.();
+        this.rawAmountStr=String(value);this.pygExactOverride=currency==='PYG'&&value<1000;
+        this.noteText=tx.note;document.getElementById('fastpad-note-input').value=tx.note;
+        if(store.categories.some(c=>c.id===tx.category_id))this.selectedCategoryId=tx.category_id;
+        if(this.links&&store.properties.some(p=>p.id===tx.asset_id&&p.status==='active')){
+          this.links.asset_id=tx.asset_id;
+          this.refreshLinks?.();
+        }
+        this.renderCategories();this.renderVisor();
+      };
+      list.append(btn);if(seen.size===3)break;
     }
   }
 

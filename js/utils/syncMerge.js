@@ -6,7 +6,7 @@
 
 import { validateBackup } from './backup.js';
 
-const COUPLED_FIELDS = ['properties', 'payables', 'people', 'receivables', 'subscriptions', 'notifications', 'notificationSettings'];
+const COUPLED_FIELDS = ['goals', 'properties', 'payables', 'people', 'receivables', 'subscriptions', 'notifications', 'notificationSettings'];
 
 function comparableFields(state) {
   return Object.fromEntries(COUPLED_FIELDS.map(field => [field, state[field] ?? (field === 'notificationSettings' ? null : [])]));
