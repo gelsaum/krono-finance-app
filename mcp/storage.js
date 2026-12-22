@@ -1,3 +1,4 @@
+import { recordChanges } from '../js/utils/ledgerInsights.js';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -368,6 +369,9 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
     }
     store.accounts = [];
     store.transactions = [];
+    store.goals = [];
+    store.properties = [];
+    store.activity = [];
     store.fixedExpenses = [];
     store.categories = [];
     store.customCurrencies = [];
@@ -444,7 +448,7 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
       });
     },
 
-    async write(fn, { skipUnchanged = false } = {}) {
+    async write(fn, { skipUnchanged = false, actor = 'MCP' } = {}) {
       return await withRuntimeMutex(() =>
         withFileLock(resolvedDataFile, async () => {
           await syncFromDisk();
@@ -455,7 +459,10 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
             if (skipUnchanged && computeRevision(nextState) === computeRevision(JSON.parse(beforeJson))) {
               return result;
             }
+            recordChanges(JSON.parse(beforeJson),nextState,actor);
             const written = await writeStateFileAtomic(resolvedDataFile, nextState);
+            store.activity=nextState.activity;
+            store.transactions=nextState.transactions;
             lastRevision = written.revision;
             activeOwner = ownerToken;
             activeRevision = written.revision;

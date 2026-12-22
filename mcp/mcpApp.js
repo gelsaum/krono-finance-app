@@ -1,3 +1,4 @@
+import { movements, totals } from '../js/utils/ledgerInsights.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { APP_VERSION } from '../js/version.js';
@@ -189,6 +190,16 @@ export function createKronoMcpServer(runtime) {
     handler: (ctx, args) => parseNaturalText(ctx, args)
   });
 
+  registerJsonTool(server, runtime, {
+    name: 'krono_list_properties', title:'Bens e custos por moeda',
+    description:'Lista bens e respectivos gastos e receitas, com filtro mensal opcional. Use o id em asset_id.',
+    inputSchema:{month:z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),asset_id:z.string().optional()},
+    annotations:READ_ONLY,
+    handler:({store},args)=>({properties:store.properties.filter(a=>!args?.asset_id||a.id===args.asset_id).map(a=>{
+      const rows=movements(store.transactions,args?.month,a.id);
+      return {...a,totals:totals(rows),categories:totals(rows,t=>store.categories.find(c=>c.id===t.category_id)?.name||'Sem categoria')};
+    })})
+  });
   // 2. Write / Mutation tools
   registerJsonTool(server, runtime, {
     name: 'krono_add_transaction',
@@ -204,6 +215,7 @@ export function createKronoMcpServer(runtime) {
       asset_to: z.string().optional().describe('Moeda/ativo de destino (padrão: moeda da conta).'),
       amount_to: z.number().positive().optional().describe('Valor de entrada (obrigatório em INCOME; em SWAP é convertido se omitido).'),
       fee_amount: z.number().min(0).optional().describe('Tarifa adicional em SWAP na moeda de origem.'),
+      asset_id: z.string().optional().describe('ID de um bem cadastrado'),
       category_id: z.string().optional().describe('ID da categoria.'),
       tags: z.array(z.string()).optional().describe('Tags (ex: ["#almoço", "#trabalho"]).'),
       note: z.string().optional().describe('Descrição/nota do lançamento.'),

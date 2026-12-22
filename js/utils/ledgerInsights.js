@@ -1,0 +1,56 @@
+// Shared by the app, sync server and MCP. Never aggregate different currencies.
+export function periodOf(tx) {
+  const d=new Date(tx.tx_date);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+}
+export function movements(transactions, month, assetId) {
+  return transactions.filter(t=>!t.adjustment && ['EXPENSE','INCOME'].includes(t.tx_type)
+    && (!month || periodOf(t)===month) && (!assetId || t.asset_id===assetId))
+    .sort((a,b)=>Date.parse(b.tx_date)-Date.parse(a.tx_date));
+}
+export function totals(rows,group=()=>null) {
+  const groups=new Map();
+  for(const t of rows) {
+    const income=t.tx_type==='INCOME';
+    const currency=income?t.asset_to:t.asset_from;
+    const label=group(t);
+    const key=JSON.stringify([label,currency]);
+    const bucket=groups.get(key)||{label,currency,income:0,expense:0};
+    if(income) bucket.income+=t.amount_to;
+    else bucket.expense+=t.amount_from;
+    groups.set(key,bucket);
+  }
+  return [...groups.values()];
+}
+function snapshot(t) {
+  if(!t) return null;
+  const income=t.tx_type==='INCOME';
+  return {type:t.tx_type,note:String(t.note||'').slice(0,140),amount:income?t.amount_to:t.amount_from,
+    currency:income?t.asset_to:t.asset_from,account:t.account_from_id||null,to:t.account_to_id||null,
+    received:t.amount_to??null,target:t.asset_to||null,fee:t.fee_amount||0,date:t.tx_date,
+    category:t.category_id||null,asset:t.asset_id||null,person:t.responsible||null};
+}
+// Derive history from persisted versions under the same lock as the ledger write.
+export function recordChanges(previous,next,actor) {
+  const old=new Map((previous?.transactions||[]).map(t=>[t.id,t]));
+  const events=[];
+  const at=new Date().toISOString();
+  function log(id,before,after) {
+    if(events.length>=300) return;
+    events.push({id:crypto.randomUUID(),at,actor,transaction:id,before,after});
+  }
+  for(const t of next.transactions) {
+    const existing=old.get(t.id);
+    if(previous && !existing) t.created_by_name=actor;
+    if(existing) {
+      if(existing.created_by_name) t.created_by_name=existing.created_by_name;
+      else delete t.created_by_name;
+    }
+    const before=snapshot(existing), after=snapshot(t);
+    if(previous && JSON.stringify(before)!==JSON.stringify(after)) log(t.id,before,after);
+    old.delete(t.id);
+  }
+  for(const t of old.values()) log(t.id,snapshot(t),null);
+  next.activity=[...events,...(previous?.activity||[])].slice(0,300);
+  return next.activity;
+}

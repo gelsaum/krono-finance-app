@@ -1,3 +1,5 @@
+import {periodDate} from '../finance.js';
+import { setLinks } from './insights.js';
 import { renderUpcoming } from './planner.js';
 import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
@@ -23,7 +25,6 @@ export class Enhancements {
   document.querySelectorAll('.enhancement-sheet .sheet-close-btn').forEach(btn=>btn.addEventListener('click',()=>this.app.modals.closeAll()));
   if(!el('open-local-backups'))el('open-crypto-manager-btn').insertAdjacentHTML('beforebegin','<button id="open-local-backups" class="btn-secondary">↩ Cópias de recuperação</button><button id="open-reconcile" class="btn-secondary">✓ Conferir saldo das contas</button>');
   el('fastpad-account-pill').closest('.context-row-top').insertAdjacentHTML('afterend',`<label id="installment-control" class="installment-control" hidden>Parcelas <select id="fastpad-installments" aria-label="Número de parcelas">${Array.from({length:36},(_,i)=>`<option value="${i+1}">${i+1===1?'À vista':(i+1)+'x'}</option>`).join('')}</select></label>`);
-  el('swap-to-account').closest('.form-group').insertAdjacentHTML('afterend',`${field('swap-net-received','Valor líquido recebido (opcional; vazio usa a estimativa)','text','inputmode="decimal" placeholder="Valor que chegou à conta"')}${field('swap-fee','Tarifa adicional na moeda de origem','text','inputmode="decimal" value="0"')}<p class="muted">O valor enviado mais a tarifa sai da origem. O valor líquido informado entra no destino; inclua nele o spread já descontado pela corretora.</p>`);
   const dashContainer = el('tab-dashboard')?.querySelector('.dashboard-container') || el('tab-dashboard');
   dashContainer.insertAdjacentHTML('beforeend',
    '<section class="section-card report-card">' +
@@ -60,7 +61,7 @@ export class Enhancements {
    const old=store.transactions.find(t=>t.id===this.editId);if(!old)throw new Error('Lançamento não encontrado.');
    const income=old.tx_type==='INCOME',swap=old.tx_type==='SWAP';const asset=el('edit-asset').value.trim().toUpperCase();
    if(!Object.hasOwn(ratesEngine.rates,asset)||(swap&&!Object.hasOwn(ratesEngine.rates,el('edit-to-asset').value.trim().toUpperCase())))throw new Error('Use uma moeda cadastrada.');
-   const data={note:el('edit-note').value,tags:old.tags||[],category_id:el('edit-category').value||null,tx_date:new Date(el('edit-date').value).toISOString()};
+   const data={asset_id:el('edit-property').value||null,responsible:el('edit-responsible').value,note:el('edit-note').value,tags:old.tags||[],category_id:el('edit-category').value||null,tx_date:new Date(el('edit-date').value).toISOString()};
    if(income){data.account_to_id=el('edit-to').value;data.asset_to=asset;data.amount_to=number(el('edit-amount').value,asset);}else{data.account_from_id=el('edit-from').value;data.asset_from=asset;data.amount_from=number(el('edit-amount').value,asset);}
    if(swap){data.account_to_id=el('edit-to').value;data.asset_to=el('edit-to-asset').value.trim().toUpperCase();data.amount_to=number(el('edit-received').value,data.asset_to);data.fee_amount=number(el('edit-fee').value,asset);}
    store.updateTransaction(this.editId,data);this.app.modals.closeAll();this.app.showToast('Lançamento atualizado.','success');
@@ -78,7 +79,7 @@ export class Enhancements {
  }
  openEdit(id){
   const t=store.transactions.find(t=>t.id===id);if(!t)return;if(t.adjustment){this.app.showToast('Exclua o ajuste e concilie novamente para corrigi-lo.','info');return;}
-  this.editId=id;const income=t.tx_type==='INCOME',swap=t.tx_type==='SWAP';
+  setLinks('edit',t);this.editId=id;const income=t.tx_type==='INCOME',swap=t.tx_type==='SWAP';
   const accounts=options(store.accounts.map(a=>[a.id,a.name+' ('+a.default_currency+')']));el('edit-from').innerHTML=accounts;el('edit-to').innerHTML=accounts;
   el('edit-from').value=t.account_from_id||'';el('edit-to').value=t.account_to_id||'';
   el('edit-from').closest('label').hidden=income;el('edit-to').closest('label').hidden=!income&&!swap;
@@ -93,7 +94,7 @@ export class Enhancements {
  openReconcile(id){el('reconcile-account').innerHTML=options(store.accounts.filter(a=>!a.archived&&a.type!=='CREDIT_CARD').map(a=>[a.id,a.name]));if(id)el('reconcile-account').value=id;this.updateReconcile();el('reconcile-actual').value='';this.app.modals.openSheet('reconcile-sheet')}
  updateReconcile(){const a=store.accounts.find(a=>a.id===el('reconcile-account').value);el('reconcile-asset').innerHTML=options(Object.keys(a?.balances||{}).map(c=>[c,c]));this.renderReconcileCurrent()}
  renderReconcileCurrent(){const a=store.accounts.find(a=>a.id===el('reconcile-account').value);const c=el('reconcile-asset').value;el('reconcile-current').textContent='Saldo no KRONO: '+money(a?.balances[c]||0,c)}
- openInvoices(id){this.cardId=id;const card=store.accounts.find(a=>a.id===id);if(!card)return;const linesByPeriod=this._groupInvoiceLines(card);el('invoice-caption').textContent=card.name+' • '+t('invoices.caption_suffix',{close:card.closing_day,due:card.due_day});el('invoices-list').innerHTML=store.getCardInvoices(id).map(i=>`<article class="enhance-row"><div><strong>${h(i.period)}</strong><p class="muted">${h(t('invoices.due_prefix'))} ${i.due.toLocaleDateString('pt-BR')}${i.due<new Date(new Date().setHours(0,0,0,0))&&i.amount>0?' • '+h(t('invoices.overdue')):''}</p><p class="sensitive-data">${h(money(i.amount,card.default_currency))}${i.credit>0?' • crédito '+h(money(i.credit,card.default_currency)):''}</p></div>${i.amount>0?`<button class="btn-secondary" data-pay-period="${h(i.period)}">${h(t('invoices.pay_btn'))}</button>`:`<span>${h(t('invoices.paid'))}</span>`}<details class="invoice-lines"><summary>${h(t('invoices.view_lines'))}</summary>${this.invoiceLines(card,i.period,linesByPeriod)}</details></article>`).join('');this.app.modals.openSheet('invoices-sheet')}
+ openInvoices(id){this.cardId=id;const card=store.accounts.find(a=>a.id===id);if(!card)return;const linesByPeriod=this._groupInvoiceLines(card);el('invoice-caption').textContent=card.name+' • '+t('invoices.caption_suffix',{close:card.closing_day,due:card.due_day});el('invoices-list').innerHTML=cardOutlook(card)+store.getCardInvoices(id).map(i=>`<article class="enhance-row"><div><strong>${h(i.period)}</strong><p class="muted">${h(t('invoices.due_prefix'))} ${i.due.toLocaleDateString('pt-BR')}${i.due<new Date(new Date().setHours(0,0,0,0))&&i.amount>0?' • '+h(t('invoices.overdue')):''}</p><p class="sensitive-data">${h(money(i.amount,card.default_currency))}${i.credit>0?' • crédito '+h(money(i.credit,card.default_currency)):''}</p></div>${i.amount>0?`<button class="btn-secondary" data-pay-period="${h(i.period)}">${h(t('invoices.pay_btn'))}</button>`:`<span>${h(t('invoices.paid'))}</span>`}<details class="invoice-lines"><summary>${h(t('invoices.view_lines'))}</summary>${this.invoiceLines(card,i.period,linesByPeriod)}</details></article>`).join('');this.app.modals.openSheet('invoices-sheet')}
  _groupInvoiceLines(card){
   const grouped=new Map();
   const push=(p,t)=>{let arr=grouped.get(p);if(!arr){arr=[];grouped.set(p,arr);}arr.push(t);};
@@ -148,4 +149,20 @@ export class Enhancements {
   el('rates-freshness').textContent=date?tr('Cotações de ','Cotizaciones del ','Rates from ')+date.toLocaleString(getLocale())+(stale?tr(' • antigas',' • antiguas',' • outdated'):''):tr('Cotações de referência, sem atualização online.','Cotizaciones de referencia, sin actualizar.','Reference rates, no online update.');
   el('rates-freshness').classList.toggle('is-stale',stale);
  }
+}
+
+function cardOutlook(card){
+  const now=new Date(), start=monthKey(now), currency=card.default_currency;
+  const invoices=store.getCardInvoices(card.id,now);
+  const rows=Array.from({length:12},(_,i)=>{
+    const period=monthKey(addMonthsClamped(periodDate(start),i));
+    return {period,value:invoices.find(x=>x.period===period)?.amount||0};
+  });
+  const peak=Math.max(1,...rows.map(r=>r.value));
+  const close=Number(card.closing_day)||18;
+  let next=periodDate(start,close);
+  if(now.getDate()>next.getDate())next=periodDate(monthKey(addMonthsClamped(periodDate(start),1)),close);
+  return `<details class="kr-box"><summary>Próximos 12 meses</summary>
+    <p>Próximo fechamento previsto em ${next.toLocaleDateString('pt-BR')}. Confira a data de corte no banco.</p>
+    <div class="sensitive-data">${rows.map(r=>`<div class="kr-line"><span>${r.period.slice(5)}/${r.period.slice(2,4)}</span><progress max="${peak}" value="${r.value}"></progress><b>${h(money(r.value,currency))}</b></div>`).join('')}</div></details>`;
 }

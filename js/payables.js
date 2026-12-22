@@ -107,6 +107,7 @@ export const payableMethods = {
     installment_count = 1,
     due_date = null,
     notes = '',
+    asset_id = null,
     category_id = null
   }) {
     const cleanTitle = String(title || '').trim();
@@ -145,6 +146,7 @@ export const payableMethods = {
       installment_count: count,
       status: 'open',
       due_date: firstDue,
+      asset_id: asset_id || null,
       category_id: category_id || null,
       notes: String(notes || '').trim(),
       installments,
@@ -255,6 +257,7 @@ export const payableMethods = {
 
     // Atomic update: create real transaction & update payable in the same save()
     const createdTx = this.createTransaction({
+      asset_id: p.asset_id,
       tx_type: 'EXPENSE',
       account_from_id: acc.id,
       asset_from: accountAsset,

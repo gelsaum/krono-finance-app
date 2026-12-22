@@ -7,6 +7,19 @@ const optionalText = x => x == null || text(x);
 const unique = rows => rows.every(x => object(x) && text(x.id)) && new Set(rows.map(x => x.id)).size === rows.length;
 export function validateBackup(data) {
   if (!object(data) || !Array.isArray(data.accounts) || !Array.isArray(data.transactions)) return false;
+  if (data.goals != null && (!Array.isArray(data.goals) || !unique(data.goals)
+    || !data.goals.every(g=>g.id && text(g.name) && g.name.trim() && text(g.account) && currency(g.currency)
+      && number(g.target) && g.target>0 && number(g.saved) && g.saved>=0))) return false;
+  if (data.properties != null && (!Array.isArray(data.properties) || !unique(data.properties)
+    || !data.properties.every(a=>a.id && text(a.name) && a.name.trim() && text(a.kind) && currency(a.currency)
+      && [a.value,a.purchase].every(n=>n==null || (number(n)&&n>=0)) && optionalText(a.notes) && optionalText(a.date)
+      && ['active','archived','sold'].includes(a.status)))) return false;
+  if (data.activity != null && (!Array.isArray(data.activity) || data.activity.length>300 || !unique(data.activity)
+    || !data.activity.every(e=>text(e.at) && text(e.actor) && (object(e.before)||object(e.after))))) return false;
+  const properties=new Set((data.properties||[]).map(a=>a.id));
+  for(const rows of [data.transactions,data.subscriptions,data.payables,data.fixedExpenses]) {
+    if(Array.isArray(rows) && rows.some(t=>!object(t) || (t.asset_id!=null && !properties.has(t.asset_id)) || !optionalText(t.responsible))) return false;
+  }
   if (!unique(data.accounts) || !unique(data.transactions)) return false;
   if (!data.accounts.every(a => text(a.name) && ['FIAT_BANK','CASH','CRYPTO_WALLET','CREDIT_CARD'].includes(a.type)
     && currency(a.default_currency) && object(a.balances)

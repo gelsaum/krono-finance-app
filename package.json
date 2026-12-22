@@ -1,6 +1,6 @@
 {
   "name": "zero-friction-finance",
-  "version": "2.1.1",
+  "version": "2.5.0",
   "private": true,
   "description": "App Financeiro Zero-Friction Multi-Moeda (Fiat + Cripto) com Fast Pad e Safe-to-Spend",
   "scripts": {

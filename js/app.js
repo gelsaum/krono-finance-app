@@ -1,3 +1,6 @@
+import { bindInsights } from './components/insights.js';
+import { bindSpaces, prepareSpace } from './components/spacesView.js';
+import { ledgerStorage as localStorage, activeSpace } from './storage/space.js';
 /* ==========================================================================
    APP COORDINATOR & BOOTSTRAP (APP.JS)
    Zero-Friction Financial App (Fiat + Cripto)
@@ -53,6 +56,8 @@ class App {
     this.bindLanguageSwitcher();
     this.bindLockScreen();
     bindFamily(this);
+    bindInsights(this);
+    bindSpaces(this);
     this.bindKeyboardShortcuts();
 
     // 4. Check if App is Protected by PIN
@@ -80,9 +85,10 @@ class App {
     this.syncLanguageUI();
 
     // 8. Hybrid Local Sync & IndexedDB Migration
-    void store.initIndexedDB().then(() => {
+    void (activeSpace ? Promise.resolve() : store.initIndexedDB()).then(() => {
       if (!initiallyProtected && store.isAuthRequired()) this.lockApp();
       this.localSync = new LocalSyncClient(this);
+      if (activeSpace && !this.isLocked && !store.accounts.length) this.switchTab('vaults');
       this.notificationsCenter.runEvaluation();
       this.notificationsCenter.openRequested();
     });
@@ -198,16 +204,9 @@ class App {
     if (heroIcon) heroIcon.classList.remove('spinning');
     if (heroLabel) heroLabel.textContent = t('dash.refresh');
 
-    if (manual) {
-      if (updated) {
-        const btcUsd = Math.round(ratesEngine.getAssetPriceInUSD('BTC'));
-        const usdBrl = (ratesEngine.rates.BRL || 5.65).toFixed(2);
-        this.showToast(`Cotações sincronizadas! BTC: $${btcUsd.toLocaleString('en-US')} | USD/BRL: R$ ${usdBrl}`, 'info');
-      } else if (!navigator.onLine) {
-        this.showToast('Sem conexão com a internet. Usando cache local.', 'error');
-      } else {
-        this.showToast('Não foi possível atualizar agora. Mantidas as últimas cotações disponíveis.', 'error');
-      }
+    if (manual && !updated) {
+      this.showToast(navigator.onLine?'Cotações indisponíveis. Usando referência salva.':'Sem conexão. Usando referência salva.', 'error',
+        {label:'Tentar de novo', action:()=>this.refreshRates(true)});
     }
   }
 
@@ -246,7 +245,7 @@ class App {
         const isPrivate = store.togglePrivacyMode();
         document.body.classList.toggle('privacy-mode', isPrivate);
         privacyBtn.classList.toggle('active', isPrivate);
-        this.showToast(isPrivate ? 'Modo Privacidade ativado (valores ocultos)' : 'Modo Privacidade desativado', 'info');
+        privacyBtn.setAttribute('aria-pressed', String(isPrivate));
       });
     }
 
@@ -262,6 +261,11 @@ class App {
   // --- Lock Screen & Authentication Engine ---
   lockApp() {
     this.isLocked = true;
+    this.activeToast?.dismiss();
+    document.querySelectorAll('.kr-edit[open]').forEach(d=>d.close());
+    document.getElementById('move-picker')?.close();
+    document.getElementById('insights')?.close();
+    document.getElementById('spaces-dialog')?.close();
     document.getElementById('family-dialog')?.close();
     this.enteredPin = '';
     const lockScreen = document.getElementById('lock-screen');
@@ -287,7 +291,7 @@ class App {
     void this.localSync?.init();
     this.notificationsCenter.runEvaluation();
     this.notificationsCenter.openRequested();
-    this.showToast('Acesso desbloqueado com sucesso!', 'info');
+
   }
 
   updatePinDots() {
@@ -386,6 +390,7 @@ class App {
       // If locked, shortcuts are blocked
       if (this.isLocked) return;
 
+      if (document.querySelector('dialog[open]')) return;
       // Escape closes modals
       if (e.key === 'Escape') {
         this.modals.closeAll();
@@ -453,7 +458,7 @@ class App {
   }
 
   openSwapModal() {
-    this.modals.openSwapModal();
+    this.fastPad.setTxType('SWAP');
   }
 
   openAddFixedExpenseModal() {
@@ -467,35 +472,56 @@ class App {
   showToast(message, type = 'success', options = {}) {
     const container = document.getElementById('toast-container');
     if (!container) return;
-
+    if(this.isLocked && !String(message).includes('PIN'))return;
+    const priorities={info:0,success:0,warning:1,error:2};
+    if(this.activeToast && priorities[this.activeToast.type]>priorities[type]) return;
+    this.activeToast?.dismiss();
+    container.replaceChildren();
     const toast = document.createElement('div');
-    toast.className = `toast toast-${type}`;
-    
-    let icon = '✓';
-    if (type === 'error') icon = '✕';
-    else if (type === 'info') icon = 'ℹ';
-
-    const iconEl = document.createElement('span');
-    iconEl.style.fontWeight = '800';
-    iconEl.textContent = icon;
-    const messageEl = document.createElement('span');
-    if(/Gs\.|\$|[0-9]+ [A-Z]{3}/.test(message))messageEl.className='sensitive-data';
-    messageEl.textContent = message;
-    toast.append(iconEl, messageEl);
-    if(options.action) { const btn=document.createElement('button');btn.type='button';btn.className='toast-action';btn.textContent=options.label||'Desfazer';btn.onclick=()=>{try{options.action();toast.remove()}catch(error){this.showToast(error.message,'error')}};toast.append(btn); }
+    toast.className = 'toast toast-' + type;
+    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    Object.assign(toast.style, {display:'flex', alignItems:'center', gap:'8px', width:'100%', maxWidth:'100%', boxSizing:'border-box', touchAction:'none', pointerEvents:'auto', borderRadius:'20px', position:'relative', overflow:'hidden'});
+    const icon = document.createElement('span');
+    icon.textContent = type === 'error' ? '✕' : type === 'info' ? 'ℹ' : type === 'warning' ? '!' : '✓';
+    const label = document.createElement('span');
+    label.textContent = String(message);
+    label.style.cssText = 'flex:1;min-width:0;overflow-wrap:anywhere';
+    if (/Gs\.|\$|[0-9]+ [A-Z]{3}/.test(message)) label.className = 'sensitive-data';
+    toast.append(icon,label);
+    let timer, started, remaining = options.duration || (options.action ? 10000 : type === 'error' ? 6000 : type === 'warning' ? 4000 : 2000);
+    const dismiss = () => { clearTimeout(timer); toast.remove(); if (this.activeToast?.element === toast) this.activeToast = null; };
+    const line=document.createElement('i');
+    line.className='kr-progress';toast.append(line);
+    const progress=line.animate?.([{transform:'scaleX(1)'},{transform:'scaleX(0)'}],{duration:remaining,fill:'forwards'});
+    const resume = () => { progress?.play();clearTimeout(timer); started = performance.now(); timer = setTimeout(dismiss, Math.max(0,remaining)); };
+    const pause = () => { progress?.pause();clearTimeout(timer); if(started != null) remaining -= performance.now()-started; started = null; };
+    if(options.action) {
+      const btn = document.createElement('button');
+      btn.type='button'; btn.className='toast-action'; btn.textContent=options.label||'Desfazer';
+      btn.onclick=async()=>{dismiss();try{await options.action()}catch(error){this.showToast(error.message,'error')}};
+      toast.append(btn);
+    }
+    const close = document.createElement('button');
+    close.type='button'; close.textContent='×'; close.setAttribute('aria-label','Fechar notificação');
+    close.style.cssText='flex:none;width:36px;height:36px;background:transparent;border:0;color:inherit;font-size:22px;cursor:pointer';
+    close.onclick=dismiss; toast.append(close);
+    let origin;
+    toast.addEventListener('pointerdown', e=>{if(e.target.closest('button'))return;origin={x:e.clientX,y:e.clientY};toast.setPointerCapture(e.pointerId);pause()});
+    toast.addEventListener('pointermove', e=>{if(!origin)return;const x=e.clientX-origin.x,y=Math.min(0,e.clientY-origin.y);toast.style.transform='translate('+x+'px,'+y+'px)'});
+    const finish = e=>{if(!origin)return;const x=e.clientX-origin.x,y=e.clientY-origin.y;origin=null;if(Math.abs(x)>65||y< -45){dismiss();return}toast.style.transform='';resume()};
+    toast.addEventListener('pointerup',finish);
+    toast.addEventListener('pointercancel',()=>{origin=null;toast.style.transform='';resume()});
+    toast.addEventListener('focusin',pause);
+    toast.addEventListener('focusout',()=>{if(!origin)resume()});
     container.appendChild(toast);
-
-    setTimeout(() => {
-      toast.style.opacity = '0';
-      toast.style.transform = 'translateY(-10px)';
-      toast.style.transition = 'all 0.25s ease';
-      setTimeout(() => toast.remove(), 250);
-    }, options.duration || (options.action ? 10000 : 3500));
+    this.activeToast={element:toast,type,dismiss};
+    resume();
   }
 }
 
 // Instantiate on DOM ready
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  if (activeSpace && !await prepareSpace(store)) return;
   window.app = new App();
   const launch = document.querySelector('.krono-launch');
   if (!launch) return;
@@ -511,3 +537,4 @@ document.addEventListener('DOMContentLoaded', () => {
     if (event.target === launch) launch.remove();
   });
 });
+

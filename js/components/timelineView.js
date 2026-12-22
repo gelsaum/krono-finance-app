@@ -53,6 +53,30 @@ export class TimelineView {
     // 1. Search Box (debounced 150ms)
     const searchInput = document.getElementById('timeline-search-input');
     if (searchInput) {
+      const fav=document.createElement('details');
+      fav.className='kr-filters';
+      fav.innerHTML='<summary>Buscas salvas</summary><button class="btn-create">Salvar busca atual</button><div></div>';
+      document.getElementById('timeline-state').after(fav);
+      const list=fav.querySelector('div');
+      const save=items=>{store.settings.savedSearches=items;store.save();};
+      const load=()=>{try{const items=store.settings.savedSearches;return Array.isArray(items)?items.filter(s=>typeof s==='string').slice(0,12):[];}catch{return []}};
+      const draw=()=>{
+        list.replaceChildren();
+        for(const term of load()){
+          const row=document.createElement('div'),use=document.createElement('button'),remove=document.createElement('button');
+          row.className='kr-line';use.className='btn-create sensitive-data';use.textContent=term;
+          use.onclick=()=>{searchInput.value=term;searchInput.dispatchEvent(new Event('input'));fav.open=false;};
+          remove.textContent='Remover';remove.className='btn-create';
+          remove.onclick=()=>{save(load().filter(t=>t!==term));draw();};
+          row.append(use,remove);list.append(row);
+        }
+      };
+      fav.ontoggle=draw;
+      fav.querySelector('button').onclick=()=>{
+        const term=searchInput.value.trim();
+        if(!term)return this.app.showToast('Digite uma busca no extrato.','info');
+        save([...new Set([term,...load()])].slice(0,12));draw();
+      };
       searchInput.addEventListener('input', (e) => {
         this.searchQuery = e.target.value.toLowerCase().trim();
         clearTimeout(this._searchTimer);
@@ -166,7 +190,8 @@ export class TimelineView {
         const accMatch = (accFrom && accFrom.name.toLowerCase().includes(query))
           || (accTo && accTo.name.toLowerCase().includes(query));
 
-        if (!noteMatch && !tagMatch && !assetMatch && !amountMatch && !dateMatch && !catMatch && !accMatch) continue;
+        const linked=[tx.responsible,tx.created_by_name,store.properties.find(a=>a.id===tx.asset_id)?.name].some(s=>String(s||'').toLowerCase().includes(query));
+        if (!linked && !noteMatch && !tagMatch && !assetMatch && !amountMatch && !dateMatch && !catMatch && !accMatch) continue;
       }
 
       if (!tx.adjustment) {
@@ -256,7 +281,12 @@ export class TimelineView {
           baseSubText = `≈ ${escapeHtml(formatCurrency(baseVal, baseCurr))}`;
         }
 
-        const details = isSwap ? `<div class="tx-transfer-detail sensitive-data">${escapeHtml(t('timeline.received'))} `+escapeHtml(formatCurrency(tx.amount_to,tx.asset_to))+` • ${escapeHtml(t('timeline.fx_effective'))} 1 `+escapeHtml(tx.asset_from)+' = '+Number(tx.amount_to/tx.amount_from).toLocaleString(getLocale(),{maximumFractionDigits:8})+' '+escapeHtml(tx.asset_to)+(tx.fee_amount>0?` • ${escapeHtml(t('timeline.fee'))} `+escapeHtml(formatCurrency(tx.fee_amount,tx.asset_from)):'')+'</div>' : '';
+        const totalDebit=tx.amount_from+(tx.fee_amount||0);
+        const inverse=tx.asset_from==='PYG'||(tx.asset_from==='BRL'&&tx.asset_to==='USD');
+        const effective=inverse?totalDebit/tx.amount_to:tx.amount_to/totalDebit;
+        const quote=isSwap&&tx.asset_from!==tx.asset_to
+          ? ` • ${escapeHtml(t('timeline.fx_effective'))} 1 ${escapeHtml(inverse?tx.asset_to:tx.asset_from)} = ${effective.toLocaleString(getLocale(),{maximumFractionDigits:10})} ${escapeHtml(inverse?tx.asset_from:tx.asset_to)}` : '';
+        const details = isSwap ? `<div class="tx-transfer-detail sensitive-data">${escapeHtml(t('timeline.received'))} ${escapeHtml(formatCurrency(tx.amount_to,tx.asset_to))}${quote}${tx.fee_amount>0?` • ${escapeHtml(t('timeline.fee'))} ${escapeHtml(formatCurrency(tx.fee_amount,tx.asset_from))} • Débito total ${escapeHtml(formatCurrency(totalDebit,tx.asset_from))}`:''}</div>` : '';
         const extraBadges = [
           details,
           tx.exchange_rate_snapshot ? `<span class="tx-rate-snapshot-badge" title="Cotação Histórica Gravada">⚡ ${escapeHtml(tx.exchange_rate_snapshot)}</span>` : ''
@@ -274,6 +304,8 @@ export class TimelineView {
                     ${category ? `<span>•</span><span class="tx-category-name">${escapeHtml(category.name)}</span>` : ''}
                     <span>•</span>
                     <span>${escapeHtml(formatTime(tx.tx_date))}</span>
+                    ${tx.asset_id ? `<span> · ${escapeHtml(store.properties.find(a=>a.id===tx.asset_id)?.name)}</span>` : ''}
+                    ${tx.responsible ? `<span> · ${tx.tx_type==='INCOME'?'Recebeu':'Pagou'}: ${escapeHtml(tx.responsible)}</span>` : ''}
                     ${tx.created_by_name ? `<span> · ${escapeHtml(tx.created_by_name)}</span>` : ''}
                     ${tx.installment_count ? `<span>• Parcela ${escapeHtml(tx.installment_number)}/${escapeHtml(tx.installment_count)}</span>` : ''}
                     ${tx.adjustment ? '<span>• Ajuste de saldo</span>' : ''}

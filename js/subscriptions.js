@@ -100,6 +100,7 @@ export const subscriptionMethods = {
     amount,
     currency = null,
     account_id = null,
+    asset_id = null,
     category_id = null,
     next_due_date = null,
     shared_members = [],
@@ -125,6 +126,7 @@ export const subscriptionMethods = {
       amount: val,
       currency: curr,
       account_id: account_id || null,
+      asset_id: asset_id || null,
       category_id: category_id || null,
       next_due_date: normalizeIsoDate(next_due_date),
       status: 'active',
@@ -159,6 +161,7 @@ export const subscriptionMethods = {
       next.amount = v;
     }
     if (patch.account_id !== undefined) next.account_id = patch.account_id || null;
+    if (patch.asset_id !== undefined) next.asset_id = patch.asset_id || null;
     if (patch.category_id !== undefined) next.category_id = patch.category_id || null;
     if (patch.next_due_date !== undefined) next.next_due_date = normalizeIsoDate(patch.next_due_date);
     if (patch.status !== undefined && ['active', 'paused'].includes(patch.status)) next.status = patch.status;
@@ -238,6 +241,7 @@ export const subscriptionMethods = {
     const nextDueDate = advanceDueDate(sub.next_due_date, sub.frequency);
 
     const tx = this.createTransaction({
+      asset_id: sub.asset_id,
       tx_type: 'EXPENSE',
       account_from_id: acc.id,
       asset_from: acc.default_currency,

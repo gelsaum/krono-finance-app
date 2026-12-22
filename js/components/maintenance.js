@@ -1,3 +1,5 @@
+import {review,reviewControls,previewTotals} from './review.js';
+import { ledgerStorage as localStorage, activeSpace } from '../storage/space.js';
 import { APP_VERSION, getReleaseNotes } from '../version.js';
 import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
@@ -104,8 +106,8 @@ export class Maintenance {
    el('trigger-daily-pc-backup').onclick=async()=>{try{const res=await this.app.localSync?.triggerDailyBackup();this.renderReminder();this.app.showToast('Backup diário salvo: '+(res?.backup?.fileName||'ok'),'success')}catch(error){this.app.showToast(error.message,'error')}};
    el('sync-generate-key-btn').onclick=async()=>{const btn=el('sync-generate-key-btn');const sync=this.app?.localSync;if(!sync||btn.disabled)return;btn.disabled=true;const key=sync.generateVaultKey();el('sync-vault-key-input').value=key;try{const res=await sync.connectVaultKey(key);this.renderReminder();if(res.enabled){this.app.showToast('Chave pessoal criada e cofre isolado na nuvem ativado!','success');try{await navigator.clipboard?.writeText?.(key);}catch{}}else{this.app.showToast('Não foi possível conectar ao servidor agora.','error');}}catch(error){this.app.showToast(error.message,'error');}finally{btn.disabled=false;}};
    el('sync-connect-key-btn').onclick=async()=>{const btn=el('sync-connect-key-btn');const sync=this.app?.localSync;if(!sync||btn.disabled)return;btn.disabled=true;const key=el('sync-vault-key-input').value.trim();try{const res=await sync.connectVaultKey(key);this.renderReminder();if(res.enabled){this.app.showToast('Conectado ao seu cofre pessoal na nuvem!','success');}else{this.app.showToast('Servidor indisponível para sincronizar agora.','error');}}catch(error){this.app.showToast(error.message,'error');}finally{btn.disabled=false;}};
-   el('sync-copy-key-btn').onclick=async()=>{const key=this.app?.localSync?.vaultKey;if(!key)return;try{await navigator.clipboard.writeText(key);this.app.showToast('Chave pessoal copiada! Guarde em local seguro para usar em outro aparelho.','success');}catch{prompt('Copie sua chave pessoal do KRONO:',key);}};
-   el('sync-copy-mcp-url-btn').onclick=async()=>{const key=this.app?.localSync?.vaultKey;if(!key)return;const url=`${window.location.origin}/mcp/${key}`;try{await navigator.clipboard.writeText(url);this.app.showToast('Link MCP copiado! Cole em Claude.ai → Connectors → Add custom connector.','success');}catch{prompt('Copie seu link MCP privado para o Claude:',url);}};
+   el('sync-copy-key-btn').onclick=async()=>{const key=this.app?.localSync?.vaultKey;if(!key)return;try{await navigator.clipboard.writeText(key);copied(el('sync-copy-key-btn'));}catch{prompt('Copie sua chave pessoal do KRONO:',key);}};
+   el('sync-copy-mcp-url-btn').onclick=async()=>{const key=this.app?.localSync?.vaultKey;if(!key)return;const url=`${window.location.origin}/mcp/${key}`;try{await navigator.clipboard.writeText(url);copied(el('sync-copy-mcp-url-btn'));}catch{prompt('Copie seu link MCP privado para o Claude:',url);}};
    el('sync-disconnect-key-btn').onclick=()=>{if(!confirm('Desconectar a sincronização na nuvem neste dispositivo? Seus dados atuais continuam salvos localmente.'))return;this.app?.localSync?.disconnectVaultKey();this.renderReminder();this.app.showToast('Sincronização na nuvem desconectada.','info');};
    if(el('sync-google-login-btn')){
     el('sync-google-login-btn').onclick=()=>{
@@ -119,7 +121,7 @@ export class Maintenance {
    if(el('sync-google-logout-btn')){
     el('sync-google-logout-btn').onclick=async()=>{
      if(!confirm('Desconectar sua conta Google deste aparelho? Seus dados locais continuam salvos aqui.'))return;
-     await this.app?.localSync?.logoutGoogle();
+     if (await this.app?.localSync?.logoutGoogle() === false) return;
      this.renderReminder();
      this.app.showToast('Conta Google desconectada.','info');
     };
@@ -162,10 +164,16 @@ export class Maintenance {
     }
    };
    el('stmt-preview-list').onchange=e=>{
+    const field=e.target.dataset.review;
+    if(['asset_id','category_id'].includes(field)){
+      this._stmtPlan.toImport[Number(e.target.dataset.idx)][field]=e.target.value||null;
+      return;
+    }
     const cb=e.target.closest('.stmt-row-check');
     if(!cb||!this._stmtPlan)return;
     const item=this._stmtPlan.toImport[Number(cb.dataset.idx)];
     if(item)item.checked=cb.checked;
+    el('kr-totals').textContent=previewTotals(this._stmtPlan);
    };
    el('stmt-preview-list').onclick=e=>{
     const flip=e.target.closest('[data-stmt-flip]');
@@ -175,6 +183,7 @@ export class Maintenance {
     const item=this._stmtPlan.toImport[idx];
     if(!item)return;
     item.tx_type=item.tx_type==='INCOME'?'EXPENSE':'INCOME';
+    item.hints=[];item.asset_id=null;
     item.category_id=guessCategoryId(item.note,item.tx_type,store.categories);
     this.renderStatementPreview();
    };
@@ -265,6 +274,7 @@ export class Maintenance {
   el('stmt-pdf-password-wrap').hidden=true;
   el('stmt-detected-banner').hidden=true;
   el('stmt-detected-banner').textContent='';
+  el('kr-totals')?.remove();
   el('stmt-preview-summary').textContent='';
   el('stmt-preview-list').innerHTML='';
   el('stmt-commit-btn').hidden=true;
@@ -331,7 +341,8 @@ export class Maintenance {
     banner.hidden=true;
    }
    const plan=reconcileBatch(store,parsed.items,{accountId,defaultCurrency:parsed.detectedProfile?.defaultCurrency||acc?.default_currency,dryRun:true});
-   plan.toImport.forEach(item=>{item.checked=true;});
+   plan.inputText=raw;
+   review(store,plan);
    this._stmtPlan=plan;
    this.renderStatementPreview();
   }catch(error){
@@ -341,7 +352,9 @@ export class Maintenance {
  renderStatementPreview(){
   const plan=this._stmtPlan;if(!plan)return;
   el('stmt-preview-summary').textContent=`Encontrados: ${plan.totalParsed} • Novos: ${plan.newCount} • Já lançados: ${plan.duplicateCount} • Tarifas/taxas: ${plan.feeCount}`;
-  const newHtml=plan.toImport.map((item,idx)=>`<div class="enhance-row"><label style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;cursor:pointer"><input type="checkbox" class="stmt-row-check" data-idx="${idx}" ${item.checked!==false?'checked':''}><div style="min-width:0"><strong>${h(item.note)}${item.isFee?'<span class="stmt-fee-badge">Tarifa</span>':''}</strong><p class="muted">${new Date(item.tx_date).toLocaleDateString('pt-BR')} • ${item.tx_type==='INCOME'?'Receita':'Despesa'}</p></div></label><div style="display:flex;align-items:center;gap:6px"><button type="button" class="stmt-flip-btn ${item.tx_type==='INCOME'?'is-income':''}" data-stmt-flip="${idx}" title="Inverter Despesa/Receita">${item.tx_type==='INCOME'?'+Rec':'-Desp'}</button><strong class="${item.tx_type==='INCOME'?'text-emerald':'text-rose'} sensitive-data">${item.tx_type==='INCOME'?'+':'-'}${h(money(item.amount,item.currency))}</strong></div></div>`).join('');
+  if(!el('kr-totals'))el('stmt-preview-summary').insertAdjacentHTML('afterend','<strong class="sensitive-data" id="kr-totals"></strong>');
+  el('kr-totals').textContent=previewTotals(plan);
+  const newHtml=plan.toImport.map((item,idx)=>`<div class="enhance-row"><label style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;cursor:pointer"><input type="checkbox" class="stmt-row-check" data-idx="${idx}" ${item.checked!==false?'checked':''}><div style="min-width:0"><strong>${h(item.note)}${item.isFee?'<span class="stmt-fee-badge">Tarifa</span>':''}</strong><p class="muted">${new Date(item.tx_date).toLocaleDateString('pt-BR')} • ${item.tx_type==='INCOME'?'Receita':'Despesa'}</p></div></label><div style="display:flex;align-items:center;gap:6px"><button type="button" class="stmt-flip-btn ${item.tx_type==='INCOME'?'is-income':''}" data-stmt-flip="${idx}" title="Inverter Despesa/Receita">${item.tx_type==='INCOME'?'+Rec':'-Desp'}</button><strong class="${item.tx_type==='INCOME'?'text-emerald':'text-rose'} sensitive-data">${item.tx_type==='INCOME'?'+':'-'}${h(money(item.amount,item.currency))}</strong></div></div>${reviewControls(store,item,idx)}`).join('');
   const dupHtml=plan.duplicates.map(d=>`<article class="enhance-row" style="opacity:0.55"><div><strong>${h(d.candidate.note)}</strong><p class="muted">Ignorado (já existe: ${h(d.duplicateOf.note)})</p></div><strong>${h(money(d.candidate.amount,d.candidate.currency))}</strong></article>`).join('');
   el('stmt-preview-list').innerHTML=newHtml+dupHtml||'<p class="muted">Nenhuma linha válida encontrada. Ajuste o perfil do banco ou confira o texto acima.</p>';
   el('stmt-commit-btn').hidden=plan.newCount===0;
@@ -400,6 +413,7 @@ export class Maintenance {
   if(!this._stmtPlan)return;
   const btn=el('stmt-commit-btn');
   if(btn?.disabled)return;
+  if(el('stmt-raw').value!==this._stmtPlan.inputText||el('stmt-account').value!==this._stmtPlan.account.id)return this.app.showToast('Analise novamente após trocar a conta.','warning');
   const checks=[...document.querySelectorAll('.stmt-row-check')];
   const selected=checks.filter(c=>c.checked).map(c=>this._stmtPlan.toImport[Number(c.dataset.idx)]).filter(Boolean);
   if(!selected.length){this.app.showToast('Selecione ao menos um item para importar.','info');return;}
@@ -445,7 +459,7 @@ export class Maintenance {
     const when=sync.lastSyncAt?new Date(sync.lastSyncAt).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'agora';
     const bkp=sync.lastDailyBackup?`Backup diário: ${sync.lastDailyBackup} (${sync.dailyBackupsCount} salvos)`:'Backup diário automático ativo';
     syncEl.textContent=isMulti
-     ? `Cofre pessoal sincronizado na nuvem (${when}) • ${bkp}.`
+     ? `${activeSpace ? "Espaço" : "Cofre pessoal"} sincronizado na nuvem (${when}) • ${bkp}.`
      : `Sincronizado com o servidor local (${when}) • ${bkp}.`;
     syncBtn.hidden=false;
    }else if(isMulti){
@@ -572,4 +586,11 @@ export class Maintenance {
    return `<article class="acc-history-item" data-edit-tx="${h(tx.id)}"><div class="acc-history-item-main"><span class="acc-history-item-icon">${h(icon)}</span><div class="acc-history-item-info"><strong>${h(title)}</strong><p>${h(sub)}</p></div></div><span class="acc-history-item-val ${cls} sensitive-data">${h(sign+money(amount,asset))}</span></article>`;
   }).join(''):`<p class="muted">${h(activeMonth?t('history.empty_month'):t('history.empty_all'))}</p>`;
  }
+}
+
+function copied(btn){
+  if(btn.dataset.copied)return;
+  const original=btn.textContent;
+  btn.dataset.copied='1';btn.textContent='✓ Copiado';
+  setTimeout(()=>{btn.textContent=original;delete btn.dataset.copied;},1600);
 }

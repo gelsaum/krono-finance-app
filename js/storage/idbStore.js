@@ -1,8 +1,9 @@
+import { storagePrefix } from './space.js';
 /* ==========================================================================
    INDEXEDDB PERSISTENCE LAYER (STATE & LOCAL BACKUPS)
    ========================================================================== */
 
-const DB_NAME = 'krono_db';
+const DB_NAME = storagePrefix + 'krono_db';
 const DB_VERSION = 1;
 const STORE_STATE = 'state';
 const STORE_BACKUPS = 'backups';

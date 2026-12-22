@@ -63,7 +63,7 @@ export function bindFamily(app) {
     const dialog=document.createElement('dialog');
     dialog.id='family-dialog';
     dialog.className='agreement-modal';
-    dialog.innerHTML=`<div class="sheet-header"><h3>Espaço Familiar</h3><button class="sheet-close-btn" aria-label="Fechar">×</button></div>
+    dialog.innerHTML=`<div class="sheet-header"><h3>Acesso por conta</h3><button class="sheet-close-btn" aria-label="Fechar">×</button></div>
       <div class="family-content">Carregando…</div><p role="alert"></p>`;
     document.body.append(dialog);
     const main=dialog.querySelector('.family-content');

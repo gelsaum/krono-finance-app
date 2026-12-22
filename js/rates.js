@@ -1,3 +1,5 @@
+import { YRENDAGUE_URL, parseYrendague } from './utils/yrendague.js';
+import { ledgerStorage as localStorage } from './storage/space.js';
 /* ==========================================================================
    EXCHANGE RATES ENGINE (RATES.JS)
    Fiat & Crypto Conversion, Real-time Ticker & Offline-First Cache
@@ -28,7 +30,7 @@ export let MARKET_TICKERS = [
 ];
 
 const CRYPTO_TTL_MS = 60 * 1000;
-const FIAT_TTL_MS = 60 * 60 * 1000;
+const FIAT_TTL_MS = 5 * 60 * 1000;
 const FAILURE_BACKOFF_MS = 30 * 1000;
 
 class RatesEngine {
@@ -66,8 +68,8 @@ class RatesEngine {
       if (cachedSpreads) {
         const parsedSpreads = JSON.parse(cachedSpreads);
         if (parsedSpreads && typeof parsedSpreads === 'object') {
-          for (const key of ['USD_PYG', 'BRL_PYG']) {
-            if (parsedSpreads[key]) {
+          for (const key of ['USD_PYG', 'BRL_PYG', 'USD_BRL', 'EUR_PYG']) {
+            if (parsedSpreads[key]?.manual || parsedSpreads[key]?.source==='yrendague') {
               this.fiatSpreads[key] = { ...this.fiatSpreads[key], ...parsedSpreads[key] };
             }
           }
@@ -130,7 +132,7 @@ class RatesEngine {
     const sym = symbol.toUpperCase().trim();
     if (!sym) return null;
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timeoutId = controller ? setTimeout(() => controller.abort(), 4500) : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 7500) : null;
     try {
       const res = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${encodeURIComponent(sym + 'USDT')}`, {
         signal: controller?.signal
@@ -275,7 +277,7 @@ class RatesEngine {
     let shouldNotify = false;
     try {
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timeoutId = controller ? setTimeout(() => controller.abort(), 4500) : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 7500) : null;
 
       let cryptoPromise = Promise.resolve([]);
       if (needCrypto) {
@@ -285,7 +287,7 @@ class RatesEngine {
           chunks.push(symbols.slice(i, i + 15));
         }
         cryptoPromise = Promise.all(chunks.map(chunk => this._fetchCryptoChunk(chunk, controller?.signal)))
-          .then(parts => parts.flat());
+          .then(parts => parts.flat()).catch(()=>[]);
       }
 
       const fiatPromise = needFiat
@@ -294,13 +296,14 @@ class RatesEngine {
             .catch(() => null)
         : Promise.resolve(null);
 
-      const chacoPromise = (needFiat && typeof window !== 'undefined')
-        ? fetch('/api/krono/rates/chaco', { signal: controller?.signal })
+      const yrendaguePromise = needFiat
+        ? fetch(typeof window==='undefined'?YRENDAGUE_URL:'/api/krono/rates/yrendague', { signal: controller?.signal })
             .then(r => r.ok ? r.json() : null)
+            .then(data=>typeof window==='undefined'?parseYrendague(data):data)
             .catch(() => null)
         : Promise.resolve(null);
 
-      const [cryptoItems, fiatData, chacoData] = await Promise.all([cryptoPromise, fiatPromise, chacoPromise]);
+      const [cryptoItems, fiatData, yrendagueData] = await Promise.all([cryptoPromise, fiatPromise, yrendaguePromise]);
       if (timeoutId) clearTimeout(timeoutId);
 
       let cryptoUpdated = false;
@@ -328,15 +331,19 @@ class RatesEngine {
         }
       }
 
-      if (chacoData?.pairs) {
-        for (const key of ['USD_PYG', 'BRL_PYG']) {
-          const pair = chacoData.pairs[key];
+      if(needFiat && !yrendagueData?.pairs) {
+        for(const pair of Object.values(this.fiatSpreads)) if(pair.source==='yrendague') pair.stale=true;
+      }
+      if (yrendagueData?.pairs) {
+        for (const key of ['USD_PYG', 'BRL_PYG', 'USD_BRL', 'EUR_PYG']) {
+          const pair = yrendagueData.pairs[key];
           if (pair && pair.buy > 0 && pair.sell > 0 && !this.fiatSpreads[key]?.manual) {
             this.fiatSpreads[key] = {
               buy: pair.buy,
               sell: pair.sell,
               mid: pair.mid || Math.round((pair.buy + pair.sell) / 2),
-              source: chacoData.source || 'cambios_chaco',
+              source: 'yrendague', updatedAt: yrendagueData.updatedAt,
+              stale: !!yrendagueData.stale, demo:!!yrendagueData.demo,
               manual: false
             };
             if (key === 'USD_PYG') {
@@ -344,6 +351,10 @@ class RatesEngine {
             }
             fiatUpdated = true;
           }
+        }
+        for (const code of ['BRL','EUR']) {
+          const pair=this.fiatSpreads[code+'_PYG'];
+          if (pair?.mid>0 && (pair.manual || pair.source==='yrendague')) this.rates[code]=this.rates.PYG/pair.mid;
         }
         try { localStorage.setItem('krono_fiat_spreads', JSON.stringify(this.fiatSpreads)); } catch {}
       }
@@ -426,7 +437,7 @@ class RatesEngine {
     this.fiatSpreads[pairKey].manual = false;
     this.fiatSpreads[pairKey].source = 'fallback';
     try { localStorage.setItem('krono_fiat_spreads', JSON.stringify(this.fiatSpreads)); } catch {}
-    this.fetchLiveRates(true);
+    this.fetchLiveRates({force:true});
   }
 
   /**
@@ -443,6 +454,10 @@ class RatesEngine {
     if (fromAsset === toAsset) return roundForAsset(num, toAsset);
 
     if (side === 'buy' || side === 'sell') {
+      const direct=this.fiatSpreads[fromAsset+'_'+toAsset]?.[side];
+      const reverse=this.fiatSpreads[toAsset+'_'+fromAsset]?.[side];
+      if(direct>0) return roundForAsset(num*direct,toAsset);
+      if(reverse>0) return roundForAsset(num/reverse,toAsset);
       const usdSide = fromAsset === 'USD' || fromAsset === 'USDT' || toAsset === 'USD' || toAsset === 'USDT';
       const brlSide = fromAsset === 'BRL' || toAsset === 'BRL';
       if (toAsset === 'PYG' && usdSide && this.fiatSpreads?.USD_PYG?.[side] > 0) {

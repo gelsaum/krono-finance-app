@@ -91,6 +91,19 @@ try {
   });
   await page.waitForSelector('#sync-google-logout-btn');
   await audit('configuracoes','#settings-sheet');
+  const address='usuario.conta.muito.comprida@example.org';
+  await page.route('**/api/auth/spaces',route=>route.fulfill({json:{
+    sub:'demo',email:address,invites:[{id:'invite',member:'demo',owner:address,name:'Família'}],
+    spaces:[{id:'primary',home:true,name:'Ateliê com um nome bastante comprido',role:'owner',owner:address,
+      members:[{id:'guest',email:address,active:true}]}]
+  }}));
+  await page.click('#spaces-open');
+  await page.waitForSelector('[data-space=manage]');
+  await audit('espacos','#spaces-dialog');
+  await page.click('[data-space=manage]');
+  await audit('membros','#spaces-dialog');
+  await page.locator('#spaces-dialog header button').click();
+  await audit('cabecalho','.top-header');
   if(issues.length) throw Error(issues.join('\n'));
 } finally {
   await browser?.close();

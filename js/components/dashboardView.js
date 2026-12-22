@@ -1,3 +1,4 @@
+import {reserved,renderOutlook} from './outlook.js';
 import {reserves,today,dayKey} from '../planning.js';
 /* ==========================================================================
    DASHBOARD & SAFE-TO-SPEND VIEW (DASHBOARDVIEW.JS)
@@ -136,7 +137,9 @@ export class DashboardView {
     const fixedPending=sums.fixed;
     const other=document.getElementById('other-commitments');
     if(other)other.textContent='-'+formatCurrency(sums.bill+ sums.sub,baseCurr);
-    const balanceAfterReservations=saldoFiat+saldoUsdt-fixedPending-cardDebt-sums.bill-sums.sub;
+    const held=reserved(baseCurr);
+    renderOutlook(now,saldoFiat+saldoUsdt,held);
+    const balanceAfterReservations=saldoFiat+saldoUsdt-held-fixedPending-cardDebt-sums.bill-sums.sub;
     this.available=balanceAfterReservations;
     const safeToSpend = Math.max(0,balanceAfterReservations);
     const shortfall=document.getElementById('safe-spend-shortfall');if(shortfall)shortfall.textContent=balanceAfterReservations<0?tr('Faltam ','Faltan ','Shortfall ')+formatCurrency(-balanceAfterReservations,baseCurr):'';

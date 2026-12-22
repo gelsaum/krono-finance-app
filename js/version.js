@@ -1,9 +1,33 @@
-export const APP_VERSION = '2.1.1';
+export const APP_VERSION = '2.5.0';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
   {
    version: APP_VERSION,
+   date: '2026-12-21',
+   title: 'Planejamento financeiro',
+   items: ['Crie caixinhas no Saldo Livre, projete até 90 dias e revise categorias e bens antes de importar um extrato.']
+  },
+  {
+   version: '2.4.0',
+   date: '2026-12-21',
+   title: 'Movimentar',
+   items: ['Transfira entre contas, registre câmbio com referência da Yrendague de Nueva Esperanza e movimente cripto.']
+  },
+  {
+   version: '2.3.0',
+   date: '2026-12-21',
+   items: ['Vincule lançamentos a bens e pessoas. Veja custos em Carteiras e alterações no Extrato.'],
+   title: 'Bens e atividade do espaço'
+  },
+  {
+   version: '2.2.0',
+   date: '2026-12-21',
+   title: 'Meus espaços',
+   items: ['Toque no logo para trocar de espaço. Convide alguém para administrar todas as contas ou crie um espaço separado.']
+  },
+  {
+   version: '2.1.1',
    date: '2026-12-20',
    title: 'Formulários no celular',
    items: ['Campos de data e moeda se adaptam à largura da tela. Os botões de sincronização ficam dentro do cartão mesmo com e-mails longos.']
@@ -205,6 +229,30 @@ const RELEASE_NOTES_BY_LANG = {
  es: [
   {
    version: APP_VERSION,
+   date: '2026-12-21',
+   title: 'Planificación financiera',
+   items: ['Metas, proyección a 90 días y revisión de extractos.']
+  },
+  {
+   version: '2.4.0',
+   date: '2026-12-21',
+   title: 'Mover dinero',
+   items: ['Transferencias, cambio con referencia de Yrendague de Nueva Esperanza y criptomonedas.']
+  },
+  {
+   version: '2.3.0',
+   date: '2026-12-21',
+   items: ['Consulta gastos por bien y persona, y el historial de cambios.'],
+   title: 'Bienes y actividad'
+  },
+  {
+   version: '2.2.0',
+   date: '2026-12-21',
+   title: 'Mis espacios',
+   items: ['Toca el logo para cambiar de espacio, invitar a un administrador o crear un espacio separado.']
+  },
+  {
+   version: '2.1.1',
    date: '2026-12-20',
    title: 'Formularios en el móvil',
    items: ['Los campos de fecha y moneda se adaptan a la pantalla. Los botones de sincronización caben incluso con correos largos.']
@@ -401,6 +449,30 @@ const RELEASE_NOTES_BY_LANG = {
  en: [
   {
    version: APP_VERSION,
+   date: '2026-12-21',
+   title: 'Financial planning',
+   items: ['Savings goals, 90-day outlook and statement review.']
+  },
+  {
+   version: '2.4.0',
+   date: '2026-12-21',
+   title: 'Move money',
+   items: ['Transfers, exchange with Yrendague Nueva Esperanza quotes and crypto.']
+  },
+  {
+   version: '2.3.0',
+   date: '2026-12-21',
+   items: ['Track expenses by asset and person, and view recent changes.'],
+   title: 'Assets and activity'
+  },
+  {
+   version: '2.2.0',
+   date: '2026-12-21',
+   title: 'My spaces',
+   items: ['Tap the logo to switch spaces, invite an administrator or create a separate space.']
+  },
+  {
+   version: '2.1.1',
    date: '2026-12-20',
    title: 'Mobile forms',
    items: ['Date and currency fields fit narrower screens. Sync buttons stay inside their card even with long email addresses.']

@@ -91,7 +91,7 @@
     <!-- Top Sticky Header -->
     <header class="top-header">
       <div class="brand-section">
-        <div class="brand-title"><img src="./icons/krono.svg" alt="KRONO Finance" width="361" height="107"></div>
+        <button type="button" class="brand-title" id="spaces-open" aria-label="Trocar espaço"><img src="./icons/krono.svg" alt="KRONO Finance" width="361" height="107"><span id="space-name">Família</span></button>
         <span id="sync-status-pill" class="sync-status-pill hide" title="Sincronização local ativa"></span>
       </div>
 
@@ -138,7 +138,7 @@
           <div class="tx-type-selector">
             <button class="tx-type-btn active" data-type="EXPENSE" data-i18n="fastpad.type_expense">Despesa</button>
             <button class="tx-type-btn" data-type="INCOME" data-i18n="fastpad.type_income">Receita</button>
-            <button class="tx-type-btn" data-type="SWAP" data-i18n="fastpad.type_swap">Troca</button>
+            <button class="tx-type-btn" data-type="SWAP" data-i18n="fastpad.type_swap">Movimentar</button>
           </div>
 
           <!-- Smart Voice & NLP Command Input -->
@@ -458,7 +458,7 @@
             <button class="filter-chip active" data-filter="ALL" data-i18n="timeline.all">Todos</button>
             <button class="filter-chip" data-filter="EXPENSE" data-i18n="timeline.expenses">Despesas</button>
             <button class="filter-chip" data-filter="INCOME" data-i18n="timeline.incomes">Receitas</button>
-            <button class="filter-chip" data-filter="SWAP" data-i18n="timeline.swaps">Swaps</button>
+            <button class="filter-chip" data-filter="SWAP" data-i18n="timeline.swaps">Movimentações</button>
             <button type="button" id="open-statement-import-timeline" class="filter-chip stmt-import-chip" title="Importar extrato CSV ou OFX" data-i18n="timeline.import">📄 Importar</button>
           </div>
 
@@ -706,46 +706,6 @@
       </form>
     </div>
 
-    <!-- 4. Swap / Transfer Sheet -->
-    <div id="swap-sheet" class="bottom-sheet hide" role="dialog" aria-modal="true">
-      <div class="sheet-drag-handle"></div>
-      <div class="sheet-header">
-        <h3 class="sheet-title">Swap & Conversão de Ativos</h3>
-        <button class="sheet-close-btn">&times;</button>
-      </div>
-      <form id="swap-modal-form" style="display: flex; flex-direction: column; gap: 14px;">
-        <div class="form-group">
-          <label class="form-label">Conta de Origem (Saída)</label>
-          <select id="swap-from-account" class="form-select"></select>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Valor a Converter</label>
-          <input type="text" inputmode="decimal" id="swap-from-amount" class="form-input" placeholder="0.00" required>
-        </div>
-
-        <div class="swap-route-arrow">↓</div>
-
-        <div class="form-group">
-          <label class="form-label">Conta de Destino (Entrada)</label>
-          <select id="swap-to-account" class="form-select"></select>
-        </div>
-
-        <div class="swap-preview-card">
-          <div style="display: flex; justify-content: space-between; font-size: 0.8rem;">
-            <span style="color: var(--text-muted);">Você recebe estimado:</span>
-            <span id="swap-to-amount-preview" style="font-family: var(--font-mono); font-weight: 700; color: var(--cyan-neon);">0.00</span>
-          </div>
-          <div id="swap-quote-label" class="swap-rate-quote">
-            <span>Cotação Instantânea (Sem Spread Fantasma)</span>
-          </div>
-        </div>
-
-        <button type="submit" class="btn-primary" style="background: linear-gradient(135deg, #00d2ff, #6366f1);">
-          Confirmar Swap / Transferência
-        </button>
-      </form>
-    </div>
-
     <!-- 5. Settings & Backup Sheet -->
     <div id="settings-sheet" class="bottom-sheet hide" role="dialog" aria-modal="true">
       <div class="sheet-drag-handle"></div>
@@ -816,8 +776,9 @@
           </div>
 
           <section class="sync-vault-card">
-            <button type="button" id="family-open" class="btn-secondary">Espaço Familiar</button>
-            <p class="muted">Convide alguém pelo e-mail Google ou veja os convites recebidos.</p>
+            <button type="button" id="settings-spaces" class="btn-secondary">Meus espaços e convites</button>
+            <button type="button" id="family-open" class="btn-secondary">Compartilhar contas específicas</button>
+            <p class="muted"><span class="limited-access">Os convites por conta mantêm o acesso limitado.</span></p>
           </section>
           <section class="sync-vault-card">
             <strong data-i18n="settings.sync_title">☁️ Sincronização & Isolamento</strong>

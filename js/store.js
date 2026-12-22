@@ -1,3 +1,4 @@
+import { ledgerStorage as localStorage } from './storage/space.js';
 import { peopleMethods } from './people.js';
 /* ==========================================================================
    STORE & OFFLINE-FIRST PERSISTENCE (STORE.JS)
@@ -339,6 +340,9 @@ class Store {
       this.notificationSettings = structuredClone(DEFAULT_NOTIFICATION_SETTINGS);
       this.notifications = [];
       this.subscriptions = [];
+      this.goals = [];
+      this.properties = [];
+      this.activity = [];
       this.people = [];
       this.receivables = [];
       this.customCurrencies = structuredClone(DEFAULT_CUSTOM_CURRENCIES);
@@ -358,6 +362,9 @@ class Store {
           this.notificationSettings = { ...structuredClone(DEFAULT_NOTIFICATION_SETTINGS), ...(data.notificationSettings || {}) };
           this.notifications = data.notifications || [];
           this.subscriptions = data.subscriptions || [];
+          this.goals = data.goals || [];
+          this.properties = data.properties || [];
+          this.activity = data.activity || [];
           this.people = data.people || [];
           this.receivables = data.receivables || [];
           this.settings = { ...defaultSettings, ...(data.settings || {}) };
@@ -371,6 +378,9 @@ class Store {
 
     if (!loadedFromComplete) {
       try {
+        this.goals = [];
+        this.properties = [];
+        this.activity = [];
         this.people = [];
         this.receivables = [];
         this.subscriptions = [];
@@ -509,6 +519,7 @@ class Store {
 
   // --- Transactions API ---
   createTransaction(txData, ignoreId = null) {
+    if (txData.asset_id && !this.properties.some(a=>a.id===txData.asset_id)) throw Error('Bem não encontrado.');
     const type = txData.tx_type || 'EXPENSE';
     const validSide = (side) => this.accounts.some(a => a.id === txData['account_' + side + '_id'])
       && /^[A-Z0-9]{2,20}$/.test(txData['asset_' + side] || '')
@@ -564,6 +575,9 @@ class Store {
       subscription_cycle: txData.subscription_cycle || null,
       receivable_id: txData.receivable_id || null,
       adjustment: Boolean(txData.adjustment),
+      ...(type==='EXPENSE'&&txData.asset_id&&txData.litres>0&&txData.mileage>0?{litres:Number(txData.litres),mileage:Number(txData.mileage)}:{}),
+      asset_id: txData.asset_id || null,
+      responsible: String(txData.responsible || '').trim().slice(0,80) || null,
       ...(this.googleActor ? {created_by_name:this.googleActor} : {}),
       source: txData.source || null,
       external_id: txData.external_id || null,
@@ -952,6 +966,7 @@ class Store {
     const currentPeriod = monthKey();
     const newItem = {
       id: generateUUID(),
+      asset_id: item.asset_id || null,
       name: item.name || 'Nova Despesa Fixa',
       amount: Number(item.amount) || 0,
       currency,
@@ -1017,6 +1032,9 @@ class Store {
     this.categories = structuredClone(DEFAULT_CATEGORIES);
     this.institutionGroups = [];
     this.payables = [];
+    this.goals = [];
+    this.properties = [];
+    this.activity = [];
     this.people = [];
     this.receivables = [];
     this.subscriptions = [];
@@ -1068,6 +1086,9 @@ class Store {
       notificationSettings: this.notificationSettings || structuredClone(DEFAULT_NOTIFICATION_SETTINGS),
       notifications: this.notifications || [],
       subscriptions: this.subscriptions || [],
+      goals: this.goals || [],
+      properties: this.properties || [],
+      activity: this.activity || [],
       people: this.people || [],
       receivables: this.receivables || [],
       settings: this.settings
@@ -1095,6 +1116,9 @@ class Store {
     this.notifications = [];
     this.notificationSettings = structuredClone(DEFAULT_NOTIFICATION_SETTINGS);
     this.subscriptions = [];
+    this.goals = [];
+    this.properties = [];
+    this.activity = [];
     this.people = [];
     this.receivables = [];
     if (empty) {
@@ -1209,6 +1233,9 @@ class Store {
     this.notificationSettings = { ...structuredClone(DEFAULT_NOTIFICATION_SETTINGS), ...(data.notificationSettings || {}) };
     this.notifications = data.notifications || [];
     this.subscriptions = data.subscriptions || [];
+    this.goals = data.goals || [];
+    this.properties = data.properties || [];
+    this.activity = data.activity || [];
     this.people = data.people || [];
     this.receivables = data.receivables || [];
     this.settings = { ...defaultSettings, ...(data.settings || {}) };
@@ -1388,6 +1415,9 @@ class Store {
         this.notificationSettings = { ...structuredClone(DEFAULT_NOTIFICATION_SETTINGS), ...(data.notificationSettings || {}) };
         this.notifications = Array.isArray(data.notifications) ? data.notifications : [];
         this.subscriptions = Array.isArray(data.subscriptions) ? data.subscriptions : [];
+        this.goals = Array.isArray(data.goals) ? data.goals : [];
+        this.properties = Array.isArray(data.properties) ? data.properties : [];
+        this.activity = Array.isArray(data.activity) ? data.activity : [];
         this.people = Array.isArray(data.people) ? data.people : [];
         this.receivables = Array.isArray(data.receivables) ? data.receivables : [];
         this.customCurrencies = [];

@@ -1,3 +1,4 @@
+import { recordChanges } from '../js/utils/ledgerInsights.js';
 import path from 'node:path';
 import {changeDevice,pushKeys} from './push.js';
 import { validateBackup } from '../js/utils/backup.js';
@@ -101,7 +102,7 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
     const rawUrl = req.url || '/';
     const pathname = rawUrl.split('?')[0];
 
-    if (pathname === '/api/krono/rates/chaco' || !pathname.startsWith('/api/krono')) {
+    if (pathname === '/api/krono/rates/yrendague' || !pathname.startsWith('/api/krono')) {
       if (typeof next === 'function') return await next();
       sendJson(res, 404, { error: 'Not found' });
       return;
@@ -227,7 +228,7 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
 
       const incomingState = body?.state;
       const baseRevision = body?.baseRevision ?? null;
-      const force = Boolean(body?.force);
+      const force = !req.kronoSpace && Boolean(body?.force);
 
       if (!validateBackup(incomingState)) {
         sendJson(res, 400, { error: 'Estado inválido pelo schema validateBackup().' });
@@ -237,6 +238,12 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
       try {
         const result = await withFileLock(targetFile, async () => {
           const current = readStateFile(targetFile);
+          if (req.kronoSpace) {
+            if (!req.kronoSpace.authorized()) return {status:403,payload:{error:'Acesso revogado.'}};
+            if (req.kronoSpace.permission==='admin' && current.state?.accounts?.length && !incomingState.accounts.length) {
+              return {status:422,payload:{error:'Apenas o titular pode limpar o espaço.'}};
+            }
+          }
           const incomingRevision = computeRevision(incomingState);
 
           if (current.exists && !force && baseRevision !== current.revision) {
@@ -253,10 +260,18 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
             };
           }
 
+          if (current.state?.goals?.length && !Array.isArray(incomingState.goals)) {
+            return {status:422,payload:{error:'Atualize o KRONO para preservar suas caixinhas.'}};
+          }
+          if (current.state?.properties?.length && !Array.isArray(incomingState.properties)) {
+            return {status:422,payload:{error:'Atualize o KRONO para preservar os bens cadastrados.'}};
+          }
+          const actor=req.kronoSpace?.actor || req.kronoActor || 'Acesso por chave';
+          const activity=recordChanges(current.state,incomingState,actor);
           const written = await writeStateFileAtomic(targetFile, incomingState);
           return {
             status: 200,
-            payload: { ok: true, revision: written.revision }
+            payload: { ok: true, revision: written.revision, activity }
           };
         });
 

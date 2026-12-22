@@ -333,6 +333,7 @@ export class PayablesView {
           const type = el('new-payable-type').value;
           const total = num(el('new-payable-amount').value, curr);
           store.createPayable({
+            asset_id: el('payable-property')?.value || null,
             title: el('new-payable-title').value,
             type,
             currency: curr,

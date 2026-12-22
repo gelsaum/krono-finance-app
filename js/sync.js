@@ -1,3 +1,5 @@
+import { scopedHeaders, switchSpace } from './storage/space.js';
+import { ledgerStorage as localStorage, activeSpace } from './storage/space.js';
 import { store } from './store.js';
 import { captureMergeBaseline, mergeConflictingStates } from './utils/syncMerge.js';
 
@@ -45,7 +47,7 @@ export class LocalSyncClient {
     this.pushDebounceMs = options.pushDebounceMs ?? PUSH_DEBOUNCE_MS;
     this.enabled = false;
     this.serverMode = 'offline';
-    this.vaultKey = readStoredVaultKey();
+    this.vaultKey = activeSpace ? null : readStoredVaultKey();
     this.googleEnabled = false;
     this.googleUser = null;
     this._authNoticeHandled = false;
@@ -78,7 +80,7 @@ export class LocalSyncClient {
       if (this.isApplyingRemote || this.app?.isLocked) return;
       this.mutationSeq++;
       this.hasConflict = false;
-      if (this.enabled || this.vaultKey || this.serverMode === 'single') {
+      if (activeSpace || this.enabled || this.vaultKey || this.serverMode === 'single') {
         this.dirty = true;
         writeStorage(SYNC_DIRTY_STORAGE, '1');
         if (this.enabled) {
@@ -128,6 +130,7 @@ export class LocalSyncClient {
   }
 
   getAuthHeaders() {
+    if (activeSpace) return scopedHeaders();
     return this.vaultKey ? { 'X-Krono-Vault': this.vaultKey } : {};
   }
 
@@ -229,7 +232,7 @@ export class LocalSyncClient {
       this.googleEnabled = Boolean(data.googleEnabled);
       this.googleUser = data.authenticated ? data.user : null;
       store.googleActor = this.googleUser?.name || this.googleUser?.email || null;
-      if (data.authenticated && data.vaultKey && VAULT_KEY_RE.test(data.vaultKey) && data.vaultKey !== this.vaultKey) {
+      if (!activeSpace && data.authenticated && data.vaultKey && VAULT_KEY_RE.test(data.vaultKey) && data.vaultKey !== this.vaultKey) {
         this.vaultKey = data.vaultKey;
         writeStorage(VAULT_KEY_STORAGE, data.vaultKey);
         this.lastSyncedRevision = null;
@@ -244,12 +247,17 @@ export class LocalSyncClient {
   }
 
   async logoutGoogle() {
+    if (activeSpace && this.dirty && !(await this.pushNow())?.ok) {
+      this.app?.showToast?.('Sincronize as alterações antes de sair.', 'error');
+      return false;
+    }
     try {
       await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
     } catch {}
     this.googleUser = null;
     store.googleActor = null;
     this.disconnectVaultKey();
+    if (activeSpace) switchSpace();
   }
 
   async init() {
@@ -264,6 +272,7 @@ export class LocalSyncClient {
         headers: this.getAuthHeaders()
       });
       if (gen !== this.sessionGen) return;
+      if (activeSpace && [401,403].includes(healthRes.status)) return switchSpace();
       if (!healthRes.ok) {
         if (healthRes.status >= 500) {
           console.warn('[krono-sync] Erro HTTP em /api/krono/health:', healthRes.status);
@@ -287,7 +296,7 @@ export class LocalSyncClient {
       this.dailyBackupsCount = Number(health.dailyBackupsCount) || 0;
       this.lastDailyBackup = health.lastDailyBackup || null;
 
-      if (this.serverMode === 'multi' && (!this.vaultKey || !health.authenticated)) {
+      if (this.serverMode === 'multi' && ((!this.vaultKey && !activeSpace) || !health.authenticated)) {
         this.enabled = false;
         this.setStatus('offline');
         return;
@@ -298,6 +307,7 @@ export class LocalSyncClient {
         headers: this.getAuthHeaders()
       });
       if (gen !== this.sessionGen) return;
+      if (activeSpace && [401,403].includes(res.status)) return switchSpace();
       if (!res.ok) {
         console.warn('[krono-sync] Erro HTTP em GET /api/krono/state:', res.status);
         this.enabled = false;
@@ -316,6 +326,7 @@ export class LocalSyncClient {
       this.enabled = true;
       this.startListeners();
 
+      if (activeSpace && !data.exists) throw Error('Espaço indisponível');
       if (!data.exists) {
         const pushRes = await this.pushNow({ force: false });
         if (gen !== this.sessionGen) return;
@@ -369,7 +380,7 @@ export class LocalSyncClient {
 
     const onReconnectOrFocus = () => {
       if (!this.enabled) {
-        if (this.vaultKey || this.serverMode !== 'multi') {
+        if (activeSpace || this.vaultKey || this.serverMode !== 'multi') {
           this.init();
         }
         return;
@@ -409,8 +420,12 @@ export class LocalSyncClient {
     if (this.app?.isLocked) return false;
     this.isApplyingRemote = true;
     try {
+      const prior=store.activity?.[0]?.id;
+      const changed=this.lastSyncAt && state.activity?.length && prior!==state.activity[0].id;
       const ok = store.importJSON(JSON.stringify(state), { preserveLocalPin: true });
       if (ok) {
+        if(changed && state.activity[0].actor!==store.googleActor && readStorage('activity_alerts')!=='off')
+          this.app?.showToast?.('Novas movimentações no espaço. Veja o histórico no Extrato.', 'info');
         this.knownSyncedTxIds = new Set((state.transactions || []).map(t => t.id));
         this.mergeBaseline = captureMergeBaseline(state);
         this.lastSyncedRevision = revision || null;
@@ -439,6 +454,7 @@ export class LocalSyncClient {
       }
       const res = await fetch(this.endpoint, { cache: 'no-store', headers });
       if (gen !== this.sessionGen) return;
+      if (activeSpace && [401,403].includes(res.status)) { this.enabled=false; switchSpace(); return {ok:false}; }
       if (res.status === 401) {
         this.enabled = false;
         this.setStatus('offline');
@@ -491,6 +507,7 @@ export class LocalSyncClient {
       });
       if (gen !== this.sessionGen) return { ok: false };
 
+      if (activeSpace && [401,403].includes(res.status)) { this.enabled=false; switchSpace(); return {ok:false}; }
       if (res.status === 401) {
         this.enabled = false;
         this.setStatus('offline');
@@ -546,6 +563,7 @@ export class LocalSyncClient {
         return { ok: false };
       }
 
+      if (Array.isArray(data.activity)) store.activity=data.activity;
       this.lastSyncedRevision = data.revision;
       this.lastSyncAt = new Date().toISOString();
       this.knownSyncedTxIds = new Set((state.transactions || []).map(t => t.id));
