@@ -1,3 +1,4 @@
+import {deviceLabel} from './utils/authorship.js';
 import {makePatch} from './utils/delta.js';
 import {sameLedger,forDevice,forServer} from './utils/syncPolicy.js';
 import { reviewCopies } from './components/syncReview.js';
@@ -169,7 +170,7 @@ export class LocalSyncClient {
         if (combined) {
           const res=await fetch(this.endpoint,{method:'PUT',
             headers:{'Content-Type':'application/json',...this.getAuthHeaders()},
-            body:JSON.stringify({state:forServer(combined),devicePreferences:true,baseRevision:remote.revision})});
+            body:JSON.stringify({state:forServer(combined),devicePreferences:true,device:deviceLabel(),baseRevision:remote.revision})});
           if (res.status===409) throw Error(stale);
           if (!res.ok) throw Error('Envio recusado ('+res.status+'). Feche e tente novamente.');
           const saved=await res.json();
@@ -629,7 +630,7 @@ export class LocalSyncClient {
         headers: { 'Content-Type': 'application/json', ...this.getAuthHeaders() },
         body: JSON.stringify({
           ...(patch?{patch}:{state}),
-          devicePreferences:true,
+          devicePreferences:true,device:deviceLabel(),
           baseRevision: this.lastSyncedRevision,
           force
         })
@@ -711,7 +712,22 @@ export class LocalSyncClient {
 
       this.pending=this.pending.filter(x=>!pendingIds.has(x.id));
       writeStorage('kr-outbox',this.pending.length?JSON.stringify(this.pending):null);
-      if (Array.isArray(data.activity)) store.activity=data.activity;
+      if (Array.isArray(data.activity) && !this.app?.isLocked){
+        const changed=store.activity?.[0]?.id!==data.activity[0]?.id;
+        store.activity=data.activity;
+        const confirmed=new Map((data.attribution||[]).map(t=>[t.id,t]));
+        if(confirmed.size){
+          for(const tx of store.transactions){
+            const row=confirmed.get(tx.id);
+            if(!row)continue;
+            for(const key of ['created_by_name','registered_via']){
+              if(row[key])tx[key]=row[key];
+              else delete tx[key];
+            }
+          }
+        }
+        if((changed||confirmed.size)&&this.mutationSeq===seqAtStart)store.save({deviceOnly:true});
+      }
       this.lastSyncedRevision = data.revision;
       this.lastSyncAt = new Date().toISOString();
       this.knownSyncedTxIds = new Set((state.transactions || []).map(t => t.id));

@@ -3,6 +3,7 @@
    Section 2.4 of Architecture: Chronological Timeline with Rate Snapshots
    ========================================================================== */
 
+import {byline} from '../utils/authorship.js';
 import { store } from '../store.js';
 import { ratesEngine } from '../rates.js';
 import { addMonthsClamped } from '../finance.js';
@@ -190,7 +191,7 @@ export class TimelineView {
         const accMatch = (accFrom && accFrom.name.toLowerCase().includes(query))
           || (accTo && accTo.name.toLowerCase().includes(query));
 
-        const linked=[tx.responsible,tx.created_by_name,store.properties.find(a=>a.id===tx.asset_id)?.name].some(s=>String(s||'').toLowerCase().includes(query));
+        const linked=[tx.responsible,tx.created_by_name,tx.registered_via,store.properties.find(a=>a.id===tx.asset_id)?.name].some(s=>String(s||'').toLowerCase().includes(query));
         if (!linked && !noteMatch && !tagMatch && !assetMatch && !amountMatch && !dateMatch && !catMatch && !accMatch) continue;
       }
 
@@ -306,7 +307,6 @@ export class TimelineView {
                     <span>${escapeHtml(formatTime(tx.tx_date))}</span>
                     ${tx.asset_id ? `<span> · ${escapeHtml(store.properties.find(a=>a.id===tx.asset_id)?.name)}</span>` : ''}
                     ${tx.responsible ? `<span> · ${tx.tx_type==='INCOME'?'Recebeu':'Pagou'}: ${escapeHtml(tx.responsible)}</span>` : ''}
-                    ${tx.created_by_name ? `<span> · ${escapeHtml(tx.created_by_name)}</span>` : ''}
                     ${tx.installment_count ? `<span>• Parcela ${escapeHtml(tx.installment_number)}/${escapeHtml(tx.installment_count)}</span>` : ''}
                     ${tx.adjustment ? '<span>• Ajuste de saldo</span>' : ''}
                   </div>
@@ -317,6 +317,7 @@ export class TimelineView {
                 ${baseSubText ? `<div class="tx-base-val">${baseSubText}</div>` : ''}
               </div>
             </div>
+            <div class="tx-byline">${escapeHtml(byline(tx))}</div>
             ${extraBadges ? `<div class="tx-extra-row">${extraBadges}</div>` : ''}
             <details class="tx-row-footer tx-menu"><summary aria-label="${tr('Ações','Acciones','Actions')}">•••</summary>
               <div class="tx-actions-hover">

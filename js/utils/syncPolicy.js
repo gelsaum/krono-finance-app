@@ -39,7 +39,8 @@ function comparable(state) {
   const s=forServer(state);
   for(const k of ['exportedAt','activity','version'])delete s[k];
   for(const k of ['trash','goals','properties','institutionGroups','subscriptions','people','receivables','payables','fixedExpenses'])s[k]??=[];
-  s.transactions=s.transactions.map(({created_by_name,record_rev,sync_status,...t})=>t);
+  s.transactions=s.transactions.map(({created_by_name,registered_via,record_rev,sync_status,...t})=>t);
+  s.trash=s.trash.map(({tx:{created_by_name,registered_via,record_rev,sync_status,...tx},...entry})=>({...entry,tx}));
   s.customCurrencies=(s.customCurrencies||[]).map(({priceUsd,...c})=>c);
   return JSON.stringify(stable(s));
 }

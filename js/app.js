@@ -6,6 +6,7 @@ import { ledgerStorage as localStorage, activeSpace } from './storage/space.js';
    Zero-Friction Financial App (Fiat + Cripto)
    ========================================================================== */
 
+import {bindDeviceName} from './utils/authorship.js';
 import { Home } from './components/home.js';
 import { Planner } from './components/planner.js';
 import { bindFamily } from './components/familyView.js';
@@ -50,6 +51,7 @@ class App {
     this.maintenance = new Maintenance(this);
     this.planner = new Planner(this);
     this.home = new Home(this);
+    bindDeviceName(this);
 
     // 3. Bind Global Navigation, Top Bar, Language Switcher & Lock Screen
     this.bindViewportLock();

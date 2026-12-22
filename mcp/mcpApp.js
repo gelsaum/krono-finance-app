@@ -67,7 +67,7 @@ function registerJsonTool(server, runtime, { name, title, description, inputSche
       try {
         const resolvedMode = typeof mode === 'function' ? mode(args) : mode;
         const exec = resolvedMode === 'write' ? runtime.write : runtime.read;
-        const result = await exec(ctx => handler(ctx, args));
+        const result = await exec(ctx => handler(ctx, args),{actor:'MCP',via:'MCP'});
         return jsonResult(result);
       } catch (err) {
         return errorResult(err);

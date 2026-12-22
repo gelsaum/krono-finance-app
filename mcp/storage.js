@@ -470,7 +470,7 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
       });
     },
 
-    async write(fn, { skipUnchanged = false, actor = 'MCP' } = {}) {
+    async write(fn, { skipUnchanged = false, actor = 'API', via = 'API' } = {}) {
       return await withRuntimeMutex(() =>
         withFileLock(resolvedDataFile, async () => {
           await syncFromDisk();
@@ -481,7 +481,7 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
             if (skipUnchanged && computeRevision(nextState) === computeRevision(JSON.parse(beforeJson))) {
               return result;
             }
-            recordChanges(JSON.parse(beforeJson),nextState,actor,randomUUID);
+            recordChanges(JSON.parse(beforeJson),nextState,actor,randomUUID,via);
             const written = await writeStateFileAtomic(resolvedDataFile, nextState);
             store.activity=nextState.activity;
             store.transactions=nextState.transactions;

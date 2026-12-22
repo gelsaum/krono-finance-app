@@ -1,3 +1,4 @@
+import {deviceLabel} from './utils/authorship.js';
 import { ledgerStorage as localStorage } from './storage/space.js';
 import { peopleMethods } from './people.js';
 /* ==========================================================================
@@ -579,6 +580,7 @@ class Store {
       ...(type==='EXPENSE'&&txData.asset_id&&txData.litres>0&&txData.mileage>0?{litres:Number(txData.litres),mileage:Number(txData.mileage)}:{}),
       asset_id: txData.asset_id || null,
       responsible: String(txData.responsible || '').trim().slice(0,80) || null,
+      ...(typeof window!=='undefined'?{registered_via:'App · '+deviceLabel()}:{}),
       ...(this.googleActor ? {created_by_name:this.googleActor} : {}),
       source: txData.source || null,
       external_id: txData.external_id || null,

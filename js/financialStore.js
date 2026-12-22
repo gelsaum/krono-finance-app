@@ -48,6 +48,8 @@ export const enhancedMethods = {
     const updated=this.createTransaction(draft,id);updated.id=id;
     if (old.created_by_name) updated.created_by_name = old.created_by_name;
     else delete updated.created_by_name;
+    if(old.registered_via)updated.registered_via=old.registered_via;
+    else delete updated.registered_via;
     const income=old.tx_type==='INCOME';const asset=income?'asset_to':'asset_from';const amount=income?'amount_to':'amount_from';
     if(old[asset]===updated[asset] && old.base_currency && Number.isFinite(old.base_currency_value)) {
       updated.base_currency=old.base_currency; updated.base_currency_value=old.base_currency_value*updated[amount]/old[amount];updated.exchange_rate_snapshot=old.exchange_rate_snapshot;

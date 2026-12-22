@@ -127,7 +127,7 @@ export function familyHandler({ dir, resolver, readUsers, sendJson }) {
               const tx = store.addTransaction({tx_type:input.type,note,external_id,source:'family',
                 ['account_'+side+'_id']:account.id,['amount_'+side]:amount,['asset_'+side]:input.currency});
               tx.created_by_name = me.name || me.email;
-            }, {skipUnchanged:true,actor:me.name||me.email});
+            }, {skipUnchanged:true,via:'App · Família',actor:me.name||me.email});
           }
           const state= (await readLedger(dataFile)).state;
           check(state,'Aguarde a sincronização do titular.',409);

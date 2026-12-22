@@ -1,3 +1,4 @@
+import {byline} from '../utils/authorship.js';
 import {today} from '../cashPlan.js';
 import { store } from '../store.js';
 import { ledgerStorage } from '../storage/space.js';
@@ -35,7 +36,7 @@ function history(rows) {
   return rows.map(t=>`<button class="ins-entry" data-do="transaction" data-key="${h(t.id)}">
     <small>${new Date(t.tx_date).toLocaleDateString('pt-BR')} · ${h(category(t))}</small>
     <div>${h(t.note||'Lançamento')} ${t.tx_type==='INCOME'?amount(t.amount_to,t.asset_to):amount(-t.amount_from,t.asset_from)}</div>
-    <small>Registro · ${h(t.created_by_name||'Sem autor')} · ${h(t.responsible||'Sem responsável')}</small></button>`).join('');
+    <small>${h(byline(t))} · ${h(t.responsible||'Sem responsável')}</small></button>`).join('');
 }
 function propertyForm(a={}) {
   const currency=a.currency||store.settings.baseCurrency;
@@ -127,7 +128,7 @@ function summary(month,mode,filter) {
   const picked=names.includes(filter)?filter:'';
   const selected=picked?rows.filter(t=>group(t)===picked):rows;
   return `${monthField(month)}
-    <label>Organizar por<select class="form-select" data-mode>${opt('responsible','Quem pagou ou recebeu',mode)}${opt('created_by_name','Quem registrou',mode)}</select></label>
+    <label>Organizar por<select class="form-select" data-mode>${opt('responsible','Quem pagou ou recebeu',mode)}${opt('created_by_name','Quem registrou',mode)}${opt('registered_via','Aparelho ou integração',mode)}</select></label>
     <select aria-label="Pessoa" class="form-select" data-person>${opt('','Todas as pessoas',picked)}${names.map(n=>opt(n,n,picked)).join('')}</select>
     <small>Despesas e receitas por moeda, sem transferências ou ajustes. O autor do registro pode ser diferente de quem pagou.</small>
     ${buckets(selected)}${!picked&&rows.length?'<h3>Por pessoa</h3>'+buckets(selected,group):''}
@@ -140,7 +141,7 @@ function activity() {
     <small>${h(store.accounts.find(a=>a.id===(s.account||s.to))?.name||'')} · ${h(s.person||'Sem responsável')} ${h(property(s.asset)?.name||'')}</small>`;
   return `<label class="ins-toggle"><input type="checkbox" data-alerts ${ledgerStorage.getItem('activity_alerts')==='off'?'':'checked'}> Avisar sobre alterações de outras pessoas com o app aberto</label>
     <small>Últimas 300 mudanças de lançamentos sincronizadas neste espaço.</small>
-    ${store.activity.map(e=>`<section><strong>${h(e.actor)} · ${!e.before?'Criou':!e.after?'Excluiu':'Editou'}</strong>
+    ${store.activity.map(e=>`<section><strong>${h(e.actor)}${e.via&&e.via!==e.actor?' · '+h(e.via):''} · ${!e.before?'Criou':!e.after?'Excluiu':'Editou'}</strong>
     <small>${new Date(e.at).toLocaleString('pt-BR')}</small>
     ${e.before?render(e.before):''}${e.before&&e.after?'<small>Alterado para</small>':''}${e.after?render(e.after):''}</section>`).join('')||empty('As próximas mudanças sincronizadas aparecerão aqui.')}`;
 }

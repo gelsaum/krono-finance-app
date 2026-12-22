@@ -3,7 +3,7 @@
 export function makePatch(state,baseline) {
   if(!baseline?.rows)return null;
   const {transactions,activity,...rest}=state;
-  const rows=transactions.filter(({created_by_name,record_rev,sync_status,...t})=>baseline.rows.get(t.id)!==JSON.stringify(t));
+  const rows=transactions.filter(({created_by_name,registered_via,record_rev,sync_status,...t})=>baseline.rows.get(t.id)!==JSON.stringify(t));
   if(rows.length>=transactions.length)return null;
   return {rest,rows,order:transactions.map(t=>t.id)};
 }

@@ -258,6 +258,11 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
             // generation owns the shared reminder feed.
             incomingState.notifications=current.state?.notifications||[];
           }
+          const supplied=new Map(incomingState.transactions.map(t=>[t.id,[t.created_by_name,t.registered_via]]));
+          const attribution=state=>state.transactions.filter(t=>{
+            const original=supplied.get(t.id);
+            return original && (original[0]!==t.created_by_name || original[1]!==t.registered_via);
+          }).map(({id,created_by_name,registered_via})=>({id,created_by_name,registered_via}));
           const incomingRevision = computeRevision(incomingState);
 
           if (current.exists && !force && baseRevision !== current.revision) {
@@ -266,15 +271,17 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
             const replay = structuredClone(incomingState);
             replay.activity = current.state.activity;
             const versions=new Map(current.state.transactions.map(t=>[t.id,t.record_rev]));
+            const origins=new Map(current.state.transactions.map(t=>[t.id,t.registered_via]));
             const authors = new Map(current.state.transactions.map(t=>[t.id,t.created_by_name]));
             for (const t of replay.transactions) {
+              if(origins.has(t.id))t.registered_via=origins.get(t.id);
               if(versions.has(t.id))t.record_rev=versions.get(t.id);
               if (authors.get(t.id)) t.created_by_name = authors.get(t.id);
               else delete t.created_by_name;
             }
             if (incomingRevision === current.revision || computeRevision(replay) === current.revision) {
               return { status: 200, payload: { ok: true, revision: current.revision,
-                activity: current.state.activity, unchanged: true } };
+                activity: current.state.activity, attribution:attribution(current.state), unchanged: true } };
             }
             return {
               status: 409,
@@ -296,11 +303,13 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
             incomingState.trash=current.state.trash.filter(x=>!incomingState.transactions.some(t=>t.id===x.tx.id));
           }
           const actor=req.kronoSpace?.actor || req.kronoActor || 'Acesso por chave';
-          const activity=recordChanges(current.state,incomingState,actor,randomUUID);
+          const device=typeof body.device==='string'?body.device.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,32):'';
+          const via=body.devicePreferences===true?(device?'App · '+device:'App'):'API';
+          const activity=recordChanges(current.state,incomingState,actor,randomUUID,via);
           const written = await writeStateFileAtomic(targetFile, incomingState);
           return {
             status: 200,
-            payload: { ok: true, revision: written.revision, activity }
+            payload: { ok: true, revision: written.revision, activity,attribution:attribution(incomingState) }
           };
         });
 

@@ -25,7 +25,7 @@ function fixedPaymentAccounts(state) {
 export function captureMergeBaseline(state) {
   return {
     preferences: JSON.stringify(forServer(state).settings),
-    rows: new Map(state.transactions.map(({created_by_name,record_rev,sync_status,...t})=>[t.id,JSON.stringify(t)])),
+    rows: new Map(state.transactions.map(({created_by_name,registered_via,record_rev,sync_status,...t})=>[t.id,JSON.stringify(t)])),
     coupled: JSON.stringify(comparableFields(state)),
     groups: JSON.stringify([state.institutionGroups || [], groupAssignments(state)]),
     fixedPaymentAccounts: fixedPaymentAccounts(state)

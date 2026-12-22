@@ -20,8 +20,8 @@ export function compareCopies(local,remote) {
   for (const tx of here.values()) {
     const other=there.get(tx.id);
     if (other) {
-      const {created_by_name:a,sync_status:b,...l}=tx;
-      const {created_by_name:c,sync_status:d,...r}=other;
+      const {created_by_name:a,registered_via:v1,record_rev:r1,sync_status:b,...l}=tx;
+      const {created_by_name:c,registered_via:v2,record_rev:r2,sync_status:d,...r}=other;
       if (different(l,r)) changed.push([tx,other]);
       continue;
     }
