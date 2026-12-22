@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { recordChanges } from '../js/utils/ledgerInsights.js';
 import path from 'node:path';
 import {changeDevice,pushKeys} from './push.js';
@@ -247,8 +248,18 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
           const incomingRevision = computeRevision(incomingState);
 
           if (current.exists && !force && baseRevision !== current.revision) {
-            if (incomingRevision === current.revision) {
-              return { status: 200, payload: { ok: true, revision: current.revision, unchanged: true } };
+            // A lost PUT response leaves the device without the server's audit fields.
+            // Compare a copy only. Never write a stale revision over newer changes.
+            const replay = structuredClone(incomingState);
+            replay.activity = current.state.activity;
+            const authors = new Map(current.state.transactions.map(t=>[t.id,t.created_by_name]));
+            for (const t of replay.transactions) {
+              if (authors.get(t.id)) t.created_by_name = authors.get(t.id);
+              else delete t.created_by_name;
+            }
+            if (incomingRevision === current.revision || computeRevision(replay) === current.revision) {
+              return { status: 200, payload: { ok: true, revision: current.revision,
+                activity: current.state.activity, unchanged: true } };
             }
             return {
               status: 409,
@@ -267,7 +278,7 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
             return {status:422,payload:{error:'Atualize o KRONO para preservar os bens cadastrados.'}};
           }
           const actor=req.kronoSpace?.actor || req.kronoActor || 'Acesso por chave';
-          const activity=recordChanges(current.state,incomingState,actor);
+          const activity=recordChanges(current.state,incomingState,actor,randomUUID);
           const written = await writeStateFileAtomic(targetFile, incomingState);
           return {
             status: 200,

@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {createSyncMiddleware} from '../mcp/syncServer.js';
+
+test('lost PUT response can be retried without duplicating the ledger or overriding another writer', async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'krono-retry-'));
+  const server=http.createServer(createSyncMiddleware({dataFile:path.join(dir,'test.json'),token:null}));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>{server.close();fs.rmSync(dir,{recursive:true,force:true});});
+  const url='http://127.0.0.1:'+server.address().port+'/api/krono/state';
+  const put=(state,baseRevision)=>fetch(url,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({state,baseRevision})});
+  const state={accounts:[{name:'Cash',id:'a',type:'CASH',default_currency:'PYG',balances:{PYG:100}}],transactions:[]};
+  const first=await (await put(state,null)).json();
+  assert.ok(first.revision);
+  state.accounts[0].balances.PYG-=10;
+  state.transactions.push({id:'t',tx_type:'EXPENSE',account_from_id:'a',asset_from:'PYG',amount_from:10,tx_date:'2026-12-21'});
+  const saved=await (await put(state,first.revision)).json();
+  assert.ok(saved.revision);
+  const retry=await (await put(state,first.revision)).json();
+  assert.equal(retry.unchanged,true);
+  assert.equal(retry.revision,saved.revision);
+  assert.equal(retry.activity.length,1);
+  const other=structuredClone(state);
+  other.transactions[0].note='Alterado';
+  assert.equal((await put(other,saved.revision)).status,200);
+  assert.equal((await put(state,first.revision)).status,409);
+  const disk=(await (await fetch(url)).json()).state;
+  assert.equal(disk.transactions.length,1);
+  assert.equal(disk.transactions[0].note,'Alterado');
+  assert.equal(disk.accounts[0].balances.PYG,90);
+});

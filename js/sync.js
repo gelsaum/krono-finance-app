@@ -84,25 +84,55 @@ export class LocalSyncClient {
         this.dirty = true;
         writeStorage(SYNC_DIRTY_STORAGE, '1');
         if (this.enabled) {
+          if (!this.problem) this.setStatus('syncing');
           this.schedulePush();
         }
       }
     });
 
+    this._retry = async () => {
+      if (this.app?.isLocked || this.retrying) return;
+      if (this.isSyncing) {
+        this.app?.showToast?.(this.problem || 'Conferindo o servidor…', 'info');
+        return;
+      }
+      this.retrying = true;
+      try {
+        if (!this.enabled) await this.init();
+        else if (this.dirty) await this.pushNow();
+        else await this.pullIfChanged();
+        this.app?.showToast?.(this.status === 'synced' && !this.dirty
+          ? 'Sincronização confirmada.' : this.problem || 'Sincronização em andamento.',
+          this.status === 'error' ? 'error' : 'info');
+      } finally { this.retrying = false; }
+    };
+    const pill = globalThis.document?.getElementById?.('sync-status-pill');
+    if (pill?.setAttribute) {
+      pill.setAttribute('role','button');
+      pill.tabIndex=0;
+      pill.style.cursor='pointer';
+      pill.onclick=this._retry;
+      pill.onkeydown=e=>{if (['Enter',' '].includes(e.key)) { e.preventDefault(); this._retry(); }};
+    }
     this.startListeners();
     this.init();
   }
 
-  setStatus(status) {
+  setStatus(status, reason = '') {
+    if (status === 'synced') this.problem = '';
+    if (status === 'error' || status === 'offline') {
+      this.problem = reason || (this.hasConflict ? '409 · Alterações diferentes nos aparelhos. Exporte um backup antes de continuar.'
+        : 'Sem confirmação do servidor. Verifique a conexão e toque para tentar novamente.');
+    }
     this.status = status;
     if (typeof document !== 'undefined') {
-      const pill = document.getElementById('sync-status-pill');
+      const pill = globalThis.document?.getElementById?.('sync-status-pill');
       if (pill) {
-        pill.classList.toggle('hide', !this.enabled && status === 'offline');
+        pill.classList.toggle('hide', !this.dirty && !this.enabled && status === 'offline');
         pill.classList.toggle('is-syncing', status === 'syncing');
-        pill.classList.toggle('is-error', status === 'error');
-        pill.textContent = status === 'syncing' ? 'Sync…' : status === 'error' ? 'Sync pendente' : 'Sync';
-        const parts = ['Sincronização local ativa'];
+        pill.classList.toggle('is-error', status === 'error' || (this.dirty && !this.enabled));
+        pill.textContent = status === 'syncing' ? 'Sync…' : status === 'error' || this.dirty ? 'Sync pendente' : 'Sync';
+        const parts = [this.problem || 'Toque para sincronizar'];
         if (this.lastSyncAt) {
           parts.push('Último sync: ' + new Date(this.lastSyncAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
         }
@@ -197,7 +227,7 @@ export class LocalSyncClient {
       }
       this.dailyBackupsCount = Number(health.dailyBackupsCount) || 0;
       this.lastDailyBackup = health.lastDailyBackup || null;
-      this.setStatus(this.status);
+      this.setStatus(this.status, this.problem);
     } catch (err) {
       console.warn('[krono-sync] Falha ao atualizar status de backup:', err?.message);
     }
@@ -311,7 +341,7 @@ export class LocalSyncClient {
       if (!res.ok) {
         console.warn('[krono-sync] Erro HTTP em GET /api/krono/state:', res.status);
         this.enabled = false;
-        this.setStatus(res.status >= 500 ? 'error' : 'offline');
+        this.setStatus('error', res.status + ' · Falha ao abrir os dados no servidor.');
         return;
       }
 
@@ -333,7 +363,7 @@ export class LocalSyncClient {
         if (!pushRes?.ok) {
           this.dirty = true;
           writeStorage(SYNC_DIRTY_STORAGE, '1');
-          this.setStatus('error');
+          if (this.status !== 'error') this.setStatus('error');
           return;
         }
       } else if (this.dirty) {
@@ -343,7 +373,7 @@ export class LocalSyncClient {
       } else if (data.state) {
         const applied = this.applyRemoteState(data.state, data.revision);
         if (!applied) {
-          this.setStatus('error');
+          this.setStatus('error', 'Falha ao abrir a cópia do servidor neste aparelho.');
           return;
         }
       } else if (data.revision) {
@@ -460,14 +490,23 @@ export class LocalSyncClient {
         this.setStatus('offline');
         return;
       }
-      if (res.status === 304) return;
+      if (res.status === 304) {
+        if (!this.dirty && this.lastSyncedRevision && this.status !== 'synced') {
+          this.lastSyncAt = new Date().toISOString();
+          this.setStatus('synced');
+        }
+        return;
+      }
       if (!res.ok) {
-        console.warn('[krono-sync] Falha HTTP ao buscar estado:', res.status);
-        this.setStatus('error');
+        this.setStatus('error', res.status + ' · Falha ao consultar o servidor.');
         return;
       }
       const data = await res.json();
       if (gen !== this.sessionGen) return;
+      if (!this.dirty && data?.exists && data.revision && data.revision === this.lastSyncedRevision) {
+        if (this.status !== 'synced') this.setStatus('synced');
+        return;
+      }
       if (data?.exists && data.state && data.revision !== this.lastSyncedRevision && !this.dirty) {
         const ok = this.applyRemoteState(data.state, data.revision);
         this.setStatus(ok ? 'synced' : 'error');
@@ -475,7 +514,7 @@ export class LocalSyncClient {
       }
     } catch (err) {
       if (gen === this.sessionGen) {
-        console.warn('[krono-sync] Erro ao verificar atualizações remotas:', err?.message);
+        this.setStatus('error', 'Falha de conexão ao consultar o servidor.');
       }
     } finally {
       this.isSyncing = false;
@@ -525,7 +564,7 @@ export class LocalSyncClient {
           this.schedulePush();
           return { ok: false, deferred: true };
         }
-        if (conflict?.currentState && conflict?.currentRevision && mergeAttempt < 2) {
+        if (this.mergeBaseline && conflict?.currentState && conflict?.currentRevision && mergeAttempt < 2) {
           const mergeRes = mergeConflictingStates(conflict.currentState, state, this.knownSyncedTxIds, this.mergeBaseline);
           if (mergeRes.ok && mergeRes.changed && this.applyRemoteState(mergeRes.merged, conflict.currentRevision)) {
             this.knownSyncedTxIds = new Set((conflict.currentState.transactions || []).map(t => t.id));
@@ -542,24 +581,27 @@ export class LocalSyncClient {
         }
         this.hasConflict = true;
         this.setStatus('error');
-        this.app?.showToast?.(
-          'Conflito de sincronização com o servidor. Exporte um backup ou recarregue.',
-          'error'
-        );
         return { ok: false, conflict: true };
       }
 
       if (!res.ok) {
         const errBody = await res.json().catch(() => null);
         console.warn('[krono-sync] Erro HTTP ao enviar estado:', res.status, errBody?.error);
-        this.setStatus('error');
+        const message = ({
+          400:'O servidor recusou o formato dos dados. Exporte um backup local.',
+          413:'Os dados excedem o limite de envio.',
+          422:'O servidor recusou a alteração. Confira se o app está atualizado.',
+          429:'Muitas solicitações. Aguarde um minuto.',
+          500:'O servidor não conseguiu salvar. Os dados continuam neste aparelho.'
+        })[res.status] || 'Falha ao enviar. Toque em Sync para tentar novamente.';
+        this.setStatus('error', res.status + ' · ' + message);
         return { ok: false, error: errBody?.error };
       }
 
       const data = await res.json();
       if (gen !== this.sessionGen) return { ok: false };
       if (!data?.revision) {
-        this.setStatus('error');
+        this.setStatus('error', 'O servidor não confirmou a gravação.');
         return { ok: false };
       }
 
@@ -622,6 +664,8 @@ export class LocalSyncClient {
     if (this.pushTimer) clearTimeout(this.pushTimer);
     if (this.pollTimer) clearInterval(this.pollTimer);
     if (this.unsubscribe) this.unsubscribe();
+    const pill = globalThis.document?.getElementById('sync-status-pill');
+    if (pill && pill.onclick === this._retry) pill.onclick = pill.onkeydown = null;
     if (typeof window !== 'undefined') {
       if (this._onFocus) window.removeEventListener('focus', this._onFocus);
       if (this._onOnline) window.removeEventListener('online', this._onOnline);

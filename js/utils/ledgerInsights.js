@@ -31,13 +31,13 @@ function snapshot(t) {
     category:t.category_id||null,asset:t.asset_id||null,person:t.responsible||null};
 }
 // Derive history from persisted versions under the same lock as the ledger write.
-export function recordChanges(previous,next,actor) {
+export function recordChanges(previous,next,actor,makeId = () => globalThis.crypto.randomUUID()) {
   const old=new Map((previous?.transactions||[]).map(t=>[t.id,t]));
   const events=[];
   const at=new Date().toISOString();
   function log(id,before,after) {
     if(events.length>=300) return;
-    events.push({id:crypto.randomUUID(),at,actor,transaction:id,before,after});
+    events.push({id:makeId(),at,actor,transaction:id,before,after});
   }
   for(const t of next.transactions) {
     const existing=old.get(t.id);

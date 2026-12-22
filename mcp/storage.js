@@ -1,5 +1,5 @@
 import { recordChanges } from '../js/utils/ledgerInsights.js';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -459,7 +459,7 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
             if (skipUnchanged && computeRevision(nextState) === computeRevision(JSON.parse(beforeJson))) {
               return result;
             }
-            recordChanges(JSON.parse(beforeJson),nextState,actor);
+            recordChanges(JSON.parse(beforeJson),nextState,actor,randomUUID);
             const written = await writeStateFileAtomic(resolvedDataFile, nextState);
             store.activity=nextState.activity;
             store.transactions=nextState.transactions;

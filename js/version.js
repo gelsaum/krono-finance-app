@@ -1,9 +1,15 @@
-export const APP_VERSION = '2.5.0';
+export const APP_VERSION = '2.5.1';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
   {
    version: APP_VERSION,
+   date: '2026-12-21',
+   title: 'Sincronização',
+   items: ['Toque no indicador Sync para conferir o envio ou tentar de novo.']
+  },
+  {
+   version: '2.5.0',
    date: '2026-12-21',
    title: 'Planejamento financeiro',
    items: ['Crie caixinhas no Saldo Livre, projete até 90 dias e revise categorias e bens antes de importar um extrato.']

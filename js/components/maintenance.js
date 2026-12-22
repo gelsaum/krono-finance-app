@@ -455,7 +455,10 @@ export class Maintenance {
     const tail=sync.vaultKey.slice(-6);
     keyMask.textContent=`Chave ativa: krono_••••${tail} (isolada neste servidor)`;
    }
-   if(sync?.enabled){
+   if(sync?.status==='error' || sync?.dirty || sync?.status==='syncing'){
+    syncEl.textContent=sync.problem || 'Aguardando confirmação do servidor…';
+    syncBtn.hidden=true;
+   }else if(sync?.enabled){
     const when=sync.lastSyncAt?new Date(sync.lastSyncAt).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'agora';
     const bkp=sync.lastDailyBackup?`Backup diário: ${sync.lastDailyBackup} (${sync.dailyBackupsCount} salvos)`:'Backup diário automático ativo';
     syncEl.textContent=isMulti
