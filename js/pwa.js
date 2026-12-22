@@ -1,8 +1,8 @@
 import { APP_VERSION } from './version.js';
-import { t } from './utils/i18n.js';
+import { t, tr } from './utils/i18n.js';
 let installPrompt = null;
 let registration = null;
-let applyingUpdate = false;
+let applyingUpdate = false, manual = false;
 const INSTALL_DISMISSED_KEY = 'krono_install_dismissed';
 const button = () => document.getElementById('install-app-btn');
 const status = () => document.getElementById('install-app-status');
@@ -97,7 +97,7 @@ function renderUpdate(message=null){
   apply.onclick=()=>{if(!registration?.waiting)return;const sync=window.app?.localSync;
     if(sync?.isSyncing){info.textContent='Aguarde a sincronização terminar e tente de novo.';return;}
     const note=sync?.dirty?'Há alterações pendentes. Antes de atualizar, exporte um backup completo. Continuar com a atualização?':'Atualizar o KRONO agora? Salve os formulários abertos e feche outras janelas do app antes de continuar.';
-    if(!confirm(note))return;applyingUpdate=true;apply.disabled=true;registration.waiting.postMessage({type:'ACTIVATE_UPDATE'});};
+    if(!confirm(note)||!registration.waiting)return;manual=true;applyingUpdate=true;apply.disabled=true;registration.waiting.postMessage({type:'ACTIVATE_UPDATE'});};
 }
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;renderInstall();openInstallOverlay(false);});
 window.addEventListener('appinstalled',()=>{installPrompt=null;closeInstallOverlay(false);renderInstall();});
@@ -112,10 +112,90 @@ document.addEventListener('DOMContentLoaded',()=>{
   document.getElementById('install-overlay-dismiss')?.addEventListener('click',()=>closeInstallOverlay(true));
   setTimeout(()=>{if(!installed()&&(isMobileDevice()||new URLSearchParams(window.location.search).get('installPrompt')==='1'))openInstallOverlay(false);},1200);
   if(import.meta.env.PROD&&window.isSecureContext&&'serviceWorker' in navigator){
-    navigator.serviceWorker.addEventListener('controllerchange',()=>{if(applyingUpdate){document.activeElement?.blur?.();document.getElementById('modal-backdrop')?.classList.remove('active');window.scrollTo(0,0);window.location.reload();}});
-    navigator.serviceWorker.register(new URL('sw.js',document.baseURI).href,{updateViaCache:'none'}).then(value=>{
-      registration=value;renderUpdate();
-      registration.addEventListener('updatefound',()=>{const worker=registration.installing;worker?.addEventListener('statechange',()=>{if(worker.state==='installed')renderUpdate()})});
-    }).catch(error=>{renderUpdate('Não foi possível preparar atualizações offline.');console.warn('Não foi possível preparar o modo offline.',error)});
+    watchUpdates();
   }
 });
+
+// Only an already controlled page needs a refresh. A first installation
+// also fires controllerchange when the worker claims its clients.
+function watchUpdates(){
+  const sw=navigator.serviceWorker;
+  let controller=sw.controller;
+  let changed=false,reloading=false,announced=false;
+  let timer,ready=false,initializing=false,checking=false,lastCheck=0,lastInput=0;
+  const later=(delay=1200)=>{
+    clearTimeout(timer);
+    timer=setTimeout(consider,delay);
+  };
+  function consider(){
+    if(reloading||document.hidden||(!changed&&!registration?.waiting))return;
+    const app=window.app,sync=app?.localSync,pad=app?.fastPad;
+    if(!sync||!pad)return later();
+    if(!ready){
+      if(!initializing){
+        initializing=true;
+        sync.ready.then(()=>{ready=true;consider();}).catch(()=>{initializing=false;});
+      }
+      return;
+    }
+    const editing=document.querySelector('dialog[open],#modal-backdrop.active,input:focus,textarea:focus,select:focus,[contenteditable=true]:focus')||
+      pad.txType==='SWAP'||pad.rawAmountStr!=='0'||pad.noteText||pad.links?.asset_id||pad.links?.responsible||
+      document.getElementById('ai-nlp-input')?.value;
+    if(sync.isSyncing||sync.isApplyingRemote||sync.dirty||sync.hasConflict||editing||Date.now()-lastInput<1800){
+      if(!announced&&!app.isLocked){
+        announced=true;
+        app.showToast(tr('Atualização pronta. Vamos aplicá-la após concluir a edição e a sincronização.','Actualización lista. Se aplicará al terminar la edición y la sincronización.','Update ready. It will apply after editing and syncing finish.'),'info');
+      }
+      return later(2000);
+    }
+    if(changed)return reload();
+    if(!applyingUpdate&&registration.waiting?.state==='installed'){
+      applyingUpdate=true;
+      registration.waiting.postMessage({type:'ACTIVATE_UPDATE'});
+    }
+  }
+  function reload(){
+    if(reloading)return;
+    reloading=true;
+    clearTimeout(timer);
+    window.location.reload();
+  }
+  function observe(worker){
+    if(!worker)return;
+    worker.addEventListener('statechange',()=>{
+      if(worker.state==='installed'){renderUpdate();later(50);}
+      if(worker.state==='redundant'){applyingUpdate=false;manual=false;later();}
+    });
+  }
+  async function check(force=false){
+    if(document.hidden)return;
+    consider();
+    if(!registration||checking||registration.installing||registration.waiting||!navigator.onLine||
+      (!force&&Date.now()-lastCheck<15000))return;
+    checking=true;
+    lastCheck=Date.now();
+    try{await registration.update();}
+    catch{lastCheck=0;}
+    finally{checking=false;renderUpdate();consider();}
+  }
+  for(const event of ['pointerdown','keydown','input'])document.addEventListener(event,()=>{lastInput=Date.now();},{capture:true,passive:true});
+  sw.addEventListener('controllerchange',()=>{
+    const previous=controller;
+    controller=sw.controller;
+    if(!previous||!controller||previous===controller)return;
+    changed=true;
+    if(manual)return reload();
+    consider();
+  });
+  sw.register(new URL('sw.js',document.baseURI).href,{updateViaCache:'none'}).then(value=>{
+    registration=value;
+    registration.addEventListener('updatefound',()=>observe(registration.installing));
+    observe(registration.installing);
+    renderUpdate();
+    document.addEventListener('visibilitychange',()=>check());
+    window.addEventListener('pageshow',()=>check());
+    window.addEventListener('online',()=>check(true));
+    window.addEventListener('focus',()=>check());
+    check(true);
+  }).catch(error=>{renderUpdate('Não foi possível preparar atualizações offline.');console.warn('Não foi possível preparar o modo offline.',error)});
+}

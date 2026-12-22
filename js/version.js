@@ -1,8 +1,9 @@
-export const APP_VERSION = '2.8.4';
+export const APP_VERSION = '2.8.5';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
-  { version: APP_VERSION, date:'2026-12-22', title:'Primeiros passos', items:['Configure sua conta, escolha categorias e confira o primeiro lançamento. Abra o menu para encontrar cadastros e bens.'] },
+  { version: APP_VERSION, date:'2026-12-22', title:'Atualização automática', items:['O KRONO busca atualizações ao abrir e retomar o app. Edições e sincronizações pendentes adiam a recarga.'] },
+  { version: '2.8.4', date:'2026-12-22', title:'Primeiros passos', items:['Configure sua conta, escolha categorias e confira o primeiro lançamento. Abra o menu para encontrar cadastros e bens.'] },
   { version: '2.8.3', date:'2026-12-22', title:'Integrações e IA', items:['Crie acessos MCP por espaço. Use apelidos, revise pedidos e registre vários lançamentos de uma vez.'] },
   {
    version: '2.8.1', date: '2026-12-22', title:'Autoria no Extrato', items:['Veja o autor e a origem do lançamento. Em Configurações, escolha um nome para este aparelho.']
@@ -247,7 +248,8 @@ const RELEASE_NOTES_BY_LANG = {
   }
  ],
  es: [
-  { version: APP_VERSION, date:'2026-12-22', title:'Primeros pasos', items:['Configura tu cuenta y revisa tu primer movimiento. Accede a bienes y favoritos desde el menú.'] },
+  { version: APP_VERSION, date:'2026-12-22', title:'Actualización automática', items:['KRONO busca actualizaciones al abrir y al volver a la aplicación. Espera a que termines de editar y sincronizar.'] },
+  { version: '2.8.4', date:'2026-12-22', title:'Primeros pasos', items:['Configura tu cuenta y revisa tu primer movimiento. Accede a bienes y favoritos desde el menú.'] },
   { version: '2.8.3', date:'2026-12-22', title:'Integraciones e IA', items:['Crea enlaces por espacio, usa alias y aprueba operaciones en lote.'] },
   {
    version: '2.8.1', date: '2026-12-22', title:'Autor en el historial', items:['Consulta el autor y el origen de cada registro.']
@@ -481,7 +483,8 @@ const RELEASE_NOTES_BY_LANG = {
   }
  ],
  en: [
-  { version: APP_VERSION, date:'2026-12-22', title:'First steps', items:['Set up an account and review your first entry. Find assets and favorites in the new menu.'] },
+  { version: APP_VERSION, date:'2026-12-22', title:'Automatic updates', items:['KRONO checks for updates on launch and resume. Pending edits and sync delay the reload.'] },
+  { version: '2.8.4', date:'2026-12-22', title:'First steps', items:['Set up an account and review your first entry. Find assets and favorites in the new menu.'] },
   { version: '2.8.3', date:'2026-12-22', title:'AI integrations', items:['Connect spaces, use aliases and review batch entries.'] },
   {
    version: '2.8.1', date: '2026-12-22', title:'Transaction authors', items:['See who recorded each entry and where it came from.']
