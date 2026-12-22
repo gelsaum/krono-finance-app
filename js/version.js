@@ -1,8 +1,9 @@
-export const APP_VERSION = '2.8.5';
+export const APP_VERSION = '2.8.6';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
-  { version: APP_VERSION, date:'2026-12-22', title:'Atualização automática', items:['O KRONO busca atualizações ao abrir e retomar o app. Edições e sincronizações pendentes adiam a recarga.'] },
+  { version: APP_VERSION, date:'2026-12-22', title:'Início e sincronização', items:['Organize os blocos do Início, veja vencimentos, recebimentos por moeda e autoria. Confira pendências e acesse cópias de recuperação.'] },
+  { version: '2.8.5', date:'2026-12-22', title:'Atualização automática', items:['O KRONO busca atualizações ao abrir e retomar o app. Edições e sincronizações pendentes adiam a recarga.'] },
   { version: '2.8.4', date:'2026-12-22', title:'Primeiros passos', items:['Configure sua conta, escolha categorias e confira o primeiro lançamento. Abra o menu para encontrar cadastros e bens.'] },
   { version: '2.8.3', date:'2026-12-22', title:'Integrações e IA', items:['Crie acessos MCP por espaço. Use apelidos, revise pedidos e registre vários lançamentos de uma vez.'] },
   {
@@ -248,7 +249,8 @@ const RELEASE_NOTES_BY_LANG = {
   }
  ],
  es: [
-  { version: APP_VERSION, date:'2026-12-22', title:'Actualización automática', items:['KRONO busca actualizaciones al abrir y al volver a la aplicación. Espera a que termines de editar y sincronizar.'] },
+  { version: APP_VERSION, date:'2026-12-22', title:'Inicio y sincronización', items:['Organiza el inicio y revisa vencimientos, cobros por moneda, sincronización y copias de seguridad.'] },
+  { version: '2.8.5', date:'2026-12-22', title:'Actualización automática', items:['KRONO busca actualizaciones al abrir y al volver a la aplicación. Espera a que termines de editar y sincronizar.'] },
   { version: '2.8.4', date:'2026-12-22', title:'Primeros pasos', items:['Configura tu cuenta y revisa tu primer movimiento. Accede a bienes y favoritos desde el menú.'] },
   { version: '2.8.3', date:'2026-12-22', title:'Integraciones e IA', items:['Crea enlaces por espacio, usa alias y aprueba operaciones en lote.'] },
   {
@@ -483,7 +485,8 @@ const RELEASE_NOTES_BY_LANG = {
   }
  ],
  en: [
-  { version: APP_VERSION, date:'2026-12-22', title:'Automatic updates', items:['KRONO checks for updates on launch and resume. Pending edits and sync delay the reload.'] },
+  { version: APP_VERSION, date:'2026-12-22', title:'Home and sync', items:['Arrange Home sections and check bills, receivables by currency, sync status and backups.'] },
+  { version: '2.8.5', date:'2026-12-22', title:'Automatic updates', items:['KRONO checks for updates on launch and resume. Pending edits and sync delay the reload.'] },
   { version: '2.8.4', date:'2026-12-22', title:'First steps', items:['Set up an account and review your first entry. Find assets and favorites in the new menu.'] },
   { version: '2.8.3', date:'2026-12-22', title:'AI integrations', items:['Connect spaces, use aliases and review batch entries.'] },
   {

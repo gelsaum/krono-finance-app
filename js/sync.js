@@ -74,6 +74,8 @@ export class LocalSyncClient {
     this.isApplyingRemote = false;
     this.isSyncing = false;
     this.pushTimer = null;
+    this.nextRetry=0;
+    this.failures=0;
     this.pollTimer = null;
     this.listenersBound = false;
     this._onOnline = null;
@@ -112,8 +114,9 @@ export class LocalSyncClient {
       }
       this.retrying = true;
       try {
+        this.nextRetry=0;
         if (!this.enabled) await this.init();
-        else if (this.dirty) await this.pushNow();
+        else if (this.dirty && !this.hasConflict) await this.pushNow();
         else await this.pullIfChanged();
         if (this.hasConflict && this.enabled) {
           await this.reviewConflict();
@@ -198,6 +201,11 @@ export class LocalSyncClient {
     if (status === 'error' || status === 'offline') {
       this.problem = reason || (this.hasConflict ? '409 · Toque em Sync pendente para comparar as cópias.'
         : 'Sem confirmação do servidor. Verifique a conexão e toque para tentar novamente.');
+    }
+    if(status==='synced'){this.failures=0;this.nextRetry=0;}
+    if(status==='error'&&!this.hasConflict){
+      this.failures=Math.min(5,this.failures+1);
+      this.nextRetry=Date.now()+(reason.startsWith('429')?60000:Math.min(60000,5000*2**(this.failures-1)));
     }
     this.status = status;
     if (typeof document !== 'undefined') {
@@ -415,6 +423,7 @@ export class LocalSyncClient {
       }
 
       const res = await fetch(this.endpoint, {
+        signal:globalThis.AbortSignal?.timeout?.(30000),
         cache: 'no-store',
         headers: this.getAuthHeaders()
       });
@@ -478,7 +487,7 @@ export class LocalSyncClient {
     if (!this.pollTimer) {
       this.pollTimer = setInterval(() => {
         if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-        if (!this.enabled) return;
+        if (!this.enabled||this.isSyncing||Date.now()<this.nextRetry||globalThis.navigator?.onLine===false) return;
         if (this.dirty && !this.hasConflict) {
           this.pushNow();
         } else if (!this.dirty) {
@@ -497,12 +506,13 @@ export class LocalSyncClient {
         }
         return;
       }
+      if(Date.now()<this.nextRetry)return;
       if (this.dirty && !this.hasConflict) this.pushNow();
       else if (!this.dirty) this.pullIfChanged();
     };
 
     this._onFocus = onReconnectOrFocus;
-    this._onOnline = onReconnectOrFocus;
+    this._onOnline = () => {this.nextRetry=0;onReconnectOrFocus();};
     this._onVisibility = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         onReconnectOrFocus();
@@ -524,11 +534,11 @@ export class LocalSyncClient {
     if (this.pushTimer) clearTimeout(this.pushTimer);
     this.pushTimer = setTimeout(() => {
       this.pushTimer = null;
-      this.pushNow();
+      if(this.dirty&&!this.hasConflict&&Date.now()>=this.nextRetry)this.pushNow();
     }, this.pushDebounceMs);
   }
 
-  applyRemoteState(state, revision) {
+  applyRemoteState(state, revision, pendingMerge=false) {
     if (this.app?.isLocked) return false;
     this.isApplyingRemote = true;
     try {
@@ -542,11 +552,11 @@ export class LocalSyncClient {
         this.knownSyncedTxIds = new Set((state.transactions || []).map(t => t.id));
         this.mergeBaseline = captureMergeBaseline(state);
         this.lastSyncedRevision = revision || null;
-        this.lastSyncAt = new Date().toISOString();
-        this.dirty = false;
+        if(!pendingMerge)this.lastSyncAt = new Date().toISOString();
+        this.dirty = pendingMerge;
         this.hasConflict = false;
-        writeStorage(SYNC_DIRTY_STORAGE, null);
         writeStorage(SYNC_REV_STORAGE, revision || null);
+        writeStorage(SYNC_DIRTY_STORAGE, pendingMerge?'1':null);
       } else {
         console.warn('[krono-sync] Falha ao importar estado remoto para o navegador.');
       }
@@ -565,7 +575,8 @@ export class LocalSyncClient {
       if (this.lastSyncedRevision) {
         headers['If-None-Match'] = `"${this.lastSyncedRevision}"`;
       }
-      const res = await fetch(this.endpoint, { cache: 'no-store', headers });
+      const res = await fetch(this.endpoint, {
+        signal:globalThis.AbortSignal?.timeout?.(30000), cache: 'no-store', headers });
       if (gen !== this.sessionGen) return;
       if (activeSpace && [401,403].includes(res.status)) { this.enabled=false; switchSpace(); return {ok:false}; }
       if (res.status === 401) {
@@ -626,6 +637,7 @@ export class LocalSyncClient {
       };
       const patch=!force&&this.lastSyncedRevision&&mergeAttempt===0?makePatch(state,this.mergeBaseline):null;
       const res = await fetch(this.endpoint, {
+        signal:globalThis.AbortSignal?.timeout?.(30000),
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...this.getAuthHeaders() },
         body: JSON.stringify({
@@ -671,11 +683,18 @@ export class LocalSyncClient {
         }
         if (!this.hasConflict && this.mergeBaseline && conflict?.currentState && conflict?.currentRevision && mergeAttempt < 2) {
           const mergeRes = mergeConflictingStates(conflict.currentState, state, this.knownSyncedTxIds, this.mergeBaseline);
-          if (mergeRes.ok && mergeRes.changed && this.applyRemoteState(mergeRes.merged, conflict.currentRevision)) {
+          if(mergeRes.ok&&mergeRes.changed){
+            try{store.createLocalBackup('Antes de combinar aparelhos');}
+            catch{
+              this.hasConflict=true;
+              this.setStatus('error','Falha ao criar a cópia preventiva. Confira o espaço do aparelho.');
+              return {ok:false,conflict:true};
+            }
+            if(!this.applyRemoteState(mergeRes.merged,conflict.currentRevision,true)){
+              this.hasConflict=true;this.setStatus('error');return {ok:false,conflict:true};
+            }
             this.knownSyncedTxIds = new Set((conflict.currentState.transactions || []).map(t => t.id));
             this.mergeBaseline = captureMergeBaseline(conflict.currentState);
-            this.dirty = true;
-            writeStorage(SYNC_DIRTY_STORAGE, '1');
             this.isSyncing = false;
             const retry = await this.pushNow({ force: false, mergeAttempt: mergeAttempt + 1 });
             if (retry?.ok) {
@@ -705,7 +724,7 @@ export class LocalSyncClient {
 
       const data = await res.json();
       if (gen !== this.sessionGen) return { ok: false };
-      if (!data?.revision) {
+      if (!data?.ok || !data.revision) {
         this.setStatus('error', 'O servidor não confirmou a gravação.');
         return { ok: false };
       }

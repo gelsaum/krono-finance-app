@@ -52,6 +52,8 @@ export function reviewCopies(local, remote, resolve) {
   ok.onchange=update;
   add(root,'strong','Celular · '+local.transactions.length+(local.transactions.length===1?' lançamento':' lançamentos'));
   add(root,'p','Servidor · '+remote.transactions.length+(remote.transactions.length===1?' lançamento':' lançamentos'));
+  add(root,'p',report.additions.length+' só no celular · '+report.remoteOnly.length+' só no servidor · '+report.changed.length+' alterados');
+  if(!report.additions.length&&!report.remoteOnly.length&&!report.changed.length)add(root,'p','Os lançamentos conferem. Confira os demais cadastros antes de escolher.');
   if(report.sections.length) add(root,'small','Diferenças em '+report.sections.join(', ')+'.');
   const differences=[...new Set([...local.accounts,...remote.accounts].map(a=>a.id))].filter(id=>{
     const a=local.accounts.find(x=>x.id===id),b=remote.accounts.find(x=>x.id===id);

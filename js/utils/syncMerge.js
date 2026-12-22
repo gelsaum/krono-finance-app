@@ -24,6 +24,12 @@ function fixedPaymentAccounts(state) {
 
 export function captureMergeBaseline(state) {
   return {
+    // Metadata edited concurrently needs review. Balance movements are handled by transaction deltas.
+    catalog: JSON.stringify([
+      state.accounts.map(({balances,invoice_amount,institution_group_id,...a})=>a),
+      state.categories||[],(state.customCurrencies||[]).map(({priceUsd,...c})=>c),
+      (state.fixedExpenses||[]).map(({payment_account_id,...f})=>f)
+    ]),
     preferences: JSON.stringify(forServer(state).settings),
     rows: new Map(state.transactions.map(({created_by_name,registered_via,record_rev,sync_status,...t})=>[t.id,JSON.stringify(t)])),
     coupled: JSON.stringify(comparableFields(state)),
@@ -90,6 +96,11 @@ export function mergeConflictingStates(remoteState, localState, knownSyncedTxIds
   const merged = structuredClone(remoteState);
   const remote = captureMergeBaseline(remoteState);
   const local = captureMergeBaseline(localState);
+  if(baseline?.catalog && local.catalog!==remote.catalog)return {ok:false,reason:'catalog_changed'};
+  for(const [id,value] of local.rows){
+    if(!knownSyncedTxIds.has(id)&&remote.rows.has(id)&&remote.rows.get(id)!==value)
+      return {ok:false,reason:'concurrent_edits'};
+  }
   const takeLocal = {};
   for (const section of ['coupled', 'groups', 'preferences']) {
     if (local[section] === remote[section] || local[section] === baseline?.[section]) continue;
