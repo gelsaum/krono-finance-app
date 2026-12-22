@@ -55,6 +55,16 @@ function errorResult(err) {
 }
 
 function registerJsonTool(server, runtime, { name, title, description, inputSchema, annotations, mode = 'read', handler }) {
+  if(runtime.invoke){
+    const write=mode!=='read';
+    if(!runtime.allowed(name,write))return;
+    inputSchema={...inputSchema,space:z.string().min(1).optional().describe('Nome ou ID do espaço. Se omitido, usa o padrão. Confirme ambiguidades.')};
+    if(write){
+      inputSchema.operation_id=z.string().min(8).max(100).optional().describe('Obrigatório para gravar. Gere um UUID por pedido e reutilize ao repetir ou após aprovação.');
+      inputSchema.preview=z.boolean().optional().describe('Simular sem gravar. Mostre a prévia ao usuário antes de confirmar.');
+      description+=' Se awaiting_approval, aguarde aprovação no app. Nunca gere outro ID para repetir o pedido.';
+    }
+  }
   server.registerTool(
     name,
     {
@@ -66,10 +76,12 @@ function registerJsonTool(server, runtime, { name, title, description, inputSche
     async (args = {}) => {
       try {
         const resolvedMode = typeof mode === 'function' ? mode(args) : mode;
+        if(runtime.invoke)return jsonResult(await runtime.invoke(name,title,args,resolvedMode==='write',handler));
         const exec = resolvedMode === 'write' ? runtime.write : runtime.read;
         const result = await exec(ctx => handler(ctx, args),{actor:'MCP',via:'MCP'});
         return jsonResult(result);
       } catch (err) {
+        if(runtime.invoke&&(!err.message||err.message.includes('/')||err.code))return errorResult('Não foi possível concluir a operação. Verifique os dados no KRONO.');
         return errorResult(err);
       }
     }
@@ -89,6 +101,37 @@ export function createKronoMcpServer(runtime) {
     version: APP_VERSION
   });
 
+  const entryFields={
+      tx_type: z.enum(['EXPENSE', 'INCOME', 'SWAP']).describe('Tipo do lançamento.'),
+      account_from_id: z.string().optional().describe('Conta de origem (obrigatória em EXPENSE e SWAP).'),
+      account_to_id: z.string().optional().describe('Conta de destino (obrigatória em INCOME e SWAP).'),
+      asset_from: z.string().optional().describe('Moeda/ativo de origem (padrão: moeda da conta).'),
+      amount_from: z.number().positive().optional().describe('Valor de saída (obrigatório em EXPENSE e SWAP).'),
+      asset_to: z.string().optional().describe('Moeda/ativo de destino (padrão: moeda da conta).'),
+      amount_to: z.number().positive().optional().describe('Valor de entrada (obrigatório em INCOME; em SWAP é convertido se omitido).'),
+      fee_amount: z.number().min(0).optional().describe('Tarifa adicional em SWAP na moeda de origem.'),
+      asset_id: z.string().optional().describe('ID de um bem cadastrado'),
+      category_id: z.string().optional().describe('ID da categoria.'),
+      tags: z.array(z.string()).optional().describe('Tags (ex: ["#almoço", "#trabalho"]).'),
+      note: z.string().optional().describe('Descrição/nota do lançamento.'),
+      tx_date: z.string().optional().describe('Data ISO-8601 (padrão: agora).')
+    };
+  if(runtime.invoke){
+    registerJsonTool(server,runtime,{name:'krono_list_spaces',title:'Espaços autorizados',
+      description:'Veja espaços e padrão da conexão. Não adivinhe o espaço em caso de dúvida.',inputSchema:{},annotations:READ_ONLY});
+    registerJsonTool(server,runtime,{name:'krono_catalog',title:'Contas, categorias, pessoas, bens e apelidos',
+      description:'Consulte os IDs e apelidos disponíveis. Use o apelido ou ID no campo correspondente.',inputSchema:{},annotations:READ_ONLY});
+    registerJsonTool(server,runtime,{name:'krono_undo_last',title:'Desfazer último lançamento da integração',
+      description:'Estorna o último lançamento ou lote simples da conexão após revisão no app.',mode:'write',inputSchema:{},annotations:MUTATE_DESTRUCTIVE,
+      handler:ctx=>{
+        const ids=ctx.last?.created||[];
+        if(!ids.length)throw Error('Não há lançamento recente desta conexão.');
+        const rows=ids.map(id=>ctx.store.transactions.find(t=>t.id===id));
+        if(rows.some(t=>!t||t.record_rev!==1||t.subscription_id||t.payable_id||t.receivable_id||t.installment_group||t.fixed_expense_id||t.card_payment_period||t.adjustment))
+          throw Error('Lançamento alterado ou vinculado. Revise no extrato.');
+        return ids.map(id=>deleteTransaction(ctx,{id}));
+      }});
+  }
   // 1. Read-only query tools
   registerJsonTool(server, runtime, {
     name: 'krono_get_summary',
@@ -207,21 +250,7 @@ export function createKronoMcpServer(runtime) {
     title: 'Registrar Transação',
     description: 'Cria um lançamento EXPENSE, INCOME ou SWAP, atualizando saldos das contas e salvando snapshot cambial.',
     mode: 'write',
-    inputSchema: {
-      tx_type: z.enum(['EXPENSE', 'INCOME', 'SWAP']).describe('Tipo do lançamento.'),
-      account_from_id: z.string().optional().describe('Conta de origem (obrigatória em EXPENSE e SWAP).'),
-      account_to_id: z.string().optional().describe('Conta de destino (obrigatória em INCOME e SWAP).'),
-      asset_from: z.string().optional().describe('Moeda/ativo de origem (padrão: moeda da conta).'),
-      amount_from: z.number().positive().optional().describe('Valor de saída (obrigatório em EXPENSE e SWAP).'),
-      asset_to: z.string().optional().describe('Moeda/ativo de destino (padrão: moeda da conta).'),
-      amount_to: z.number().positive().optional().describe('Valor de entrada (obrigatório em INCOME; em SWAP é convertido se omitido).'),
-      fee_amount: z.number().min(0).optional().describe('Tarifa adicional em SWAP na moeda de origem.'),
-      asset_id: z.string().optional().describe('ID de um bem cadastrado'),
-      category_id: z.string().optional().describe('ID da categoria.'),
-      tags: z.array(z.string()).optional().describe('Tags (ex: ["#almoço", "#trabalho"]).'),
-      note: z.string().optional().describe('Descrição/nota do lançamento.'),
-      tx_date: z.string().optional().describe('Data ISO-8601 (padrão: agora).')
-    },
+    inputSchema: entryFields,
     annotations: MUTATE_ADD,
     handler: (ctx, args) => addTransaction(ctx, args)
   });
@@ -670,6 +699,22 @@ export function createKronoMcpServer(runtime) {
     handler: (ctx, args) => receiveReceivable(ctx, args)
   });
 
+  if(runtime.invoke){
+    registerJsonTool(server,runtime,{name:'krono_add_batch',title:'Registrar lote de lançamentos',
+      description:'De 1 a 20 lançamentos em um espaço. Falha integralmente se algum item for inválido. Use preview antes de gravar.',
+      mode:'write',inputSchema:{entries:z.array(z.object(entryFields)).min(1).max(20)},annotations:MUTATE_ADD,
+      handler:(ctx,args)=>args.entries.map(item=>addTransaction(ctx,item))});
+    registerJsonTool(server,runtime,{name:'krono_suggest_category',title:'Sugerir categoria pelo histórico',
+      description:'Sugere a categoria mais frequente para notas contendo o texto, sem registrar despesas.',
+      inputSchema:{text:z.string().trim().min(2)},annotations:READ_ONLY,handler:({store},{text})=>{
+        const counts=new Map();
+        for(const t of store.transactions)if(t.category_id&&String(t.note||'').toLowerCase().includes(text.toLowerCase()))
+          counts.set(t.category_id,(counts.get(t.category_id)||0)+1);
+        return store.categories.filter(c=>counts.has(c.id)).map(c=>({id:c.id,name:c.name,count:counts.get(c.id)}))
+          .sort((a,b)=>b.count-a.count).slice(0,3);
+      }});
+    return server;
+  }
   // 3. Resources
   const resources = [
     {

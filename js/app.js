@@ -1,3 +1,4 @@
+import {bindIntegrations} from './components/integrations.js';
 import { bindInsights } from './components/insights.js';
 import { bindSpaces, prepareSpace } from './components/spacesView.js';
 import { ledgerStorage as localStorage, activeSpace } from './storage/space.js';
@@ -52,6 +53,7 @@ class App {
     this.planner = new Planner(this);
     this.home = new Home(this);
     bindDeviceName(this);
+    bindIntegrations(this);
 
     // 3. Bind Global Navigation, Top Bar, Language Switcher & Lock Screen
     this.bindViewportLock();

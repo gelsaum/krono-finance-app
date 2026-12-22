@@ -1,3 +1,4 @@
+import {manageConnections} from './integrations.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -50,6 +51,12 @@ export function createSpaces({dir,resolver,readUsers,sendJson}) {
       requireThat(user && user.sub===session?.sub,'Entre com o Google em Configurações.',401);
       const sub=user.sub;
       const route=req.url.split('?')[0];
+      if(route==='/api/auth/integrations'){
+        const input=await parse(req);
+        requireThat(input?.action,'Pedido inválido.',400);
+        res.setHeader('Cache-Control','no-store');
+        return sendJson(res,200,await manageConnections(input,sub,resolver));
+      }
       if (route!=='/api/auth/spaces') {
         const id=req.headers['x-krono-space'];
         requireThat(['/api/krono/health','/api/krono/state','/api/krono/backups'].includes(route));
@@ -125,6 +132,7 @@ export function createSpaces({dir,resolver,readUsers,sendJson}) {
       });
       sendJson(res,200,result);
     } catch(error){
+      if(!res.headersSent&&[400,401,403,409].includes(error.statusCode))return sendJson(res,error.statusCode,{error:error.message});
       if(!res.headersSent)sendJson(res,error.spaceStatus||500,{error:error.spaceStatus?error.message:'Falha ao acessar os espaços.'});
     }
   };

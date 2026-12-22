@@ -1,9 +1,10 @@
-export const APP_VERSION = '2.8.1';
+export const APP_VERSION = '2.8.3';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
+  { version: APP_VERSION, date:'2026-12-22', title:'Integrações e IA', items:['Crie acessos MCP por espaço. Use apelidos, revise pedidos e registre vários lançamentos de uma vez.'] },
   {
-   version: APP_VERSION, date: '2026-12-22', title:'Autoria no Extrato', items:['Veja o autor e a origem do lançamento. Em Configurações, escolha um nome para este aparelho.']
+   version: '2.8.1', date: '2026-12-22', title:'Autoria no Extrato', items:['Veja o autor e a origem do lançamento. Em Configurações, escolha um nome para este aparelho.']
   },
   {
    version: '2.8.0', date: '2026-12-22', title:'Início personalizado', items:['Escolha sua tela inicial e atalhos. Recupere lançamentos na lixeira por 30 dias e gerencie as sessões do Google.']
@@ -245,8 +246,9 @@ const RELEASE_NOTES_BY_LANG = {
   }
  ],
  es: [
+  { version: APP_VERSION, date:'2026-12-22', title:'Integraciones e IA', items:['Crea enlaces por espacio, usa alias y aprueba operaciones en lote.'] },
   {
-   version: APP_VERSION, date: '2026-12-22', title:'Autor en el historial', items:['Consulta el autor y el origen de cada registro.']
+   version: '2.8.1', date: '2026-12-22', title:'Autor en el historial', items:['Consulta el autor y el origen de cada registro.']
   },
   {
    version: '2.8.0', date: '2026-12-22', title:'Inicio personalizado', items:['Elige tu pantalla inicial y accesos directos. Recupera movimientos por 30 días y administra sesiones de Google.']
@@ -477,8 +479,9 @@ const RELEASE_NOTES_BY_LANG = {
   }
  ],
  en: [
+  { version: APP_VERSION, date:'2026-12-22', title:'AI integrations', items:['Connect spaces, use aliases and review batch entries.'] },
   {
-   version: APP_VERSION, date: '2026-12-22', title:'Transaction authors', items:['See who recorded each entry and where it came from.']
+   version: '2.8.1', date: '2026-12-22', title:'Transaction authors', items:['See who recorded each entry and where it came from.']
   },
   {
    version: '2.8.0', date: '2026-12-22', title:'Personalized home', items:['Choose shortcuts and a starting screen, recover deleted entries for 30 days and manage Google sessions.']

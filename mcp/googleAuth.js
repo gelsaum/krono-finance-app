@@ -171,7 +171,7 @@ export function createGoogleAuthMiddleware({ vaultsDir, resolver, fetchImpl = gl
     const url = new URL(rawUrl, 'http://localhost');
     const pathname = url.pathname;
 
-    if (pathname === '/api/auth/spaces' || (req.headers['x-krono-space'] && pathname.startsWith('/api/krono/'))) {
+    if (pathname === '/api/auth/integrations' || pathname === '/api/auth/spaces' || (req.headers['x-krono-space'] && pathname.startsWith('/api/krono/'))) {
       return spaces(req,res,verifyToken(parseCookies(req)[SESSION_COOKIE]),next);
     }
     if (pathname==='/api/krono/state' && req.method==='PUT') {

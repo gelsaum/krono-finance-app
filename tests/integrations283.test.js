@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {createVaultResolver} from '../mcp/vaultManager.js';
+import {manageConnections,connectionRuntime} from '../mcp/integrations.js';
+import {readLedger,writeStateFileAtomic} from '../mcp/storage.js';
+import {addTransaction} from '../mcp/kronoService.js';
+
+test('MCP access, per-space aliases, atomic batch, approval, retry and revocation', async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kr-mcp-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const resolver=createVaultResolver({mode:'multi',vaultsDir:dir});
+  const key='test-key-local-283-123';
+  const space={id:'home',name:'Casa',primary:true,owner:'u',members:[{id:'first',sub:'member'}]};
+  const save=()=>fs.writeFileSync(path.join(dir,'_spaces.json'),JSON.stringify([space]));
+  save();
+  fs.writeFileSync(path.join(dir,'_google_users.json'),JSON.stringify({u:{sub:'u',vaultKey:key},member:{sub:'member',name:'Fer'}}));
+  const file=resolver.resolveFileForRequest({},{keyOverride:key}).filePath;
+  await writeStateFileAtomic(file,{accounts:[{id:'a',name:'Dinheiro',type:'CASH',default_currency:'PYG',balances:{PYG:5000}}],transactions:[]});
+  const api=(action,args={})=>manageConnections({action,space:'home',...args},'member',resolver);
+  const connect=async level=>{
+    const data=await api('create',{level,ids:['home'],name:level,days:7});
+    return connectionRuntime(data.token,resolver);
+  };
+  const ro=await connect('read'),post=await connect('post');
+  assert(!ro.allowed('krono_add_batch',true));
+  assert(!post.allowed('krono_delete_transaction',true));
+  await assert.rejects(ro.invoke('krono_list_accounts','',{space:'fora'},false,()=>[]));
+  await api('alias',{name:'carteira',kind:'accounts',target:'a'});
+  const item={tx_type:'EXPENSE',account_from_id:'carteira',amount_from:500};
+  const call=(extra={})=>post.invoke('krono_add_batch','Lote',{operation_id:'op-test-01',entries:[item,item],...extra},true,
+    (ctx,args)=>args.entries.map(x=>addTransaction(ctx,x)));
+  await assert.rejects(call({entries:[item,{...item,tx_date:'invalid'}]}));
+  assert((await call({preview:true})).result.preview);
+  assert((await call()).result.awaiting_approval);
+  assert.equal((await readLedger(file)).state.transactions.length,0);
+  const p=(await api('list')).pending[0];
+  await api('approve',{id:p.connection,request:p.id});
+  assert.equal((await call()).result.length,2);
+  assert((await call()).result.already_applied);
+  const state=(await readLedger(file)).state;
+  assert.equal(state.accounts[0].balances.PYG,4000);
+  assert.equal(state.transactions[0].created_by_name,'Fer');
+  assert.equal(state.transactions[0].registered_via,'MCP · post');
+  await assert.rejects(call({entries:[item]}));
+  space.members[0].id='rejoined';save();
+  await assert.rejects(call());
+  await api('revoke',{id:p.connection});
+  await assert.rejects(post.invoke('krono_list_spaces','',{},false));
+});

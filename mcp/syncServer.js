@@ -258,6 +258,8 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
             // generation owns the shared reminder feed.
             incomingState.notifications=current.state?.notifications||[];
           }
+          delete incomingState.mcpReceipts;
+          if(current.state?.mcpReceipts)incomingState.mcpReceipts=current.state.mcpReceipts;
           const supplied=new Map(incomingState.transactions.map(t=>[t.id,[t.created_by_name,t.registered_via]]));
           const attribution=state=>state.transactions.filter(t=>{
             const original=supplied.get(t.id);

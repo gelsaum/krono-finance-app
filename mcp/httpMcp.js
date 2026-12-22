@@ -1,3 +1,4 @@
+import {connectionRuntime} from './integrations.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createKronoMcpServer } from './mcpApp.js';
 import { constantTimeEquals, isValidVaultKey } from './vaultManager.js';
@@ -56,7 +57,16 @@ export function createHttpMcpMiddleware({ runtime, token, mode = 'single', vault
     }
 
     let targetRuntime = runtime;
-    if (isMulti) {
+    const credential=pathKey??String(req.headers.authorization||'').replace(/^Bearer +/i,'');
+    if(isMulti && credential.startsWith('ki.')){
+      try{
+        targetRuntime=await connectionRuntime(credential,vaultResolver);
+      }catch(err){
+        res.writeHead(err.statusCode===401?401:503,{'Content-Type':'application/json'});
+        res.end(JSON.stringify({error:'Integração indisponível. Confira o acesso no KRONO.'}));
+        return;
+      }
+    }else if (isMulti) {
       if (pathKey !== null && !isValidVaultKey(pathKey)) {
         res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ error: 'Chave pessoal de sincronização inválida.' }));

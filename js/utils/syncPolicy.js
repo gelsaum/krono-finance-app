@@ -9,6 +9,7 @@ function shared(settings={}) {
 export function forServer(state) {
   const copy={...state,settings:shared(state.settings)};
   delete copy.notifications;
+  delete copy.mcpReceipts;
   return copy;
 }
 export function forDevice(state,store,sameVault) {

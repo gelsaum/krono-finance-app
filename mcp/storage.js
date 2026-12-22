@@ -470,18 +470,53 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
       });
     },
 
-    async write(fn, { skipUnchanged = false, actor = 'API', via = 'API' } = {}) {
+    async write(fn, { skipUnchanged = false, actor = 'API', via = 'API', guard, receipt, preview, approve, details } = {}) {
       return await withRuntimeMutex(() =>
         withFileLock(resolvedDataFile, async () => {
-          await syncFromDisk();
+          const disk=await syncFromDisk();
+          guard?.();
+          const receipts=Array.isArray(disk.state?.mcpReceipts)?disk.state.mcpReceipts:[];
+          const found=receipt&&!preview&&receipts.find(row=>row.id===receipt.id);
+          if(found){
+            if(found.fingerprint!==receipt.fingerprint)throw Error('operation_id já utilizado com outros dados.');
+            return {already_applied:true,transaction_ids:found.created,at:found.at};
+          }
           const beforeJson = store.exportJSON();
           try {
-            const result = await fn({ store, ratesEngine, NLPParser, dataFile: resolvedDataFile });
+            const last=receipt&&receipts.find(r=>r.connection===receipt.connection&&r.created.length);
+            const result = await fn({ store, ratesEngine, NLPParser, dataFile: resolvedDataFile, last });
             const nextState = JSON.parse(store.exportJSON());
             if (skipUnchanged && computeRevision(nextState) === computeRevision(JSON.parse(beforeJson))) {
               return result;
             }
-            recordChanges(JSON.parse(beforeJson),nextState,actor,randomUUID,via);
+            const before=JSON.parse(beforeJson);
+            if(receipts.length)nextState.mcpReceipts=receipts;
+            if(receipt){
+              const prior=new Map(before.transactions.map(t=>[t.id,t]));
+              const created=nextState.transactions.filter(t=>!prior.has(t.id));
+              const remaining=new Set(nextState.transactions.map(t=>t.id));
+              const removed=before.transactions.filter(t=>!remaining.has(t.id));
+              const changed=nextState.transactions.filter(t=>prior.has(t.id)&&JSON.stringify(prior.get(t.id))!==JSON.stringify(t));
+              const describe=t=>{
+                const account=id=>before.accounts.find(a=>a.id===id)?.name||id;
+                const category=before.categories?.find(r=>r.id===t.category_id)?.name;
+                const property=before.properties?.find(r=>r.id===t.asset_id)?.name;
+                return [t.note,category,property,t.account_from_id&&('-'+t.amount_from+' '+t.asset_from+' · '+account(t.account_from_id)),
+                  t.account_to_id&&('+'+t.amount_to+' '+t.asset_to+' · '+account(t.account_to_id)),t.fee_amount&&('Tarifa '+t.fee_amount)].filter(Boolean).join(' | ');
+              };
+              const summary=[...created.map(t=>'Criar · '+describe(t)),...removed.map(t=>'Excluir · '+describe(t)),
+                ...changed.map(t=>'Editar · '+describe(prior.get(t.id))+' → '+describe(t)),details()].join('\n');
+              const repeated=receipts.some(r=>r.fingerprint===receipt.fingerprint&&Date.now()-r.at<180000);
+              if(summary.length>16000&&!preview)throw Error('Divida o pedido em lotes menores para revisão.');
+              if(preview || (approve&&!(await approve(disk.revision,summary,repeated)))){
+                activeOwner=null;
+                return preview?{preview:true,summary,possible_duplicate:repeated}:
+                  {awaiting_approval:true,summary,possible_duplicate:repeated,instructions:'Nada gravado. Aprove em Configurações → Integrações e IA e repita com o mesmo operation_id em até 10 minutos.'};
+              }
+              guard?.();
+              nextState.mcpReceipts=[{...receipt,created:created.map(t=>t.id),at:Date.now()},...receipts].slice(0,1000);
+            }
+            recordChanges(before,nextState,actor,randomUUID,via);
             const written = await writeStateFileAtomic(resolvedDataFile, nextState);
             store.activity=nextState.activity;
             store.transactions=nextState.transactions;
@@ -491,6 +526,7 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
             initializedClean = false;
             return result;
           } catch (err) {
+            activeOwner=null;
             try {
               store.importJSON(beforeJson);
             } catch {

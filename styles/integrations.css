@@ -1,0 +1,17 @@
+dialog.ki{margin:auto;width:min(94vw,480px);max-height:88dvh;overflow:auto;background:#101826;color:#f4f7fc;padding:0 16px 20px;overflow-wrap:anywhere;overscroll-behavior:contain}
+.ki header,.ki-line,.ki-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ki header{position:sticky;top:0;z-index:2;background:#101826;padding:12px 0}
+.ki header button{width:44px;height:44px;border-radius:50%;background:#26354b;color:white;border:1px solid #495976;font-size:1.5rem}
+.ki .ki-content,.ki section,.ki fieldset,.ki label{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);min-width:0}
+.ki .ki-content{gap:16px}
+.ki section,.ki fieldset{padding:14px;border:1px solid #334157;border-radius:16px;background:#182235}
+.ki .ki-preview,.ki pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.ki small,.ki p{line-height:1.45;color:#becad9}
+.ki [role=alert]{color:#ffa2b5}
+.ki .ki-check{display:flex;align-items:center;min-height:44px;gap:10px}
+.ki .ki-check[hidden]{display:none}
+.ki .ki-check input{flex:0 0 22px;width:22px;height:22px;accent-color:#c1fb37}
+.ki :is(button,input,select){min-width:0;max-width:100%;min-height:44px}
+.ki button{white-space:normal;overflow-wrap:anywhere}
+.ki-actions button{flex:1 1 115px}
+.ki h4{color:#c1fb37}
