@@ -270,8 +270,8 @@ export class DashboardView {
       .slice(0, 5);
 
     listEl.innerHTML = sorted.map(item => {
-      const budget = item.budgetBase || 1000000;
-      const percent = Math.min(150, Math.round((item.spent / budget) * 100));
+      const budget = item.budgetBase || 0;
+      const percent = budget>0 ? Math.min(150, Math.round((item.spent / budget) * 100)) : 0;
       let statusClass = 'normal';
       if (percent >= 100) statusClass = 'danger';
       else if (percent >= 80) statusClass = 'warning';
@@ -285,10 +285,10 @@ export class DashboardView {
             </div>
             <div class="cat-amounts-right">
               <span class="cat-spent sensitive-data">${escapeHtml(formatCurrency(item.spent, baseCurr))}</span>
-              <span class="cat-budget-limit">/ ${escapeHtml(formatCurrency(budget, baseCurr))}</span>
+              <span class="cat-budget-limit">${budget>0?'/ '+escapeHtml(formatCurrency(budget, baseCurr)):item.budget>0?tr('Sem cotação','Sin cotización','No rate'):tr('Sem limite','Sin límite','No limit')}</span>
             </div>
           </div>
-          <div class="cat-bar-track">
+          <div class="cat-bar-track" ${budget>0?'':'style="display:none"'}>
             <div class="cat-bar-fill ${statusClass}" style="width: ${Math.min(100, percent)}%;"></div>
           </div>
         </div>
