@@ -1,3 +1,4 @@
+import {sameLedger,forDevice,forServer} from './utils/syncPolicy.js';
 import { reviewCopies } from './components/syncReview.js';
 import { scopedHeaders, switchSpace } from './storage/space.js';
 import { ledgerStorage as localStorage, activeSpace } from './storage/space.js';
@@ -77,7 +78,8 @@ export class LocalSyncClient {
       return;
     }
 
-    this.unsubscribe = store.subscribe(() => {
+    this.unsubscribe = store.subscribe((_,options) => {
+      if (options?.deviceOnly) return;
       if (this.isApplyingRemote || this.app?.isLocked) return;
       this.mutationSeq++;
       this.hasConflict = false;
@@ -157,7 +159,7 @@ export class LocalSyncClient {
         if (combined) {
           const res=await fetch(this.endpoint,{method:'PUT',
             headers:{'Content-Type':'application/json',...this.getAuthHeaders()},
-            body:JSON.stringify({state:combined,baseRevision:remote.revision})});
+            body:JSON.stringify({state:forServer(combined),devicePreferences:true,baseRevision:remote.revision})});
           if (res.status===409) throw Error(stale);
           if (!res.ok) throw Error('Envio recusado ('+res.status+'). Feche e tente novamente.');
           const saved=await res.json();
@@ -231,6 +233,7 @@ export class LocalSyncClient {
   }
 
   async connectVaultKey(rawKey) {
+    if (this.dirty) throw Error('Sincronize as alterações antes de trocar de cofre.');
     const trimmed = String(rawKey || '').trim();
     if (!VAULT_KEY_RE.test(trimmed)) {
       throw new Error('Chave inválida. Use entre 16 e 128 caracteres (letras, números, - ou _).');
@@ -253,6 +256,7 @@ export class LocalSyncClient {
   }
 
   disconnectVaultKey() {
+    if(this.dirty)return false;
     this.sessionGen++;
     this.mergeBaseline = null;
     this.knownSyncedTxIds.clear();
@@ -322,6 +326,11 @@ export class LocalSyncClient {
       this.googleUser = data.authenticated ? data.user : null;
       store.googleActor = this.googleUser?.name || this.googleUser?.email || null;
       if (!activeSpace && data.authenticated && data.vaultKey && VAULT_KEY_RE.test(data.vaultKey) && data.vaultKey !== this.vaultKey) {
+        if(this.dirty && this.vaultKey) {
+          this.enabled=false;
+          this.setStatus('error','Conta Google diferente. Volte à conta anterior antes de sincronizar.');
+          return {blocked:true};
+        }
         this.vaultKey = data.vaultKey;
         writeStorage(VAULT_KEY_STORAGE, data.vaultKey);
         this.lastSyncedRevision = null;
@@ -336,7 +345,7 @@ export class LocalSyncClient {
   }
 
   async logoutGoogle() {
-    if (activeSpace && this.dirty && !(await this.pushNow())?.ok) {
+    if (this.dirty && (!(await this.pushNow())?.ok || this.dirty)) {
       this.app?.showToast?.('Sincronize as alterações antes de sair.', 'error');
       return false;
     }
@@ -353,7 +362,7 @@ export class LocalSyncClient {
     if (this.app?.isLocked) return;
     const gen = this.sessionGen;
     try {
-      await this.checkGoogleAuth();
+      if ((await this.checkGoogleAuth())?.blocked) return;
       if (gen !== this.sessionGen) return;
 
       const healthRes = await fetch(this.healthEndpoint, {
@@ -511,7 +520,8 @@ export class LocalSyncClient {
     try {
       const prior=store.activity?.[0]?.id;
       const changed=this.lastSyncAt && state.activity?.length && prior!==state.activity[0].id;
-      const ok = store.importJSON(JSON.stringify(state), { preserveLocalPin: true });
+      const device=forDevice(state,store,Boolean(this.lastSyncedRevision));
+      const ok = store.importJSON(JSON.stringify(device), { preserveLocalPin: true });
       if (ok) {
         if(changed && state.activity[0].actor!==store.googleActor && readStorage('activity_alerts')!=='off')
           this.app?.showToast?.('Novas movimentações no espaço. Veja o histórico no Extrato.', 'info');
@@ -591,14 +601,13 @@ export class LocalSyncClient {
     this.isSyncing = true;
     this.setStatus('syncing');
     try {
-      const state = JSON.parse(store.exportJSON());
-      const { authEnabled, pinHash, pinSalt, ...syncSettings } = state.settings;
-      state.settings = syncSettings;
+      const state = forServer(JSON.parse(store.exportJSON()));
       const res = await fetch(this.endpoint, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...this.getAuthHeaders() },
         body: JSON.stringify({
           state,
+          devicePreferences:true,
           baseRevision: this.lastSyncedRevision,
           force
         })
@@ -614,6 +623,7 @@ export class LocalSyncClient {
 
       if (res.status === 409) {
         const conflict = await res.json().catch(() => null);
+        if(gen!==this.sessionGen || this.app?.isLocked)return {ok:false};
         if (this.mutationSeq === seqAtStart && !this.dirty && conflict?.currentState) {
           const ok = this.applyRemoteState(conflict.currentState, conflict.currentRevision);
           this.setStatus(ok ? 'synced' : 'error');
@@ -622,6 +632,13 @@ export class LocalSyncClient {
         if (this.mutationSeq !== seqAtStart) {
           this.schedulePush();
           return { ok: false, deferred: true };
+        }
+        // A revision changed while the device was offline. Only accept the
+        // server without a baseline when every financial field still matches.
+        if (conflict?.currentState && conflict.currentRevision && sameLedger(state,conflict.currentState)) {
+          const ok=this.applyRemoteState(conflict.currentState,conflict.currentRevision);
+          this.setStatus(ok?'synced':'error');
+          return {ok};
         }
         if (!this.hasConflict && this.mergeBaseline && conflict?.currentState && conflict?.currentRevision && mergeAttempt < 2) {
           const mergeRes = mergeConflictingStates(conflict.currentState, state, this.knownSyncedTxIds, this.mergeBaseline);

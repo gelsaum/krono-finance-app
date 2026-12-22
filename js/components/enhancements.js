@@ -73,7 +73,13 @@ export class Enhancements {
   const quote=()=>{const card=store.accounts.find(a=>a.id===this.cardId);const acc=store.accounts.find(a=>a.id===el('pay-invoice-account').value);if(card&&acc)el('pay-invoice-quote').textContent='Débito estimado: '+money(ratesEngine.convert(number(el('pay-invoice-amount').value,card.default_currency),card.default_currency,acc.default_currency),acc.default_currency)};
   el('pay-invoice-account').onchange=quote;el('pay-invoice-amount').oninput=quote;
   el('report-month').onchange=()=>this.renderReports();
-  submit('income-forecast-form',()=>{const amount=number(el('forecast-amount').value,store.settings.baseCurrency);if(!Number.isFinite(amount)||amount<0)throw new Error('Informe um valor válido.');if(amount>0&&!el('forecast-date').value)throw new Error('Informe a data prevista.');store.settings.incomeForecast={amount,date:el('forecast-date').value,currency:store.settings.baseCurrency};store.save();this.renderReports();this.app.showToast('Previsão salva.','success')});
+  submit('income-forecast-form',()=>{const amount=number(el('forecast-amount').value,store.settings.baseCurrency);if(!Number.isFinite(amount)||amount<0)throw new Error('Informe um valor válido.');if(amount>0&&!el('forecast-date').value)throw new Error('Informe a data prevista.');store.settings.incomeForecast={amount,date:el('forecast-date').value,currency:store.settings.baseCurrency};store.save();this.renderReports();
+    if(this.app.planner?.awaitingForecast && amount>0){
+      el('reserve-tabs').querySelector('[data-plan=payday]').click();
+      if(this.app.planner.awaitingForecast)return;
+      el('reserve-tabs').scrollIntoView({block:'center'});
+    }
+    this.app.showToast('Previsão salva.','success')});
   el('tab-vaults').addEventListener('click',event=>{const invoice=event.target.closest('[data-open-invoices]');if(invoice)return this.openInvoices(invoice.dataset.openInvoices);const rec=event.target.closest('[data-reconcile]');if(rec)return this.openReconcile(rec.dataset.reconcile);const editAcc=event.target.closest('[data-edit-account]');if(editAcc)return this.app.maintenance?.openAccountEdit(editAcc.dataset.editAccount,{returnToManager:false});if(event.target.closest('button'))return;const card=event.target.closest('.account-card[data-id]');if(card)this.app.maintenance?.openAccountHistory(card.dataset.id)});
   window.addEventListener('krono-storage-error',()=>this.app.showToast('Não foi possível salvar. Exporte um backup e libere espaço.','error'));
  }

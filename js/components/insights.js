@@ -1,3 +1,4 @@
+import {today} from '../cashPlan.js';
 import { store } from '../store.js';
 import { ledgerStorage } from '../storage/space.js';
 import { escapeHtml as h, monthKey, formatCurrency as money, generateUUID, parseFlexibleNumber } from '../utils/formatters.js';
@@ -58,11 +59,20 @@ function propertyForm(a={}) {
       <button class="btn-primary">Salvar bem</button>
     </form>`;
 }
+function serviceHint(a){
+  if(a.status!=='active'||!['Carro','Moto'].includes(a.kind))return '';
+  const mileage=store.transactions.reduce((max,t)=>t.asset_id===a.id && t.mileage>max ? Number(t.mileage):max,Number(a.odometer)||0);
+  const km=a.nextService&&mileage?a.nextService-mileage:Infinity;
+  const left=a.serviceDate?Math.round((Date.parse(a.serviceDate)-Date.parse(today(store)))/86400000):Infinity;
+  if(km<=0||left<=0)return '<small class="text-rose">Revisão pendente</small>';
+  if(km<=500||left<=14)return '<small>Revisão próxima · '+[km<=500?km+' km':'',left<=14?left+' dia(s)':''].filter(Boolean).join(' ou ')+'</small>';
+  return '';
+}
 function catalog() {
   const active=store.properties.filter(a=>a.status==='active');
   const estimates=new Map();
   for(const a of active) if(a.value!=null) estimates.set(a.currency,(estimates.get(a.currency)||0)+a.value);
-  const list=items=>items.map(a=>button('detail',`<span>${h(a.name)}<small>${h(a.kind)} · ${statuses[a.status]}</small></span>${a.value==null?'›':amount(a.value,a.currency)}`,a.id)).join('');
+  const list=items=>items.map(a=>button('detail',`<span>${h(a.name)}<small>${h(a.kind)} · ${statuses[a.status]}</small>${serviceHint(a)}</span>${a.value==null?'›':amount(a.value,a.currency)}`,a.id)).join('');
   const inactive=store.properties.filter(a=>a.status!=='active');
   return `<section><strong>Valor estimado dos bens ativos</strong>
     ${[...estimates].map(([c,v])=>amount(v,c)).join(' ')||'Sem avaliação'}
@@ -93,8 +103,9 @@ function detail(a,month) {
     <p>${h(a.kind)} · ${statuses[a.status]} ${a.value!=null?amount(a.value,a.currency):''}</p>
     ${a.date||a.purchase!=null?`<small>Compra · ${h(a.date||'')} ${a.purchase!=null?amount(a.purchase,a.currency):''}</small>`:''}
     ${['Carro','Moto'].includes(a.kind)?`<div class="sensitive-data">${a.odometer?Number(a.odometer).toLocaleString('pt-BR')+' km':''}
-      ${a.nextService&&a.odometer?Number(a.nextService)<=Number(a.odometer)?'<strong class="text-rose">Revisão pendente</strong>':' · Revisão em '+(a.nextService-a.odometer)+' km':''}
+      ${a.nextService&&a.odometer?' · Próxima revisão aos '+Number(a.nextService).toLocaleString('pt-BR')+' km':''}
       ${a.serviceDate?' · '+h(String(a.serviceDate).split('-').reverse().join('/')):''}</div>`:''}
+    ${serviceHint(a)}
     ${fuelStats(all)}
     ${a.notes?`<p>${h(a.notes)}</p>`:''}
     ${monthField(month)}<small>Inclui lançamentos do mês inteiro, inclusive parcelas futuras. Transferências e ajustes ficam fora.</small>${buckets(rows)}

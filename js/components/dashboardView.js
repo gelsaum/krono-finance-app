@@ -1,5 +1,5 @@
-import {reserved,renderOutlook} from './outlook.js';
-import {reserves,today,dayKey} from '../planning.js';
+import {renderOutlook} from './outlook.js';
+import {cashPlan,today,dayKey} from '../cashPlan.js';
 /* ==========================================================================
    DASHBOARD & SAFE-TO-SPEND VIEW (DASHBOARDVIEW.JS)
    Section 2.3 of Architecture: Real-time Safe-to-Spend & Fixed Expenses
@@ -108,49 +108,18 @@ export class DashboardView {
     const now = new Date(today(store)+'T12:00:00');
 
 
-    // 1. Calculate Safe-to-Spend
-    let saldoFiat = 0;
-    let saldoUsdt = 0;
-    let cardDebt = 0;
-
-    const assetSide = baseCurr === 'PYG' ? 'buy' : 'mid';
-    const debtSide = baseCurr === 'PYG' ? 'sell' : 'mid';
-
-    store.accounts.forEach(acc => {
-      if (acc.archived) return;
-      if (acc.type === 'FIAT_BANK' || acc.type === 'CASH') {
-        if (acc.include_in_daily_balance === false) return;
-        if (acc.balances) {
-          Object.entries(acc.balances).forEach(([asset, bal]) => {
-            saldoFiat += ratesEngine.convert(bal, asset, baseCurr, bal >= 0 ? assetSide : debtSide);
-          });
-        }
-      } else if (acc.type === 'CRYPTO_WALLET' && store.settings.includeCryptoHold) {
-        if (acc.balances?.USDT) {
-          saldoUsdt += ratesEngine.convert(acc.balances.USDT, 'USDT', baseCurr, assetSide);
-        }
-      }
-    });
-    const allCards = this.app?.planner?.allCards ?? true;
-    const sums=reserves(store,now,allCards);
-    cardDebt=sums.card;
-    const fixedPending=sums.fixed;
+    const plan=cashPlan(store,ratesEngine,now,baseCurr,this.app?.planner?.budgetMode);
+    const {fiat:saldoFiat,stable:saldoUsdt,sums,held,available:balanceAfterReservations,
+      amount:safeToSpend,daysRemaining,dailyAllowance}=plan;
+    const {card:cardDebt,fixed:fixedPending}=sums;
     const other=document.getElementById('other-commitments');
-    if(other)other.textContent='-'+formatCurrency(sums.bill+ sums.sub,baseCurr);
-    const held=reserved(baseCurr);
-    renderOutlook(now,saldoFiat+saldoUsdt,held);
-    const balanceAfterReservations=saldoFiat+saldoUsdt-held-fixedPending-cardDebt-sums.bill-sums.sub;
+    if(other)other.textContent='-'+formatCurrency(sums.bill+sums.sub,baseCurr);
     this.available=balanceAfterReservations;
-    const safeToSpend = Math.max(0,balanceAfterReservations);
+    this.app?.planner?.labels();
+    renderOutlook(now,saldoFiat+saldoUsdt,held,plan);
     const shortfall=document.getElementById('safe-spend-shortfall');if(shortfall)shortfall.textContent=balanceAfterReservations<0?tr('Faltam ','Faltan ','Shortfall ')+formatCurrency(-balanceAfterReservations,baseCurr):'';
     const cardEl = document.getElementById('safe-spend-breakdown-cards');
     if (cardEl) cardEl.textContent = '-' + formatCurrency(cardDebt, baseCurr);
-
-    // Calculate days remaining in the current month
-
-    const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    const daysRemaining = Math.max(1, lastDayOfMonth - now.getDate() + 1);
-    const dailyAllowance = safeToSpend / daysRemaining;
 
     // 2. Render Hero Safe-to-Spend Card
     const heroAmountEl = document.getElementById('safe-spend-amount-val');

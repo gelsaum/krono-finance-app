@@ -52,8 +52,14 @@ export function reviewCopies(local, remote, resolve) {
   ok.onchange=update;
   add(root,'strong','Celular · '+local.transactions.length+(local.transactions.length===1?' lançamento':' lançamentos'));
   add(root,'p','Servidor · '+remote.transactions.length+(remote.transactions.length===1?' lançamento':' lançamentos'));
-  if(report.sections.length) add(root,'small','Também há diferenças em '+report.sections.join(', ')+'.');
-  group('Saldos por conta',[...new Set([...local.accounts,...remote.accounts].map(a=>a.id))],(box,id)=>{
+  if(report.sections.length) add(root,'small','Diferenças em '+report.sections.join(', ')+'.');
+  const differences=[...new Set([...local.accounts,...remote.accounts].map(a=>a.id))].filter(id=>{
+    const a=local.accounts.find(x=>x.id===id),b=remote.accounts.find(x=>x.id===id);
+    return !a||!b||[...new Set([...Object.keys(a.balances),...Object.keys(b.balances)])]
+      .some(c=>(a.balances[c]??0)!==(b.balances[c]??0));
+  });
+  if(!differences.length)add(root,'p','Os saldos por conta e moeda conferem.');
+  group('Saldos diferentes',differences,(box,id)=>{
     const get=s=>s.accounts.find(a=>a.id===id);
     const balances=a=>a?Object.entries(a.balances).map(([c,n])=>amount(n,c)).join(' · ')||'0':'Ausente';
     add(box,'p',(get(local)||get(remote)).name);

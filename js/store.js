@@ -444,7 +444,7 @@ class Store {
     if (this.settings?.authEnabled && this._activePin && globalThis.crypto?.subtle) {
       this._lastSavedSnapshot = json;
       this._queueEncryptedSave(json);
-      if (notify) this.notify();
+      if (notify) this.notify(options);
       return;
     }
 
@@ -499,11 +499,11 @@ class Store {
           console.error('Erro ao reverter estado em memória:', rollbackError);
         }
       }
-      if (notify) this.notify();
+      if (notify) this.notify(options);
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('krono-storage-error'));
       throw new Error('Não foi possível salvar. Libere espaço e exporte um backup.');
     }
-    if (notify) this.notify();
+    if (notify) this.notify(options);
   }
 
   subscribe(listener) {
@@ -513,8 +513,8 @@ class Store {
     };
   }
 
-  notify() {
-    this.listeners.forEach(fn => fn(this));
+  notify(options) {
+    this.listeners.forEach(fn => fn(this,options));
   }
 
   // --- Transactions API ---
@@ -954,7 +954,7 @@ class Store {
     const normalized = normalizeLanguage(lang);
     this.settings.language = normalized;
     setI18nLanguage(normalized);
-    this.save();
+    this.save({deviceOnly:true});
     return normalized;
   }
 

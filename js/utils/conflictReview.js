@@ -1,3 +1,4 @@
+import {forServer} from './syncPolicy.js';
 import { validateBackup } from './backup.js';
 import { applyDelta } from './syncMerge.js';
 
@@ -33,11 +34,13 @@ export function compareCopies(local,remote) {
       && (!tx.base_currency || tx.base_currency===remote.settings?.baseCurrency);
     additions.push({tx,eligible});
   }
+  const filtered=s=>({...forServer(s),customCurrencies:(s.customCurrencies||[]).map(({priceUsd,...c})=>c)});
+  const l=filtered(local),r=filtered(remote);
   const sections=Object.entries({accounts:'Contas e saldos',institutionGroups:'Instituições',goals:'Metas',
     properties:'Bens',people:'Pessoas',subscriptions:'Assinaturas',categories:'Categorias',
     payables:'A pagar',receivables:'A receber',fixedExpenses:'Fixas',settings:'Preferências',
-    customCurrencies:'Moedas e cotações',notifications:'Avisos',notificationSettings:'Lembretes'})
-    .filter(([k])=>different(local[k]??[],remote[k]??[])).map(([,label])=>label);
+    customCurrencies:'Moedas',notificationSettings:'Lembretes'})
+    .filter(([k])=>different(l[k]??[],r[k]??[])).map(([,label])=>label);
   return {changed,additions,sections,remoteOnly:remote.transactions.filter(t=>!here.has(t.id))};
 }
 

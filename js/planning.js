@@ -1,50 +1,10 @@
 import {monthKey} from './utils/formatters.js';
 import {splitAmount, invoicePeriod, periodDate, addMonthsClamped} from './finance.js';
-import {advanceDueDate} from './subscriptions.js';
-import {getZonedDateTimeParts} from './utils/zonedDate.js';
+
 import {ratesEngine} from './rates.js';
 
-export const dayKey = d => monthKey(d)+'-'+String(d.getDate()).padStart(2,'0');
-export const today = ledger => getZonedDateTimeParts(new Date(),ledger.getNotificationSettings().timezone).dateStr;
-export function agenda(ledger, now, end) {
-  const rows=[];
-  const add=(kind,id,name,date,amount,currency,extra={})=>{
-    if (amount>0 && date && date<=end) rows.push({kind,id,name,date,amount,currency,...extra});
-  };
-  const days=Math.max(0,Math.ceil((new Date(end+'T12:00:00')-now)/86400000)+1);
-  for(const o of ledger.getFixedOccurrences(now,days))
-    add('fixed',o.template_id,o.name,dayKey(o.due),o.remaining,o.currency,{virtual:o.virtual});
-  for(const a of ledger.accounts.filter(a=>a.type==='CREDIT_CARD'))
-    for(const i of ledger.getCardInvoices(a.id,now))
-      add('card',a.id,a.name,dayKey(i.due),i.amount,a.default_currency);
-  for(const p of ledger.getPayables({status:'open'})){
-    if(p.type==='installment'){
-      for(const i of p.installments.filter(i=>i.status==='pending'))
-        add('bill',p.id,p.title+' · '+i.installment_number+'/'+p.installment_count,i.due_date,i.amount,p.currency,{part:i.id});
-    }else add('bill',p.id,p.title,p.due_date,p.remaining_amount,p.currency);
-  }
-  for(const r of ledger.getReceivables({status:'open'})) add('income',r.id,r.title,r.due_date,r.remaining_amount,r.currency);
-  for(const s of ledger.getSubscriptions({status:'active'})){
-    let date=s.next_due_date;
-    for(let n=0;date && date<=end && n<520;n++){
-      add('sub',s.id,s.name,date,s.amount,s.currency,{virtual:n>0});
-      date=advanceDueDate(date,s.frequency);
-    }
-  }
-  return rows.sort((a,b)=>a.date.localeCompare(b.date));
-}
-
-export function reserves(ledger,now,allCards=false) {
-  const base=ledger.settings.baseCurrency;
-  const end=dayKey(new Date(now.getFullYear(),now.getMonth()+1,0));
-  const sums={card:0,fixed:0,bill:0,sub:0};
-  const cost=(amount,currency)=>ratesEngine.convert(amount,currency,base,base==='PYG'?'sell':'mid');
-  for(const r of agenda(ledger,now,end)){
-    if(r.kind!=='income') sums[r.kind]+=cost(r.amount,r.currency);
-  }
-  if(allCards) sums.card=ledger.accounts.filter(a=>a.type==='CREDIT_CARD').reduce((v,a)=>v+cost(a.invoice_amount||0,a.default_currency),0);
-  return sums;
-}
+import {agenda,dayKey} from './cashPlan.js';
+export {agenda,dayKey,today} from './cashPlan.js';
 
 export function suggestRecurring(ledger){
   const groups=new Map(), results=[];

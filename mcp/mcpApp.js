@@ -93,8 +93,9 @@ export function createKronoMcpServer(runtime) {
   registerJsonTool(server, runtime, {
     name: 'krono_get_summary',
     title: 'Resumo Financeiro e Safe-to-Spend',
-    description: 'Retorna Safe-to-Spend (saldo livre descontando faturas e despesas fixas pendentes), limite diário, patrimônio líquido e resumo mensal por categoria.',
+    description: 'Saldo livre atual após metas, fixas, contas, assinaturas e faturas. O período filtra somente o relatório mensal. Confira o modo e a data final retornados.',
     inputSchema: {
+      mode: z.enum(['month','all','payday']).optional().describe('month até o fim do mês (padrão), all cartão integral, payday até a véspera da renda prevista ou fim do mês sem previsão válida.'),
       currency: z.string().optional().describe('Moeda alvo (ex: PYG, BRL, USD, EUR). Usa a moeda base se omitida.'),
       period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional().describe('Mês no formato YYYY-MM. Usa o mês atual se omitido.')
     },

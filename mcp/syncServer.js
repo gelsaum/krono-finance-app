@@ -245,6 +245,11 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
               return {status:422,payload:{error:'Apenas o titular pode limpar o espaço.'}};
             }
           }
+          if(body.devicePreferences===true){
+            // New clients keep read/dismissed flags per device. Server push
+            // generation owns the shared reminder feed.
+            incomingState.notifications=current.state?.notifications||[];
+          }
           const incomingRevision = computeRevision(incomingState);
 
           if (current.exists && !force && baseRevision !== current.revision) {

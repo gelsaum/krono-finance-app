@@ -94,7 +94,10 @@ function renderUpdate(message=null){
   check.disabled=!registration;
   info.textContent=message||(registration?.waiting?t('pwa.update_ready'):!import.meta.env.PROD?t('pwa.dev_mode'):registration?t('pwa.up_to_date'):t('pwa.preparing'));
   check.onclick=async()=>{check.disabled=true;info.textContent=t('pwa.checking');try{await registration.update();renderUpdate();}catch{renderUpdate(t('pwa.check_error'))}finally{check.disabled=false}};
-  apply.onclick=()=>{if(!registration?.waiting)return;if(!confirm('Atualizar o KRONO agora? Salve os formulários abertos e feche outras janelas do app antes de continuar.'))return;applyingUpdate=true;apply.disabled=true;registration.waiting.postMessage({type:'ACTIVATE_UPDATE'});};
+  apply.onclick=()=>{if(!registration?.waiting)return;const sync=window.app?.localSync;
+    if(sync?.isSyncing){info.textContent='Aguarde a sincronização terminar e tente de novo.';return;}
+    const note=sync?.dirty?'Há alterações pendentes. Antes de atualizar, exporte um backup completo. Continuar com a atualização?':'Atualizar o KRONO agora? Salve os formulários abertos e feche outras janelas do app antes de continuar.';
+    if(!confirm(note))return;applyingUpdate=true;apply.disabled=true;registration.waiting.postMessage({type:'ACTIVATE_UPDATE'});};
 }
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;renderInstall();openInstallOverlay(false);});
 window.addEventListener('appinstalled',()=>{installPrompt=null;closeInstallOverlay(false);renderInstall();});

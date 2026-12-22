@@ -6,6 +6,7 @@ import {
   reconcileBatch
 } from '../js/utils/statementParser.js';
 
+import {cashPlan,today} from '../js/cashPlan.js';
 function normalizeAsset(asset) {
   return asset ? String(asset).toUpperCase().trim() : undefined;
 }
@@ -26,53 +27,14 @@ function findAccount(store, id, label = 'Conta') {
   return acc;
 }
 
-export function getFinancialSummary(ctx, { currency, period } = {}) {
+export function getFinancialSummary(ctx, { currency, period, mode = 'month' } = {}) {
   const { store, ratesEngine } = ctx;
-  const now = new Date();
+  const now = new Date(today(store)+'T12:00:00');
   const baseCurr = normalizeAsset(currency) || store.settings.baseCurrency || 'PYG';
   const targetPeriod = period || monthKey(now);
-  const occurrences = store.getFixedOccurrences(now);
-
-  let saldoFiat = 0;
-  let stablecoinsGiro = 0;
-  let cardDebt = 0;
-  let totalFiatAll = 0;
-  let totalCryptoAll = 0;
-
-  for (const acc of store.accounts) {
-    if (acc.type === 'FIAT_BANK' || acc.type === 'CASH') {
-      let accSum = 0;
-      for (const [asset, bal] of Object.entries(acc.balances || {})) {
-        accSum += ratesEngine.convert(bal, asset, baseCurr);
-      }
-      totalFiatAll += accSum;
-      if (acc.include_in_daily_balance !== false) {
-        saldoFiat += accSum;
-      }
-    } else if (acc.type === 'CRYPTO_WALLET') {
-      for (const [asset, bal] of Object.entries(acc.balances || {})) {
-        totalCryptoAll += ratesEngine.convert(bal, asset, baseCurr);
-      }
-      if (store.settings.includeCryptoHold && acc.balances?.USDT) {
-        stablecoinsGiro += ratesEngine.convert(acc.balances.USDT, 'USDT', baseCurr);
-      }
-    } else if (acc.type === 'CREDIT_CARD') {
-      cardDebt += ratesEngine.convert(acc.invoice_amount || 0, acc.default_currency, baseCurr);
-    }
-  }
-
-  const fixedPending = occurrences.reduce(
-    (sum, o) => sum + ratesEngine.convert(o.remaining, o.currency, baseCurr),
-    0
-  );
-  const balanceAfterReservations = saldoFiat + stablecoinsGiro - fixedPending - cardDebt;
-  const safeToSpend = Math.max(0, balanceAfterReservations);
-  const shortfall = balanceAfterReservations < 0 ? -balanceAfterReservations : 0;
-
-  const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const daysRemaining = Math.max(1, lastDayOfMonth - now.getDate() + 1);
-  const dailyAllowance = safeToSpend / daysRemaining;
-
+  const plan=cashPlan(store,ratesEngine,now,baseCurr,mode);
+  const {fiat:saldoFiat,stable:stablecoinsGiro,cardDebt,totalFiat:totalFiatAll,totalCrypto:totalCryptoAll,
+    amount:safeToSpend,shortfall,dailyAllowance,daysRemaining}=plan;
   const monthly = store.monthSummary(targetPeriod, baseCurr);
   const savingsRate = monthly.income > 0 ? ((monthly.income - monthly.expense) / monthly.income) * 100 : 0;
 
@@ -95,14 +57,20 @@ export function getFinancialSummary(ctx, { currency, period } = {}) {
     period: targetPeriod,
     safeToSpend: {
       amount: safeToSpend,
+      mode: plan.mode,
+      through: plan.end,
       shortfall,
       dailyAllowance,
       daysRemaining,
       breakdown: {
         fiatLiquid: saldoFiat,
         stablecoinsLiquid: stablecoinsGiro,
-        fixedExpensesPending: fixedPending,
-        creditCardDebt: cardDebt
+        fixedExpensesPending: plan.sums.fixed,
+        creditCardDebt: plan.sums.card,
+        goals: plan.held,
+        subscriptions: plan.sums.sub,
+        payables: plan.sums.bill,
+        undatedPayablesExcluded: plan.undated.length
       }
     },
     netWorth: {

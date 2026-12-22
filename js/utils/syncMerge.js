@@ -4,9 +4,10 @@
    typed at the same time on different devices are never lost.
    ========================================================================== */
 
+import {forServer} from './syncPolicy.js';
 import { validateBackup } from './backup.js';
 
-const COUPLED_FIELDS = ['goals', 'properties', 'payables', 'people', 'receivables', 'subscriptions', 'notifications', 'notificationSettings'];
+const COUPLED_FIELDS = ['goals', 'properties', 'payables', 'people', 'receivables', 'subscriptions', 'notificationSettings'];
 
 function comparableFields(state) {
   return Object.fromEntries(COUPLED_FIELDS.map(field => [field, state[field] ?? (field === 'notificationSettings' ? null : [])]));
@@ -23,6 +24,7 @@ function fixedPaymentAccounts(state) {
 
 export function captureMergeBaseline(state) {
   return {
+    preferences: JSON.stringify(forServer(state).settings),
     rows: new Map(state.transactions.map(t=>[t.id,JSON.stringify(t)])),
     coupled: JSON.stringify(comparableFields(state)),
     groups: JSON.stringify([state.institutionGroups || [], groupAssignments(state)]),
@@ -89,12 +91,13 @@ export function mergeConflictingStates(remoteState, localState, knownSyncedTxIds
   const remote = captureMergeBaseline(remoteState);
   const local = captureMergeBaseline(localState);
   const takeLocal = {};
-  for (const section of ['coupled', 'groups']) {
+  for (const section of ['coupled', 'groups', 'preferences']) {
     if (local[section] === remote[section] || local[section] === baseline?.[section]) continue;
     if (remote[section] !== baseline?.[section]) return { ok: false, reason: 'concurrent_edits' };
     takeLocal[section] = true;
   }
 
+  if (takeLocal.preferences) merged.settings=forServer(localState).settings;
   if (takeLocal.coupled) Object.assign(merged, structuredClone(comparableFields(localState)));
 
   const remoteAccIds = new Set(remoteState.accounts.map(a => a.id));
@@ -164,13 +167,6 @@ export function mergeConflictingStates(remoteState, localState, knownSyncedTxIds
     + mergeById(merged.fixedExpenses, localState.fixedExpenses)
     + mergeById(merged.customCurrencies, localState.customCurrencies, 'symbol');
 
-  const localProfiles = localState.settings?.bankProfiles;
-  if (Array.isArray(localProfiles) && localProfiles.length) {
-    merged.settings = merged.settings || { baseCurrency: localState.settings?.baseCurrency || 'PYG' };
-    merged.settings.bankProfiles = merged.settings.bankProfiles || [];
-    mergeById(merged.settings.bankProfiles, localProfiles);
-  }
-
   if (!validateBackup(merged)) return { ok: false, reason: 'invalid_backup' };
 
   const mergedTransactionsCount = newLocal.length;
@@ -182,6 +178,6 @@ export function mergeConflictingStates(remoteState, localState, knownSyncedTxIds
     removedTransactionsCount,
     mergedAccountsCount,
     changed: Boolean(edited || mergedTransactionsCount || removedTransactionsCount || mergedAccountsCount || extras
-      || fixedPaymentAccountChanged || takeLocal.coupled || takeLocal.groups)
+      || fixedPaymentAccountChanged || takeLocal.coupled || takeLocal.groups || takeLocal.preferences)
   };
 }

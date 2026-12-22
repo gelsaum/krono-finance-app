@@ -1,9 +1,15 @@
-export const APP_VERSION = '2.5.2';
+export const APP_VERSION = '2.6.0';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
   {
    version: APP_VERSION,
+   date: '2026-12-22',
+   title: 'Saldo Livre e sincronização',
+   items: ['Planeje até a próxima renda, simule o limite diário e confira só os saldos diferentes. Idioma, privacidade e pesquisas ficam no aparelho.']
+  },
+  {
+   version: '2.5.2',
    date: '2026-12-21',
    title: 'Sincronização',
    items: ['Toque no indicador Sync para conferir o envio ou tentar de novo.']
@@ -235,6 +241,12 @@ const RELEASE_NOTES_BY_LANG = {
  es: [
   {
    version: APP_VERSION,
+   date: '2026-12-22',
+   title: 'Saldo disponible y sincronización',
+   items: ['Planifica hasta el próximo ingreso y revisa solo los saldos distintos.']
+  },
+  {
+   version: '2.5.2',
    date: '2026-12-21',
    title: 'Planificación financiera',
    items: ['Metas, proyección a 90 días y revisión de extractos.']
@@ -455,6 +467,12 @@ const RELEASE_NOTES_BY_LANG = {
  en: [
   {
    version: APP_VERSION,
+   date: '2026-12-22',
+   title: 'Available balance and sync',
+   items: ['Plan until payday and review only the balances that differ.']
+  },
+  {
+   version: '2.5.2',
    date: '2026-12-21',
    title: 'Financial planning',
    items: ['Savings goals, 90-day outlook and statement review.']

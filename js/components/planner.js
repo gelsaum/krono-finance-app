@@ -1,10 +1,12 @@
 import { ledgerStorage as localStorage } from '../storage/space.js';
 import {store} from '../store.js';
-import {agenda,dayKey,today,simulate,suggestRecurring,reserves} from '../planning.js';
+import {agenda,dayKey,today,simulate,suggestRecurring} from '../planning.js';
 import {tr,getLocale,localDay} from '../utils/i18n.js';
 import {monthKey,escapeHtml as h,formatCurrency as money,parseFlexibleNumber} from '../utils/formatters.js';
 import {addMonthsClamped,periodDate} from '../finance.js';
 
+import {cashPlan,horizon} from '../cashPlan.js';
+import {ratesEngine} from '../rates.js';
 const el=id=>document.getElementById(id);
 const q=s=>document.querySelector(s);
 const now=()=>new Date(today(store)+'T12:00:00');
@@ -20,8 +22,8 @@ export class Planner {
     this.app=app;
     this.mode='calendar';
     this.month=monthKey(now());
-    this.allCards=false;
-    try {this.allCards=localStorage.getItem('krono-reserve-all')==='yes';}catch{}
+    this.budgetMode='month';
+    try {this.budgetMode=localStorage.getItem('kr-budget-mode')||(localStorage.getItem('krono-reserve-all')==='yes'?'all':'month');}catch{}
     const container=q('.payables-container');
     const bills=document.createElement('div');
     bills.id='plan-bills';
@@ -42,8 +44,16 @@ export class Planner {
     el('can-buy').onclick=()=>this.openSimulation();
     el('reserve-tabs').onclick=e=>{
       const key=e.target.dataset.plan;if(!key)return;
-      this.allCards=key==='all';
-      try{localStorage.setItem('krono-reserve-all',this.allCards?'yes':'no');}catch{}
+      if(key==='payday'&&horizon(store,now(),key).mode!=='payday'){
+        this.awaitingForecast=true;
+        const date=el('forecast-date');
+        date?.scrollIntoView({block:'center'});
+        app.showToast('Cadastre uma renda futura para os próximos 366 dias.','info');
+        return;
+      }
+      this.awaitingForecast=false;
+      this.budgetMode=key;
+      try{localStorage.setItem('kr-budget-mode',key);}catch{}
       this.labels();app.refreshCurrentView();
     };
     el('plan-tabs').onclick=e=>{
@@ -66,7 +76,10 @@ export class Planner {
     };
   }
   labels(){
-    el('reserve-tabs').innerHTML=tab(tr('Até o fim do mês','Hasta fin de mes','Month end'),'month',!this.allCards)+tab(tr('Cartão integral','Tarjeta completa','Full card debt'),'all',this.allCards);
+    const mode=horizon(store,now(),this.budgetMode).mode;
+    el('reserve-tabs').innerHTML=tab(tr('Fim do mês','Fin de mes','Month end'),'month',mode==='month')+
+      tab(tr('Até a renda','Hasta cobrar','Payday'),'payday',mode==='payday')+
+      tab(tr('Cartão integral','Tarjeta completa','Full card debt'),'all',mode==='all');
     el('other-label').textContent=tr('Contas, fiados e assinaturas','Cuentas, fiados y suscripciones','Bills, tabs and subscriptions');
     el('can-buy').textContent=tr('Posso comprar?','¿Puedo comprar?','Can I afford it?');
     el('see-calendar').textContent=tr('Abrir agenda','Abrir agenda','Open calendar');
@@ -130,12 +143,16 @@ export class Planner {
       const out=el('sim-output');
       try{
         const amount=parseFlexibleNumber(el('sim-price').value,currency);
-        const d=now(),dash=this.app.dashboardView;
-        const available=dash.available+(this.allCards?reserves(store,d,true).card-reserves(store,d).card:0);
+        const d=now(),monthly=cashPlan(store,ratesEngine,d);
+        const available=monthly.available;
+        const budget=cashPlan(store,ratesEngine,d,base,this.budgetMode);
         const rows=simulate(store,d,available,amount,Number(el('sim-count').value),card);
         const short=card&&amount>card.credit_limit-(card.invoice_amount||0);
-        const ok=!short && rows.every(r=>r.balance>=0);
-        out.innerHTML=`<h4 class="${ok?'text-emerald':'text-rose'}">${short?tr('Acima do limite do cartão','Excede el límite','Over card limit'):ok?tr('Cabe no saldo disponível','Cabe en el saldo','Within available balance'):tr('Saldo insuficiente','Saldo insuficiente','Insufficient funds')}</h4>
+        const after=budget.available-(card?0:amount);
+        const ok=!short && rows.every(r=>r.balance>=0) && (card||after>=0);
+        const daily=card?'':'<p>Por dia até '+localDay(budget.end)+' · '+h(money(budget.dailyAllowance,base))+' → '+h(money(Math.max(0,after)/budget.daysRemaining,base))+'</p>';
+
+        out.innerHTML=`<h4 class="${ok?'text-emerald':'text-rose'}">${short?tr('Acima do limite do cartão','Excede el límite','Over card limit'):ok?tr('Cabe no saldo disponível','Cabe en el saldo','Within available balance'):tr('Saldo insuficiente','Saldo insuficiente','Insufficient funds')}</h4>${daily}
           <div class="sim-line">${tr('Mês','Mes','Month')}<span>${tr('Compra','Compra','Purchase')}</span><span>${tr('Saldo final','Saldo final','Balance')}</span></div>`+
           rows.map(r=>`<div class="sim-line">${periodDate(r.period).toLocaleDateString(getLocale(),{month:'short',year:'2-digit'})}<span>${h(money(r.amount,currency))}</span><b class="${r.balance<0?'text-rose':''}">${h(money(r.balance,base))}</b></div>`).join('');
       }catch{out.textContent=tr('Confira o valor e as parcelas.','Revisa el importe y las cuotas.','Check amount and installments.');}

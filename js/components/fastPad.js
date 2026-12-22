@@ -1,3 +1,4 @@
+import {ledgerStorage} from '../storage/space.js';
 import { Movement } from './movement.js';
 /* ==========================================================================
    FAST PAD CONTROLLER (FASTPAD.JS)
@@ -89,6 +90,26 @@ export class FastPadController {
     this.selectedTags = new Set();
     this.noteText = '';
 
+    this.autoThousands=true;
+    try { this.autoThousands=ledgerStorage.getItem('kr-auto-pyg')!=='off'; } catch {}
+    const lang=document.querySelector('#settings-sheet .lang-switcher-card');
+    if(lang){
+      const box=document.createElement('label');
+      box.className='settings-subcard';
+      box.innerHTML='<span class="settings-subcard-title"><input id="auto-pyg" type="checkbox"> Multiplicar por 1.000 em guaranis</span><small class="muted">No teclado de Lançar, 25 vira Gs. 25.000. Desative para digitar valores exatos neste aparelho.</small>';
+      lang.after(box);
+      const toggle=box.querySelector('input');
+      toggle.checked=this.autoThousands;
+      toggle.onchange=()=>{
+        if(this.selectedCurrency==='PYG' && Number(this.rawAmountStr)>0){
+          toggle.checked=this.autoThousands;
+          this.app.showToast('Limpe o valor digitado antes de mudar o teclado.','info');
+          return;
+        }
+        try{ledgerStorage.setItem('kr-auto-pyg',toggle.checked?'on':'off');this.autoThousands=toggle.checked;}
+        catch{toggle.checked=this.autoThousands;this.app.showToast('Não foi possível salvar a preferência.','error');}
+      };
+    }
     this.movement = new Movement(this);
     this.initDefaultAccount();
     this.bindEvents();
@@ -343,7 +364,7 @@ export class FastPadController {
   }
 
   isAutoPygThousands() {
-    if (this.selectedCurrency !== 'PYG' || this.pygExactOverride || this.rawAmountStr.includes('.')) {
+    if (!this.autoThousands || this.selectedCurrency !== 'PYG' || this.pygExactOverride || this.rawAmountStr.includes('.')) {
       return false;
     }
     const raw = parseFloat(this.rawAmountStr) || 0;
@@ -388,7 +409,7 @@ export class FastPadController {
       } else if (autoPyg) {
         conversionEl.innerHTML = `<button type="button" class="pyg-exact-toggle">Auto ×1.000 • tocar p/ exato (Gs. ${escapeHtml(String(raw))})</button>`;
         conversionEl.classList.remove('hide');
-      } else if (this.selectedCurrency === 'PYG' && this.pygExactOverride && raw > 0 && raw < 1000) {
+      } else if (this.autoThousands && this.selectedCurrency === 'PYG' && this.pygExactOverride && raw > 0 && raw < 1000) {
         conversionEl.innerHTML = `<button type="button" class="pyg-exact-toggle">Valor exato • tocar p/ usar ×1.000</button>`;
         conversionEl.classList.remove('hide');
       } else {

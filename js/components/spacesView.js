@@ -1,3 +1,4 @@
+import {forDevice} from '../utils/syncPolicy.js';
 import { store as ledger } from '../store.js';
 import { activeSpace, ledgerStorage, scopedHeaders, spaces, switchSpace } from '../storage/space.js';
 import { escapeHtml as h } from '../utils/formatters.js';
@@ -19,7 +20,7 @@ export async function prepareSpace(store) {
     if (!data.exists || !data.state) throw Error();
     await store.initIndexedDB();
     if (!store.isAuthRequired() && ledgerStorage.getItem('krono_sync_dirty')!=='1') {
-      if (!store.importJSON(JSON.stringify(data.state),{preserveLocalPin:true})) throw Error();
+      if (!store.importJSON(JSON.stringify(forDevice(data.state,store,Boolean(ledgerStorage.getItem('krono_sync_rev')))),{preserveLocalPin:true})) throw Error();
       ledgerStorage.setItem('krono_sync_rev',data.revision);
     }
     document.body.dataset.scoped=initial.spaces.find(current).role;

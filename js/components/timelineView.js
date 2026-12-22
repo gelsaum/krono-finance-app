@@ -58,7 +58,7 @@ export class TimelineView {
       fav.innerHTML='<summary>Buscas salvas</summary><button class="btn-create">Salvar busca atual</button><div></div>';
       document.getElementById('timeline-state').after(fav);
       const list=fav.querySelector('div');
-      const save=items=>{store.settings.savedSearches=items;store.save();};
+      const save=items=>{store.settings.savedSearches=items;store.save({deviceOnly:true});};
       const load=()=>{try{const items=store.settings.savedSearches;return Array.isArray(items)?items.filter(s=>typeof s==='string').slice(0,12):[];}catch{return []}};
       const draw=()=>{
         list.replaceChildren();

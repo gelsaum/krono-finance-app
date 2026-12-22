@@ -136,7 +136,7 @@ export const notificationMethods = {
       // Preserve active reminder keys even when the agenda has over 100 items.
       this.notifications=this.notifications.filter((n,i)=>i<100||n.agenda_key);
     }
-    if (!skipSave) this.save();
+    if (!skipSave) this.save({deviceOnly:true});
     return entry;
   },
 
@@ -146,7 +146,7 @@ export const notificationMethods = {
     if (!item) return false;
     if (!item.read_at) {
       item.read_at = new Date().toISOString();
-      this.save();
+      this.save({deviceOnly:true});
     }
     return true;
   },
@@ -161,7 +161,7 @@ export const notificationMethods = {
         count++;
       }
     }
-    if (count > 0) this.save();
+    if (count > 0) this.save({deviceOnly:true});
     return count;
   },
 
@@ -169,7 +169,7 @@ export const notificationMethods = {
     const dismissedAt = new Date().toISOString();
     const visible = this.getNotifications({ limit: Infinity });
     for (const notification of this.notifications || []) if(!notification.dismissed_at)notification.dismissed_at = dismissedAt;
-    if (visible.length) this.save();
+    if (visible.length) this.save({deviceOnly:true});
     return visible.length;
   },
 
@@ -226,7 +226,7 @@ export const notificationMethods = {
     }
 
     if (changed || created.length > 0) {
-      this.save();
+      this.save({deviceOnly:true});
     }
     return created;
   }
