@@ -1,0 +1,29 @@
+body .bottom-nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding-inline:2px}
+body .bottom-nav .nav-item{min-width:0;width:100%;min-height:48px;padding-inline:0;font-size:clamp(10px,2.8vw,12px);line-height:1.2;overflow-wrap:anywhere}
+body .bottom-nav .nav-item span:last-child{font-size:inherit;white-space:normal;max-width:100%}
+body button:focus-visible{outline:2px solid #c1fb37;outline-offset:-3px}
+#tab-home.active{display:flex;flex-direction:column;gap:10px;padding:14px 16px 30px;overflow-wrap:anywhere}
+#tab-home.kh-large{font-size:1.2rem}
+#tab-home h3{font-size:1em;margin-top:10px}
+#tab-home button,.kh-head button{background:#161f2e;color:#f4f7ff;border:1px solid #293547;border-radius:15px;padding:12px;font:inherit;cursor:pointer;min-height:46px;min-width:0;overflow-wrap:anywhere}
+.kh-head,.kh-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.kh-head button{min-width:46px;font-size:1.3rem}
+#tab-home .kh-head button{color:#c0f942;font-size:.88em}
+#tab-home .kh-total{display:grid;gap:10px;padding:20px;text-align:left;background:radial-gradient(ellipse at top right,#344923,transparent 72%),#141e25;border-color:#405333}
+.kh-total>b{color:#c1fb37;font-size:1.8em;letter-spacing:-.025em}
+.kh-total span{color:#d5e0ce;font-size:.9em}
+.kh-actions{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,96px),1fr))}
+#tab-home .kh-actions button{color:#c1fb37;font-size:.85em}
+#tab-home .kh-row{text-align:left;font-size:.92em}
+.kh-row span{flex:1}
+.kh-row b{text-align:right;max-width:55%}
+.kh-row i{font:700 .84em system-ui;background:hsl(var(--tone) 52% 23%);padding:8px;border-radius:10px}
+dialog.kh-dialog{margin:auto;width:min(420px,94vw);padding:0 16px 16px;max-height:85dvh;overflow:auto;overflow-wrap:anywhere;background:#111927;color:white}
+.kh-dialog .kh-head{position:sticky;top:0;background:#111927;padding-block:12px;z-index:1}
+.kh-dialog form label{display:flex;gap:12px;min-height:44px;align-items:center}
+.kh-dialog input[type=checkbox]{width:22px;height:22px;accent-color:#c1fb37}
+.kh-bin{display:grid;gap:8px;padding:14px 0;border-bottom:1px solid #384457}
+.kh-dialog [role=alert]{color:#ffaaba}
+@media(prefers-reduced-motion:reduce){body *,body *::before,body *::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+.kh-dialog details>*{max-width:100%;margin:6px 0}
+.kh-dialog summary{cursor:pointer;padding:12px 0;color:#c1fb37}

@@ -7,6 +7,10 @@ const optionalText = x => x == null || text(x);
 const unique = rows => rows.every(x => object(x) && text(x.id)) && new Set(rows.map(x => x.id)).size === rows.length;
 export function validateBackup(data) {
   if (!object(data) || !Array.isArray(data.accounts) || !Array.isArray(data.transactions)) return false;
+  if(data.trash!=null && (!Array.isArray(data.trash)||!data.trash.every(d=>
+    object(d)&&number(d.deletedAt)&&Number.isInteger(d.index)&&d.index>=0&&
+    object(d.tx)&&validateBackup({accounts:[],transactions:[{...d.tx,asset_id:null}]})&&Array.isArray(d.related)&&
+    d.related.every(r=>object(r)&&['subscriptions','payables','receivables'].includes(r.field)&&object(r.before)&&text(r.before.id)&&text(r.after)))))return false;
   if (data.goals != null && (!Array.isArray(data.goals) || !unique(data.goals)
     || !data.goals.every(g=>g.id && text(g.name) && g.name.trim() && text(g.account) && currency(g.currency)
       && number(g.target) && g.target>0 && number(g.saved) && g.saved>=0))) return false;

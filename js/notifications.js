@@ -1,4 +1,9 @@
 import {getZonedDateTimeParts} from './utils/zonedDate.js';
+import {ledgerStorage} from './storage/space.js';
+function personal(){
+  if(typeof window==='undefined')return {};
+  try{return JSON.parse(ledgerStorage.getItem('kr-reminders')||'{}')||{};}catch{return {};}
+}
 import {agenda,dayKey} from './planning.js';
 export {getZonedDateTimeParts};
 /* ==========================================================================
@@ -56,14 +61,15 @@ export async function deliverBrowserNotification(notification) {
 
 export const notificationMethods = {
   getNotificationSettings() {
+    const prefs={...this.notificationSettings,...personal()};
     return {
       ...DEFAULT_NOTIFICATION_SETTINGS,
-      ...(this.notificationSettings || {}),
-      due_days_before: Array.isArray(this.notificationSettings?.due_days_before)
-        ? [...this.notificationSettings.due_days_before]
+      ...prefs,
+      due_days_before: Array.isArray(prefs?.due_days_before)
+        ? [...prefs.due_days_before]
         : [...DEFAULT_NOTIFICATION_SETTINGS.due_days_before],
-      daily_log_times: Array.isArray(this.notificationSettings?.daily_log_times)
-        ? [...this.notificationSettings.daily_log_times]
+      daily_log_times: Array.isArray(prefs?.daily_log_times)
+        ? [...prefs.daily_log_times]
         : [...DEFAULT_NOTIFICATION_SETTINGS.daily_log_times]
     };
   },
@@ -86,7 +92,12 @@ export const notificationMethods = {
       next.push_subscription = patch.push_subscription;
     }
     next.updated_at = new Date().toISOString();
-    this.notificationSettings = next;
+    if(typeof window!=='undefined'){
+      const {due_reminder_enabled,daily_log_reminder_enabled,due_days_before,daily_log_times}=next;
+      ledgerStorage.setItem('kr-reminders',JSON.stringify({due_reminder_enabled,daily_log_reminder_enabled,due_days_before,daily_log_times}));
+      if(!patch.timezone && patch.push_subscription===undefined)return next;
+      this.notificationSettings={...this.notificationSettings,timezone:next.timezone,push_subscription:next.push_subscription,updated_at:next.updated_at};
+    }else this.notificationSettings = next;
     this.save();
     return next;
   },

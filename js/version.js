@@ -1,9 +1,12 @@
-export const APP_VERSION = '2.6.0';
+export const APP_VERSION = '2.8.0';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
   {
-   version: APP_VERSION,
+   version: APP_VERSION, date: '2026-12-22', title:'Início personalizado', items:['Escolha sua tela inicial e atalhos. Recupere lançamentos na lixeira por 30 dias e gerencie as sessões do Google.']
+  },
+  {
+   version: '2.6.0',
    date: '2026-12-22',
    title: 'Saldo Livre e sincronização',
    items: ['Planeje até a próxima renda, simule o limite diário e confira só os saldos diferentes. Idioma, privacidade e pesquisas ficam no aparelho.']
@@ -240,7 +243,10 @@ const RELEASE_NOTES_BY_LANG = {
  ],
  es: [
   {
-   version: APP_VERSION,
+   version: APP_VERSION, date: '2026-12-22', title:'Inicio personalizado', items:['Elige tu pantalla inicial y accesos directos. Recupera movimientos por 30 días y administra sesiones de Google.']
+  },
+  {
+   version: '2.6.0',
    date: '2026-12-22',
    title: 'Saldo disponible y sincronización',
    items: ['Planifica hasta el próximo ingreso y revisa solo los saldos distintos.']
@@ -466,7 +472,10 @@ const RELEASE_NOTES_BY_LANG = {
  ],
  en: [
   {
-   version: APP_VERSION,
+   version: APP_VERSION, date: '2026-12-22', title:'Personalized home', items:['Choose shortcuts and a starting screen, recover deleted entries for 30 days and manage Google sessions.']
+  },
+  {
+   version: '2.6.0',
    date: '2026-12-22',
    title: 'Available balance and sync',
    items: ['Plan until payday and review only the balances that differ.']

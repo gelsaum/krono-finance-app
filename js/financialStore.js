@@ -61,6 +61,7 @@ export const enhancedMethods = {
     if(!t || this.transactions.some(row=>row.id===t.id))return;
     if((t.account_from_id&&!this.accounts.some(a=>a.id===t.account_from_id))||(t.account_to_id&&!this.accounts.some(a=>a.id===t.account_to_id)))throw new Error('A conta original não existe.');
     this.validateTransactionRelations(t);
+    if(t.asset_id && !this.properties?.some(p=>p.id===t.asset_id))throw Error('Bem original indisponível.');
     const links = (deleted.related || []).map(({ field, before, after }) => {
       const index = this[field].findIndex(item => item.id === before.id);
       if (index < 0 || JSON.stringify(this[field][index]) !== after) {
@@ -69,6 +70,7 @@ export const enhancedMethods = {
       return { field, index, before };
     });
     for (const { field, index, before } of links) this[field][index] = structuredClone(before);
+    this.trash=(this.trash||[]).filter(d=>d.tx.id!==t.id);
     this.applyBalanceChange(t);this.transactions.splice(Math.min(deleted.index,this.transactions.length),0,t);
     this.syncFixedExpenses();
     this.save();

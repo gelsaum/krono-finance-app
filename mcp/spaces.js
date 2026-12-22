@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { withFileLock, writeStateFileAtomic, readStateFile } from './storage.js';
+import { withFileLock, writeStateFileAtomic, readLedger } from './storage.js';
 
 const email = s => String(s || '').trim().toLowerCase();
 function requireThat(ok, message='Sem acesso a este espaço.', status=403) {
@@ -88,14 +88,17 @@ export function createSpaces({dir,resolver,readUsers,sendJson}) {
             await writeStateFileAtomic(lookup(req,fresh,users),{accounts:[],transactions:[],settings:{baseCurrency:'PYG'}});
             rows.push(fresh);
           }
+        } else if(action==='invite-policy'){
+          requireThat(permission==='owner');
+          space.ownerInvitesOnly=!space.ownerInvitesOnly;
         } else if(action==='invite'){
-          requireThat(permission);
+          requireThat(permission && (permission==='owner'||!space.ownerInvitesOnly));
           const address=email(input.email);
           requireThat(address.length<=254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)
             && address!==email(users[space.owner]?.email)
             && !space.members.some(m=>m.email===address && (m.sub || m.expires>Date.now())),
             'E-mail inválido, já convidado ou já participante.',400);
-          requireThat(readStateFile(lookup(req,space,users)).exists,'Sincronize o espaço antes de convidar.',409);
+          requireThat((await readLedger(lookup(req,space,users))).exists,'Sincronize o espaço antes de convidar.',409);
           space.members.push({id:randomUUID(),email:address,expires:Date.now()+7*86400000});
         } else if(action==='accept'||action==='decline'){
           requireThat(space && !space.archived && member && match(member) && !permission);
@@ -103,7 +106,7 @@ export function createSpaces({dir,resolver,readUsers,sendJson}) {
           if(action==='accept') member.sub=sub;
           else space.members=space.members.filter(m=>m!==member);
         } else if(action==='remove'){
-          requireThat(permission && member && (permission==='owner'||member.sub===sub||!member.sub));
+          requireThat(permission && member && (permission==='owner'||member.sub===sub||(!member.sub&&!space.ownerInvitesOnly)));
           space.members=space.members.filter(m=>m!==member);
         } else if(action==='archive'){
           requireThat(permission==='owner' && !space.primary);
@@ -112,7 +115,7 @@ export function createSpaces({dir,resolver,readUsers,sendJson}) {
         } else requireThat(action==='list','Operação inválida.',400);
         if(action!=='list') save(rows);
         const spaces=rows.filter(s=>role(s,sub)).map(s=>({
-          id:s.id,name:s.name,home:s.id===home.id,ownerName:users[s.owner]?.name,owner:users[s.owner]?.email,role:role(s,sub),
+          id:s.id,name:s.name,home:s.id===home.id,ownerInvitesOnly:!!s.ownerInvitesOnly,ownerName:users[s.owner]?.name,owner:users[s.owner]?.email,role:role(s,sub),
           members:s.members.map(m=>({id:m.id,email:m.email,name:m.sub?users[m.sub]?.name:null,active:!!m.sub,self:m.sub===sub,expired:!m.sub&&m.expires<=Date.now()}))
         }));
         const invites=rows.filter(s=>!s.archived&&!role(s,sub)).flatMap(s=>s.members.filter(match).map(m=>({

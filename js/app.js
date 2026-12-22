@@ -6,6 +6,7 @@ import { ledgerStorage as localStorage, activeSpace } from './storage/space.js';
    Zero-Friction Financial App (Fiat + Cripto)
    ========================================================================== */
 
+import { Home } from './components/home.js';
 import { Planner } from './components/planner.js';
 import { bindFamily } from './components/familyView.js';
 import { store } from './store.js';
@@ -48,6 +49,7 @@ class App {
     this.enhancements = new Enhancements(this);
     this.maintenance = new Maintenance(this);
     this.planner = new Planner(this);
+    this.home = new Home(this);
 
     // 3. Bind Global Navigation, Top Bar, Language Switcher & Lock Screen
     this.bindViewportLock();
@@ -95,6 +97,7 @@ class App {
     window.addEventListener('online', () => this.updateOfflineSyncIndicator());
     window.addEventListener('offline', () => this.updateOfflineSyncIndicator());
     this.updateOfflineSyncIndicator();
+    if(this.home.start)this.switchTab("home");
   }
 
   updateOfflineSyncIndicator() {
@@ -212,7 +215,8 @@ class App {
 
   refreshCurrentView() {
     document.body.classList.toggle('privacy-mode', Boolean(store.settings.privacyMode));
-    if (this.currentTab === 'fastpad') {
+    if (this.currentTab === 'home') this.home.render();
+    else if (this.currentTab === 'fastpad') {
       this.fastPad.render();
     } else if (this.currentTab === 'vaults') {
       this.vaultsView.render();
@@ -285,6 +289,7 @@ class App {
 
   unlockApp() {
     this.isLocked = false;
+    if(this.currentTab==='home')this.home.render();
     this.enteredPin = '';
     const lockScreen = document.getElementById('lock-screen');
     if (lockScreen) lockScreen.classList.add('hide');

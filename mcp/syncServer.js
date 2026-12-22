@@ -1,3 +1,4 @@
+import {expandPatch} from '../js/utils/delta.js';
 import { randomUUID } from 'node:crypto';
 import { recordChanges } from '../js/utils/ledgerInsights.js';
 import path from 'node:path';
@@ -8,7 +9,7 @@ import {
   computeRevision,
   createKronoRuntime,
   listDailyBackups,
-  readStateFile,
+  readLedger,
   saveDailyBackup,
   withFileLock,
   writeStateFileAtomic
@@ -136,7 +137,7 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
           });
           return;
         }
-        const disk = readStateFile(resolved.filePath);
+        const disk = await readLedger(resolved.filePath);
         const backups = listDailyBackups(resolved.filePath);
         const payload = {
           ok: true,
@@ -186,7 +187,7 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
 
     if (pathname === '/api/krono/state' && req.method === 'GET') {
       try {
-        const disk = readStateFile(targetFile);
+        const disk = await readLedger(targetFile);
         if (!disk.exists) {
           sendJson(res, 200, { exists: false, revision: null, state: null });
           return;
@@ -227,18 +228,25 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
         return;
       }
 
-      const incomingState = body?.state;
+      let incomingState = body?.state;
       const baseRevision = body?.baseRevision ?? null;
       const force = !req.kronoSpace && Boolean(body?.force);
 
-      if (!validateBackup(incomingState)) {
+      if (!body?.patch && !validateBackup(incomingState)) {
         sendJson(res, 400, { error: 'Estado inválido pelo schema validateBackup().' });
         return;
       }
 
       try {
         const result = await withFileLock(targetFile, async () => {
-          const current = readStateFile(targetFile);
+          const current = await readLedger(targetFile);
+          if(body.patch){
+            if(req.kronoSpace&&!req.kronoSpace.authorized())return {status:403,payload:{error:'Acesso revogado.'}};
+            if(!current.exists||current.revision!==baseRevision)
+              return {status:409,payload:{error:'Conflict',currentRevision:current.revision,currentState:current.state}};
+            incomingState=expandPatch(current.state,body.patch);
+            if(!validateBackup(incomingState))return {status:400,payload:{error:'Alterações inválidas.'}};
+          }
           if (req.kronoSpace) {
             if (!req.kronoSpace.authorized()) return {status:403,payload:{error:'Acesso revogado.'}};
             if (req.kronoSpace.permission==='admin' && current.state?.accounts?.length && !incomingState.accounts.length) {
@@ -257,8 +265,10 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
             // Compare a copy only. Never write a stale revision over newer changes.
             const replay = structuredClone(incomingState);
             replay.activity = current.state.activity;
+            const versions=new Map(current.state.transactions.map(t=>[t.id,t.record_rev]));
             const authors = new Map(current.state.transactions.map(t=>[t.id,t.created_by_name]));
             for (const t of replay.transactions) {
+              if(versions.has(t.id))t.record_rev=versions.get(t.id);
               if (authors.get(t.id)) t.created_by_name = authors.get(t.id);
               else delete t.created_by_name;
             }
@@ -281,6 +291,9 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
           }
           if (current.state?.properties?.length && !Array.isArray(incomingState.properties)) {
             return {status:422,payload:{error:'Atualize o KRONO para preservar os bens cadastrados.'}};
+          }
+          if(current.state?.trash?.length && incomingState.trash==null){
+            incomingState.trash=current.state.trash.filter(x=>!incomingState.transactions.some(t=>t.id===x.tx.id));
           }
           const actor=req.kronoSpace?.actor || req.kronoActor || 'Acesso por chave';
           const activity=recordChanges(current.state,incomingState,actor,randomUUID);
@@ -313,7 +326,7 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
     if (pathname === '/api/krono/backups' && req.method === 'POST') {
       try {
         const result = await withFileLock(targetFile, async () => {
-          const disk = readStateFile(targetFile);
+          const disk = await readLedger(targetFile);
           if (!disk.exists || !disk.state) {
             return { status: 404, payload: { error: 'Nenhum estado salvo em disco para gerar backup.' } };
           }
@@ -332,7 +345,7 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
     if (pathname === '/api/krono/institution-groups') {
       try {
         if (req.method === 'GET') {
-          const disk = readStateFile(targetFile);
+          const disk = await readLedger(targetFile);
           const state = disk.exists && disk.state ? disk.state : { accounts: [], institutionGroups: [] };
           const groups = Array.isArray(state.institutionGroups) ? state.institutionGroups : [];
           const accounts = Array.isArray(state.accounts) ? state.accounts : [];
@@ -346,7 +359,7 @@ export function createSyncMiddleware({ dataFile, token, mode = 'single', vaultsD
 
         const body = await readJsonBody(req);
         const result = await withFileLock(targetFile, async () => {
-          const disk = readStateFile(targetFile);
+          const disk = await readLedger(targetFile);
           if (!disk.exists || !disk.state) {
             return { status: 404, payload: { error: 'Cofre ainda não inicializado.' } };
           }

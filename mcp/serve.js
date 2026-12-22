@@ -1,3 +1,4 @@
+import {usePG,ledgerFiles,fetchLedger} from './postgres.js';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -151,6 +152,12 @@ async function startServer() {
     vaultsDir: process.env.KRONO_VAULTS_DIR,
     ownerKey: process.env.KRONO_OWNER_KEY
   });
+  if(usePG){
+    await fetchLedger(dataFile);
+    for(const file of ledgerFiles(dataFile,vaultResolver.vaultsDir)){
+      if(!await fetchLedger(file))throw Error('Conclua a migração de todos os cofres antes de iniciar.');
+    }
+  }
   const runtime = mode === 'single' ? await createKronoRuntime({ dataFile }) : null;
   const httpMcpMiddleware = createHttpMcpMiddleware({ runtime, mode, vaultResolver });
   const ingestMiddleware = createIngestMiddleware({ runtime, mode, vaultResolver });
@@ -247,14 +254,14 @@ async function startServer() {
     if(running)return;
     running=true;
     try {
-      if (runtime && fs.existsSync(dataFile)) {
+      if (runtime && (usePG||fs.existsSync(dataFile))) {
         await sweep(runtime,dataFile,path.dirname(dataFile));
       } else if (mode === 'multi' && fs.existsSync(vaultResolver.vaultsDir)) {
         const entries = fs.readdirSync(vaultResolver.vaultsDir, { withFileTypes: true });
         for (const ent of entries) {
           if (!ent.isDirectory()) continue;
           const vaultFile = path.join(vaultResolver.vaultsDir, ent.name, 'krono-data.json');
-          if (!fs.existsSync(vaultFile)) continue;
+          if (usePG?!/^[0-9a-f]{32}$/.test(ent.name)||!await fetchLedger(vaultFile):!fs.existsSync(vaultFile)) continue;
           try {
             const rt = await createKronoRuntime({ dataFile: vaultFile });
             await sweep(rt,vaultFile,vaultResolver.vaultsDir);

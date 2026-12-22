@@ -7,7 +7,7 @@
 import {forServer} from './syncPolicy.js';
 import { validateBackup } from './backup.js';
 
-const COUPLED_FIELDS = ['goals', 'properties', 'payables', 'people', 'receivables', 'subscriptions', 'notificationSettings'];
+const COUPLED_FIELDS = ['trash','goals', 'properties', 'payables', 'people', 'receivables', 'subscriptions', 'notificationSettings'];
 
 function comparableFields(state) {
   return Object.fromEntries(COUPLED_FIELDS.map(field => [field, state[field] ?? (field === 'notificationSettings' ? null : [])]));
@@ -25,7 +25,7 @@ function fixedPaymentAccounts(state) {
 export function captureMergeBaseline(state) {
   return {
     preferences: JSON.stringify(forServer(state).settings),
-    rows: new Map(state.transactions.map(t=>[t.id,JSON.stringify(t)])),
+    rows: new Map(state.transactions.map(({created_by_name,record_rev,sync_status,...t})=>[t.id,JSON.stringify(t)])),
     coupled: JSON.stringify(comparableFields(state)),
     groups: JSON.stringify([state.institutionGroups || [], groupAssignments(state)]),
     fixedPaymentAccounts: fixedPaymentAccounts(state)

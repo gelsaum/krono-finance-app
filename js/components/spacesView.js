@@ -36,7 +36,7 @@ export async function prepareSpace(store) {
   }
 }
 
-const rights = 'Administradores podem ver e editar todas as contas e movimentações, inclusive o histórico e as contas futuras, e convidar outras pessoas.';
+const rights = 'Administradores podem ver e editar todas as contas e movimentações, inclusive o histórico e as contas futuras. Os convites seguem a regra do titular.';
 function overview(data) {
   return `<p>${h(data.email)}</p>
     ${data.invites.map(i=>`<section><strong>Convite · ${h(i.name)}</strong>
@@ -55,10 +55,11 @@ function overview(data) {
 function management(s) {
   return `${button('list','‹ Meus espaços')}<h3>${h(s.name)}</h3><p>Titular · ${h(s.owner)}</p>
     ${s.members.map(m=>`<section>${h(m.email)}<p>${m.active?'Administrador':m.expired?'Convite expirado':'Convite pendente'}</p>
-    ${s.role==='owner'||m.self||!m.active?button('remove',m.self?'Sair do espaço':m.active?'Remover acesso':'Cancelar convite',s.id,m.id):''}</section>`).join('')}
-    <form data-action="invite" data-id="${s.id}"><label>Convidar para administrar<input class="form-input" type="email" name="email" required maxlength="254" placeholder="E-mail da conta Google"></label>
+    ${s.role==='owner'||m.self||(!m.active&&!s.ownerInvitesOnly)?button('remove',m.self?'Sair do espaço':m.active?'Remover acesso':'Cancelar convite',s.id,m.id):''}</section>`).join('')}
+    ${s.role==='owner'?button('invite-policy',s.ownerInvitesOnly?'Permitir convites de administradores':'Reservar convites ao titular',s.id):''}
+    ${s.ownerInvitesOnly&&s.role!=='owner'?'<p>Somente o titular pode convidar.</p>':`<form data-action="invite"  data-id="${s.id}"><label>Convidar para administrar<input class="form-input" type="email" name="email" required maxlength="254" placeholder="E-mail da conta Google"></label>
     <p>${rights}</p><small>O convite aparece no KRONO por 7 dias. Nenhum e-mail será enviado.</small>
-    <button class="btn-primary">Convidar para este espaço</button></form>
+    <button class="btn-primary">Convidar para este espaço</button></form>`}
     ${s.role==='owner'?`<form data-action="rename" data-id="${s.id}"><label>Nome do espaço<input class="form-input" name="name" required maxlength="40" value="${h(s.name)}"></label><button class="btn-secondary">Renomear</button></form>
     ${s.home?'':button('archive','Arquivar espaço',s.id)}`:''}`;
 }
@@ -129,7 +130,7 @@ export function bindSpaces(app) {
         update(result);
       }
       const selected=data.spaces.find(s=>s.id===id);
-      main.innerHTML=selected && ['manage','invite','rename','remove'].includes(action)?management(selected):overview(data);
+      main.innerHTML=selected && ['manage','invite-policy','invite','rename','remove'].includes(action)?management(selected):overview(data);
       dialog.scrollTop=0;
     } catch(err) {
       error.textContent=err.message || 'Não foi possível abrir os espaços.';

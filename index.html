@@ -122,6 +122,7 @@
       <!-- ========================================== -->
       <!-- TAB 1: FAST PAD (DEFAULT INPUT-FIRST)       -->
       <!-- ========================================== -->
+      <section id="tab-home" class="tab-pane"></section>
       <section id="tab-fastpad" class="tab-pane active">
         <div class="fastpad-container">
 
@@ -553,6 +554,7 @@
 
     <!-- Bottom Navigation Bar -->
     <nav class="bottom-nav">
+      <button class="nav-item" data-tab="home"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></svg><span>Início</span></button>
       <button class="nav-item active fastpad-highlight" data-tab="fastpad">
         <span class="nav-badge"></span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
@@ -842,6 +844,9 @@
               <span data-i18n="settings.restore_json">Restaurar Backup (JSON)</span>
               <input type="file" id="import-json-input" accept=".json" style="display: none;">
             </label>
+            <button class="btn-secondary" id="personal-home">Personalizar Início</button>
+            <button class="btn-secondary" id="trash-home">Lixeira de lançamentos</button>
+            <button class="btn-secondary" id="sessions-home">Encerrar outras sessões Google</button>
             <button id="open-local-backups" class="btn-secondary" data-i18n="settings.local_backups">↩ Cópias de recuperação</button>
         <button type="button" id="open-notifications-settings-btn" class="btn-secondary" data-i18n="plan.reminderSettings">🔔 Lembretes & Notificações</button>
           </div>

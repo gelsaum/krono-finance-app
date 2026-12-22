@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { createKronoRuntime, readStateFile, withFileLock } from './storage.js';
+import { createKronoRuntime, readLedger, withFileLock } from './storage.js';
 import { roundForAsset } from '../js/finance.js';
 
 const normalize = email => String(email || '').trim().toLowerCase();
@@ -71,7 +71,7 @@ export function familyHandler({ dir, resolver, readUsers, sendJson }) {
           check(resolved.ok);
           return resolved.filePath;
         };
-        const mine = () => readStateFile(target(me)).state || {accounts:[], transactions:[]};
+        const mine = async () => (await readLedger(target(me))).state || {accounts:[], transactions:[]};
         const role = input.role;
         const id = input.id;
         const row = rows.find(r => r.id === id);
@@ -85,7 +85,7 @@ export function familyHandler({ dir, resolver, readUsers, sendJson }) {
           check(email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
             && email !== normalize(me.email), 'Informe o e-mail Google de outra pessoa.', 400);
           check(['editor','viewer'].includes(role), 'Permissão inválida.', 400);
-          const accounts = mine().accounts;
+          const accounts = (await mine()).accounts;
           check(Array.isArray(input.accounts) && input.accounts.length && input.accounts.every(id =>
             accounts.some(a=>a.id===id && !a.archived)), 'Escolha contas ativas e sincronizadas.', 400);
           if (input.action === 'invite') {
@@ -129,11 +129,11 @@ export function familyHandler({ dir, resolver, readUsers, sendJson }) {
               tx.created_by_name = me.name || me.email;
             }, {skipUnchanged:true,actor:me.name||me.email});
           }
-          const state=readStateFile(dataFile).state;
+          const state= (await readLedger(dataFile)).state;
           check(state,'Aguarde a sincronização do titular.',409);
           return { ...snapshot(state,row.accounts), role:owner?'admin':row.role, name:host.name };
         } else check(input.action === 'list','Operação inválida.',400);
-        const accounts = mine().accounts.filter(a=>!a.archived).map(({id,name,default_currency})=>({id,name,currency:default_currency}));
+        const accounts = (await mine()).accounts.filter(a=>!a.archived).map(({id,name,default_currency})=>({id,name,currency:default_currency}));
         return {email:me.email,accounts,spaces:rows.filter(r=>r.owner===me.sub || guest(r)).map(r=>{
           const admin=r.owner===me.sub;
           return {id:r.id,admin,role:r.role,active:!!r.member,expired:!r.member && r.expires<=Date.now(),

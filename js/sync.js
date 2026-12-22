@@ -1,3 +1,4 @@
+import {makePatch} from './utils/delta.js';
 import {sameLedger,forDevice,forServer} from './utils/syncPolicy.js';
 import { reviewCopies } from './components/syncReview.js';
 import { scopedHeaders, switchSpace } from './storage/space.js';
@@ -61,6 +62,11 @@ export class LocalSyncClient {
     this.dirty = readStorage(SYNC_DIRTY_STORAGE) === '1';
     this.hasConflict = false;
     this.mutationSeq = 0;
+    this.pending=[];
+    if(this.dirty)try{
+      const saved=JSON.parse(readStorage('kr-outbox')||'[]');
+      if(Array.isArray(saved))this.pending=saved.slice(-250);
+    }catch{}
     this.knownSyncedTxIds = new Set();
     this.mergeBaseline = null;
     this.sessionGen = 0;
@@ -85,6 +91,10 @@ export class LocalSyncClient {
       this.hasConflict = false;
       if (activeSpace || this.enabled || this.vaultKey || this.serverMode === 'single') {
         this.dirty = true;
+        // Payload remains in the vault, including PIN encryption when enabled.
+        this.pending.push({id:crypto.randomUUID?.()||String(Date.now()),at:Date.now()});
+        this.pending=this.pending.slice(-250);
+        writeStorage('kr-outbox',JSON.stringify(this.pending));
         writeStorage(SYNC_DIRTY_STORAGE, '1');
         if (this.enabled) {
           if (!this.problem) this.setStatus('syncing');
@@ -180,6 +190,9 @@ export class LocalSyncClient {
   }
 
   setStatus(status, reason = '') {
+    if(status==='synced'&&!this.dirty&&this.pending.length){
+      this.pending=[];writeStorage('kr-outbox',null);
+    }
     if (status === 'synced') this.problem = '';
     if (status === 'error' || status === 'offline') {
       this.problem = reason || (this.hasConflict ? '409 · Toque em Sync pendente para comparar as cópias.'
@@ -602,16 +615,26 @@ export class LocalSyncClient {
     this.setStatus('syncing');
     try {
       const state = forServer(JSON.parse(store.exportJSON()));
+      const pendingIds=new Set(this.pending.map(x=>x.id));
+      const logAttempt=status=>{
+        try{
+          const history=JSON.parse(readStorage('kr-retries')||'[]');
+          history.push({at:Date.now(),status,count:pendingIds.size});
+          writeStorage('kr-retries',JSON.stringify(history.slice(-40)));
+        }catch{}
+      };
+      const patch=!force&&this.lastSyncedRevision&&mergeAttempt===0?makePatch(state,this.mergeBaseline):null;
       const res = await fetch(this.endpoint, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...this.getAuthHeaders() },
         body: JSON.stringify({
-          state,
+          ...(patch?{patch}:{state}),
           devicePreferences:true,
           baseRevision: this.lastSyncedRevision,
           force
         })
-      });
+      }).catch(err=>{logAttempt(0);throw err;});
+      if(gen===this.sessionGen)logAttempt(res.status);
       if (gen !== this.sessionGen) return { ok: false };
 
       if (activeSpace && [401,403].includes(res.status)) { this.enabled=false; switchSpace(); return {ok:false}; }
@@ -624,6 +647,11 @@ export class LocalSyncClient {
       if (res.status === 409) {
         const conflict = await res.json().catch(() => null);
         if(gen!==this.sessionGen || this.app?.isLocked)return {ok:false};
+        if(patch && conflict?.currentState && this.mutationSeq===seqAtStart){
+          // Full snapshot retry lets the server recognise an already committed request.
+          this.isSyncing=false;
+          return await this.pushNow({mergeAttempt:1});
+        }
         if (this.mutationSeq === seqAtStart && !this.dirty && conflict?.currentState) {
           const ok = this.applyRemoteState(conflict.currentState, conflict.currentRevision);
           this.setStatus(ok ? 'synced' : 'error');
@@ -681,6 +709,8 @@ export class LocalSyncClient {
         return { ok: false };
       }
 
+      this.pending=this.pending.filter(x=>!pendingIds.has(x.id));
+      writeStorage('kr-outbox',this.pending.length?JSON.stringify(this.pending):null);
       if (Array.isArray(data.activity)) store.activity=data.activity;
       this.lastSyncedRevision = data.revision;
       this.lastSyncAt = new Date().toISOString();

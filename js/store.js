@@ -32,6 +32,7 @@ import {
   idbReplaceBackups
 } from './storage/idbStore.js';
 
+const liveTrash = data => (data.trash||[]).filter(d=>d.deletedAt>Date.now()-30*86400000);
 const PIN_LOCKOUT_KEY = 'krono_pin_lockout';
 
 // Predefined Categories
@@ -340,7 +341,7 @@ class Store {
       this.notificationSettings = structuredClone(DEFAULT_NOTIFICATION_SETTINGS);
       this.notifications = [];
       this.subscriptions = [];
-      this.goals = [];
+      this.trash = []; this.goals = [];
       this.properties = [];
       this.activity = [];
       this.people = [];
@@ -362,7 +363,7 @@ class Store {
           this.notificationSettings = { ...structuredClone(DEFAULT_NOTIFICATION_SETTINGS), ...(data.notificationSettings || {}) };
           this.notifications = data.notifications || [];
           this.subscriptions = data.subscriptions || [];
-          this.goals = data.goals || [];
+          this.trash = liveTrash(data); this.goals = data.goals || [];
           this.properties = data.properties || [];
           this.activity = data.activity || [];
           this.people = data.people || [];
@@ -378,7 +379,7 @@ class Store {
 
     if (!loadedFromComplete) {
       try {
-        this.goals = [];
+        this.trash = []; this.goals = [];
         this.properties = [];
         this.activity = [];
         this.people = [];
@@ -645,6 +646,8 @@ class Store {
       }
       deleted.related.forEach((record, index) => { record.after = JSON.stringify(related[index][1]); });
       this.syncFixedExpenses();
+      deleted.deletedAt=Date.now();
+      this.trash=[deleted,...liveTrash(this).filter(d=>d.tx.id!==id)];
       this.save();
     }
     return deleted;
@@ -1032,7 +1035,7 @@ class Store {
     this.categories = structuredClone(DEFAULT_CATEGORIES);
     this.institutionGroups = [];
     this.payables = [];
-    this.goals = [];
+    this.trash = []; this.goals = [];
     this.properties = [];
     this.activity = [];
     this.people = [];
@@ -1086,6 +1089,7 @@ class Store {
       notificationSettings: this.notificationSettings || structuredClone(DEFAULT_NOTIFICATION_SETTINGS),
       notifications: this.notifications || [],
       subscriptions: this.subscriptions || [],
+      trash: liveTrash(this),
       goals: this.goals || [],
       properties: this.properties || [],
       activity: this.activity || [],
@@ -1116,7 +1120,7 @@ class Store {
     this.notifications = [];
     this.notificationSettings = structuredClone(DEFAULT_NOTIFICATION_SETTINGS);
     this.subscriptions = [];
-    this.goals = [];
+    this.trash = []; this.goals = [];
     this.properties = [];
     this.activity = [];
     this.people = [];
@@ -1233,7 +1237,7 @@ class Store {
     this.notificationSettings = { ...structuredClone(DEFAULT_NOTIFICATION_SETTINGS), ...(data.notificationSettings || {}) };
     this.notifications = data.notifications || [];
     this.subscriptions = data.subscriptions || [];
-    this.goals = data.goals || [];
+    this.trash = liveTrash(data); this.goals = data.goals || [];
     this.properties = data.properties || [];
     this.activity = data.activity || [];
     this.people = data.people || [];
@@ -1415,7 +1419,7 @@ class Store {
         this.notificationSettings = { ...structuredClone(DEFAULT_NOTIFICATION_SETTINGS), ...(data.notificationSettings || {}) };
         this.notifications = Array.isArray(data.notifications) ? data.notifications : [];
         this.subscriptions = Array.isArray(data.subscriptions) ? data.subscriptions : [];
-        this.goals = Array.isArray(data.goals) ? data.goals : [];
+        this.trash = liveTrash(data); this.goals = Array.isArray(data.goals) ? data.goals : [];
         this.properties = Array.isArray(data.properties) ? data.properties : [];
         this.activity = Array.isArray(data.activity) ? data.activity : [];
         this.people = Array.isArray(data.people) ? data.people : [];

@@ -46,6 +46,9 @@ export function recordChanges(previous,next,actor,makeId = () => globalThis.cryp
       if(existing.created_by_name) t.created_by_name=existing.created_by_name;
       else delete t.created_by_name;
     }
+    const comparable=({record_rev,sync_status,created_by_name,...fields})=>JSON.stringify(Object.entries(fields).sort(([a],[b])=>a.localeCompare(b)));
+    const rev=Number.isSafeInteger(existing?.record_rev)?existing.record_rev:0;
+    t.record_rev=existing && comparable(existing)===comparable(t)?Math.max(1,rev):rev+1;
     const before=snapshot(existing), after=snapshot(t);
     if(previous && JSON.stringify(before)!==JSON.stringify(after)) log(t.id,before,after);
     old.delete(t.id);

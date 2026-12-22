@@ -38,8 +38,8 @@ function stable(value) {
 function comparable(state) {
   const s=forServer(state);
   for(const k of ['exportedAt','activity','version'])delete s[k];
-  for(const k of ['goals','properties','institutionGroups','subscriptions','people','receivables','payables','fixedExpenses'])s[k]??=[];
-  s.transactions=s.transactions.map(({created_by_name,sync_status,...t})=>t);
+  for(const k of ['trash','goals','properties','institutionGroups','subscriptions','people','receivables','payables','fixedExpenses'])s[k]??=[];
+  s.transactions=s.transactions.map(({created_by_name,record_rev,sync_status,...t})=>t);
   s.customCurrencies=(s.customCurrencies||[]).map(({priceUsd,...c})=>c);
   return JSON.stringify(stable(s));
 }

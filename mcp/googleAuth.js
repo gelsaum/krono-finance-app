@@ -130,6 +130,7 @@ export function createGoogleAuthMiddleware({ vaultsDir, resolver, fetchImpl = gl
     try {
       const data = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
       if (!data || !data.exp || Date.now() > data.exp) return null;
+      if ((data.epoch||0)!==(readUsersMap()[data.sub]?.sessionEpoch||0)) return null;
       return data;
     } catch {
       return null;
@@ -291,6 +292,7 @@ export function createGoogleAuthMiddleware({ vaultsDir, resolver, fetchImpl = gl
           name: profile.name || profile.email.split('@')[0],
           picture: profile.picture || null,
           vaultKey,
+          sessionEpoch:existing?.sessionEpoch||0,
           createdAt: existing?.createdAt || now,
           updatedAt: now
         };
@@ -299,6 +301,7 @@ export function createGoogleAuthMiddleware({ vaultsDir, resolver, fetchImpl = gl
         const sessionToken = signToken({
           sub: profile.sub,
           verifiedEmail: profile.email_verified === true ? profile.email.trim().toLowerCase() : null,
+          epoch:users[profile.sub].sessionEpoch,
           exp: Date.now() + SESSION_MAX_AGE_SEC * 1000
         });
         redirect(res, '/?auth=google_ok', [
@@ -310,6 +313,21 @@ export function createGoogleAuthMiddleware({ vaultsDir, resolver, fetchImpl = gl
         redirect(res, '/?auth=google_error', clearOAuthCookies);
       }
       return;
+    }
+
+    if(pathname==='/api/auth/revoke-others' && req.method==='POST'){
+      const session=verifyToken(parseCookies(req)[SESSION_COOKIE]);
+      const users=readUsersMap();
+      if(!session?.sub||!users[session.sub]||req.headers['x-krono-session']!=='1'||
+        (req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin')){
+        return sendJson(res,403,{error:'Entre novamente com o Google.'});
+      }
+      const epoch=randomBytes(16).toString('hex');
+      users[session.sub].sessionEpoch=epoch;
+      writeUsersMapAtomic(users);
+      return sendJson(res,200,{ok:true},{
+        'Set-Cookie':buildCookie(SESSION_COOKIE,signToken({...session,epoch}),{secure})
+      });
     }
 
     if (pathname === '/api/auth/logout' && req.method === 'POST') {

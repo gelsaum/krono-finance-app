@@ -1,3 +1,4 @@
+import * as postgres from './postgres.js';
 import { recordChanges } from '../js/utils/ledgerInsights.js';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -110,6 +111,18 @@ export function readStateFile(filePath) {
   };
 }
 
+export async function readLedger(file){
+  if(!postgres.usePG)return readStateFile(file);
+  const filePath=resolveDataFilePath(file);
+  const row=await postgres.fetchLedger(filePath);
+  if(!row){
+    if(fs.existsSync(filePath))throw Error('Migração incompleta. Cofre ausente no PostgreSQL.');
+    return {exists:false,state:null,revision:null,mtimeMs:0,filePath};
+  }
+  if(!validateBackup(row.payload)||computeRevision(row.payload)!==row.revision)throw Error('Cofre inconsistente no PostgreSQL.');
+  return {exists:true,state:row.payload,revision:row.revision,mtimeMs:row.updated_at.getTime(),filePath};
+}
+
 const DAILY_BACKUP_RE = /^krono-(\d{4}-\d{2}-\d{2})\.json$/;
 
 function localDateKey(date = new Date()) {
@@ -206,6 +219,10 @@ export async function saveDailyBackup(filePath, stateObj, { date = new Date(), m
 
   await atomicWriteRaw(targetPath, payload);
 
+  if(process.env.KRONO_BACKUP_DIR){
+    const folder=createHash('sha256').update(path.resolve(filePath)).digest('hex');
+    await atomicWriteRaw(path.join(process.env.KRONO_BACKUP_DIR,folder,fileName),payload);
+  }
   const all = listDailyBackups(filePath);
   for (const old of all.slice(Math.max(1, maxDays))) {
     try {
@@ -228,7 +245,10 @@ export async function writeStateFileAtomic(filePath, stateObj, options = {}) {
   }
 
   const payload = JSON.stringify(stateObj, null, 2) + '\n';
-  await atomicWriteRaw(resolved, payload);
+  if(postgres.usePG){
+    fs.mkdirSync(path.dirname(resolved),{recursive:true,mode:0o700});
+    await postgres.putLedger(resolved,stateObj,computeRevision(stateObj));
+  }else await atomicWriteRaw(resolved, payload);
 
   if (options.dailyBackup !== false) {
     try {
@@ -238,7 +258,7 @@ export async function writeStateFileAtomic(filePath, stateObj, options = {}) {
     }
   }
 
-  const stat = fs.statSync(resolved);
+  const stat = postgres.usePG?{mtimeMs:Date.now()}:fs.statSync(resolved);
   return {
     state: stateObj,
     revision: computeRevision(stateObj),
@@ -252,6 +272,7 @@ export async function writeStateFileAtomic(filePath, stateObj, options = {}) {
  */
 export async function withFileLock(filePath, fn, options = {}) {
   const resolved = resolveDataFilePath(filePath);
+  if(postgres.usePG && (path.basename(resolved)==='krono-data.json'||resolved===resolveDataFilePath()))return postgres.transaction(resolved,fn);
   const lockPath = `${resolved}.lock`;
   const staleMs = options.staleMs ?? DEFAULT_STALE_LOCK_MS;
   const timeoutMs = options.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS;
@@ -369,6 +390,7 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
     }
     store.accounts = [];
     store.transactions = [];
+    store.trash = [];
     store.goals = [];
     store.properties = [];
     store.activity = [];
@@ -404,7 +426,7 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
   }
 
   async function syncFromDisk() {
-    const disk = readStateFile(resolvedDataFile);
+    const disk = await readLedger(resolvedDataFile);
     if (disk.exists) {
       const needsLoad = activeOwner !== ownerToken || disk.revision !== activeRevision || disk.revision !== lastRevision;
       if (needsLoad) {
@@ -437,7 +459,7 @@ export async function createKronoRuntime({ dataFile, offline = false } = {}) {
     dataFile: resolvedDataFile,
 
     async getRevision() {
-      const disk = readStateFile(resolvedDataFile);
+      const disk = await readLedger(resolvedDataFile);
       return { exists: disk.exists, revision: disk.revision, filePath: resolvedDataFile };
     },
 
