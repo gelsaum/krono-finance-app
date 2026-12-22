@@ -9,7 +9,7 @@ import {tr,localDay} from '../utils/i18n.js';
 
 const el=id=>document.getElementById(id);
 const keys=['fastpad','payables','timeline','dashboard','vaults','trash'];
-const name=k=>k==='trash'?tr('Lixeira','Papelera','Trash'):document.querySelector('.nav-item[data-tab="'+k+'"] span:last-child')?.textContent;
+const name=k=>k==='dashboard'?tr('Saldo Livre','Saldo libre','Available'):k==='trash'?tr('Lixeira','Papelera','Trash'):document.querySelector('.nav-item[data-tab="'+k+'"] span:last-child')?.textContent;
 const price=(n,c)=>'<b class="sensitive-data">'+h(money(n,c))+'</b>';
 const row=(tab,text,amount,icon='')=>`<button class="kh-row" data-go="${tab}">${icon}<span>${h(text)}</span>${amount}</button>`;
 function badge(a){
@@ -35,7 +35,8 @@ export class Home {
     this.root.onclick=e=>{
       const target=e.target.closest('[data-go]')?.dataset.go;
       if(!target||app.isLocked)return;
-      if(target==='edit')this.edit();
+      if(target==='guide')app.hub.wizard.start();
+      else if(target==='edit')this.edit();
       else if(target==='trash')this.trash();
       else app.switchTab(target);
     };
@@ -60,6 +61,7 @@ export class Home {
     const focused=root.contains(document.activeElement)?[...root.querySelectorAll('button')].indexOf(document.activeElement):-1;
     root.classList.toggle('kh-large',!!this.large);
     root.innerHTML=`<div class="kh-head"><h2>${tr('Início','Inicio','Home')}</h2><button data-go="edit">${tr('Personalizar','Personalizar','Customize')}</button></div>
+      ${this.app.hub?.wizard.pending()?row('guide','Continuar primeiros passos','›'):''}
       <button class="kh-total" data-go="dashboard">
         <span>${plan.shortfall?tr('Falta cobrir','Falta cubrir','Shortfall'):h(name('dashboard'))} · ${h(localDay(plan.end))}</span>
         ${price(plan.shortfall||plan.amount,base)}

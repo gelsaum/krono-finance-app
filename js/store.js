@@ -577,7 +577,8 @@ class Store {
       subscription_cycle: txData.subscription_cycle || null,
       receivable_id: txData.receivable_id || null,
       adjustment: Boolean(txData.adjustment),
-      ...(type==='EXPENSE'&&txData.asset_id&&txData.litres>0&&txData.mileage>0?{litres:Number(txData.litres),mileage:Number(txData.mileage)}:{}),
+      ...(type==='EXPENSE'&&txData.asset_id&&txData.litres>0&&txData.mileage>0?{litres:Number(txData.litres),mileage:Number(txData.mileage),partial:!!txData.partial}:{}),
+      ...(type==='EXPENSE'&&txData.asset_id&&txData.maintenance?{maintenance:true}:{}),
       asset_id: txData.asset_id || null,
       responsible: String(txData.responsible || '').trim().slice(0,80) || null,
       ...(typeof window!=='undefined'?{registered_via:'App · '+deviceLabel()}:{}),
@@ -1002,7 +1003,7 @@ class Store {
       name: catData.name || 'Nova Categoria',
       icon: catData.icon || '🏷️',
       color: catData.color || '#00f296',
-      budget: Number(catData.budget) || 1000000,
+      budget: catData.budget===0?0:Number(catData.budget) || 1000000,
       currency: this.settings.baseCurrency
     };
     this.categories.push(newCat);

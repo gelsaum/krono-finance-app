@@ -1,3 +1,4 @@
+import {bindHub} from './components/hub.js';
 import {bindIntegrations} from './components/integrations.js';
 import { bindInsights } from './components/insights.js';
 import { bindSpaces, prepareSpace } from './components/spacesView.js';
@@ -64,6 +65,7 @@ class App {
     bindFamily(this);
     bindInsights(this);
     bindSpaces(this);
+    this.hub=bindHub(this);
     this.bindKeyboardShortcuts();
 
     // 4. Check if App is Protected by PIN
@@ -97,6 +99,7 @@ class App {
       if (activeSpace && !this.isLocked && !store.accounts.length) this.switchTab('vaults');
       this.notificationsCenter.runEvaluation();
       this.notificationsCenter.openRequested();
+      this.localSync.ready.then(()=>this.hub.wizard.auto());
     });
     window.addEventListener('online', () => this.updateOfflineSyncIndicator());
     window.addEventListener('offline', () => this.updateOfflineSyncIndicator());
@@ -174,6 +177,7 @@ class App {
     // Update bottom nav buttons
     document.querySelectorAll('.nav-item').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.tab === tabId);
+      if(btn.dataset.tab===tabId)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');
     });
 
     // Update tab panes

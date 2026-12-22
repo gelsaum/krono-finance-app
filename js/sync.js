@@ -135,7 +135,7 @@ export class LocalSyncClient {
       pill.onkeydown=e=>{if (['Enter',' '].includes(e.key)) { e.preventDefault(); this._retry(); }};
     }
     this.startListeners();
-    this.init();
+    this.ready=this.init();
   }
 
   async reviewConflict() {

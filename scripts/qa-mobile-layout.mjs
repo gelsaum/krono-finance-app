@@ -66,6 +66,8 @@ try {
     await page.waitForSelector('#modal-backdrop.active',{state:'detached'});
     await page.setViewportSize({width:390,height:844});
   }
+  await page.evaluate(()=>app.localSync.ready);
+  if(await page.locator('.starter[open]').count())await page.click('.starter .hub-text');
   await page.click('[data-tab="vaults"]');
   await page.click('#btn-quick-add-bank');
   await page.selectOption('#new-acc-type','CREDIT_CARD');
@@ -83,7 +85,8 @@ try {
   await page.click('[data-payables-mode="receivables"]');
   await page.click('#btn-add-receivable');
   await audit('receber','#add-receivable-sheet');
-  await page.click('#settings-btn');
+  await page.click('#hub-open');
+  await page.click('[data-hub=settings]');
   await page.evaluate(()=>{
     Object.assign(window.app.localSync,{serverMode:'multi',enabled:true,googleEnabled:true,
       vaultKey:'krono_demo_layout_only',googleUser:{picture:'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',name:'Pessoa com um nome bastante comprido',email:'usuario.conta.muito.comprida@example.org'}});
