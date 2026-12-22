@@ -40,7 +40,7 @@ function touchCard(account) {
  * Applies (sign = 1) or reverts (sign = -1) a transaction's balance effect,
  * only on accounts that existed in the remote snapshot.
  */
-function applyDelta(accountsById, remoteAccIds, tx, sign) {
+export function applyDelta(accountsById, remoteAccIds, tx, sign) {
   const shift = (accountId, asset, amount) => {
     if (!accountId || !remoteAccIds.has(accountId)) return;
     const acc = accountsById.get(accountId);

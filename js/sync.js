@@ -1,3 +1,4 @@
+import { reviewCopies } from './components/syncReview.js';
 import { scopedHeaders, switchSpace } from './storage/space.js';
 import { ledgerStorage as localStorage, activeSpace } from './storage/space.js';
 import { store } from './store.js';
@@ -101,9 +102,15 @@ export class LocalSyncClient {
         if (!this.enabled) await this.init();
         else if (this.dirty) await this.pushNow();
         else await this.pullIfChanged();
+        if (this.hasConflict && this.enabled) {
+          await this.reviewConflict();
+          return;
+        }
         this.app?.showToast?.(this.status === 'synced' && !this.dirty
           ? 'Sincronização confirmada.' : this.problem || 'Sincronização em andamento.',
           this.status === 'error' ? 'error' : 'info');
+      } catch {
+        this.app?.showToast?.('Não foi possível comparar. Confira a conexão e tente novamente.', 'error');
       } finally { this.retrying = false; }
     };
     const pill = globalThis.document?.getElementById?.('sync-status-pill');
@@ -118,10 +125,62 @@ export class LocalSyncClient {
     this.init();
   }
 
+  async reviewConflict() {
+    const gen=this.sessionGen, seq=this.mutationSeq;
+    const storageAtOpen=readStorage('krono_state_v2');
+    const check=()=>{
+      if (this.app?.isLocked || gen!==this.sessionGen || seq!==this.mutationSeq ||
+          !this.hasConflict || !this.enabled || !this.dirty || storageAtOpen!==readStorage('krono_state_v2')) {
+        throw Error('O aparelho mudou. Feche e compare novamente.');
+      }
+    };
+    const get=async()=>{
+      const res=await fetch(this.endpoint,{cache:'no-store',headers:this.getAuthHeaders()});
+      if (!res.ok) throw Error('Falha ao consultar o servidor. Tente novamente.');
+      const data=await res.json();
+      check();
+      if(!data.exists || !data.state || !data.revision) throw Error('Versão indisponível.');
+      return data;
+    };
+    const remote=await get();
+    const local=JSON.parse(store.exportJSON());
+    const {authEnabled,pinHash,pinSalt,...settings}=local.settings;
+    local.settings=settings;
+    reviewCopies(local,remote.state,async combined=>{
+      check();
+      if (this.isSyncing) throw Error('Aguarde e tente de novo.');
+      this.isSyncing=true;
+      try {
+        store.createLocalBackup('Celular antes de resolver sincronização');
+        let next=remote;
+        const stale='O servidor mudou novamente. Feche e toque em Sync para comparar de novo.';
+        if (combined) {
+          const res=await fetch(this.endpoint,{method:'PUT',
+            headers:{'Content-Type':'application/json',...this.getAuthHeaders()},
+            body:JSON.stringify({state:combined,baseRevision:remote.revision})});
+          if (res.status===409) throw Error(stale);
+          if (!res.ok) throw Error('Envio recusado ('+res.status+'). Feche e tente novamente.');
+          const saved=await res.json();
+          if(!saved.ok || !saved.revision) throw Error('Gravação sem confirmação.');
+          next=await get();
+          if(next.revision!==saved.revision) throw Error(stale);
+        } else {
+          next=await get();
+          if(next.revision!==remote.revision) throw Error(stale);
+        }
+        check();
+        if(!this.applyRemoteState(next.state,next.revision)) throw Error('Falha ao atualizar o aparelho. Preserve o backup.');
+        this.setStatus('synced');
+        this.app?.showToast?.('Sincronização confirmada.','success');
+        void this.refreshHealthInfo();
+      } finally { this.isSyncing=false; }
+    });
+  }
+
   setStatus(status, reason = '') {
     if (status === 'synced') this.problem = '';
     if (status === 'error' || status === 'offline') {
-      this.problem = reason || (this.hasConflict ? '409 · Alterações diferentes nos aparelhos. Exporte um backup antes de continuar.'
+      this.problem = reason || (this.hasConflict ? '409 · Toque em Sync pendente para comparar as cópias.'
         : 'Sem confirmação do servidor. Verifique a conexão e toque para tentar novamente.');
     }
     this.status = status;
@@ -564,7 +623,7 @@ export class LocalSyncClient {
           this.schedulePush();
           return { ok: false, deferred: true };
         }
-        if (this.mergeBaseline && conflict?.currentState && conflict?.currentRevision && mergeAttempt < 2) {
+        if (!this.hasConflict && this.mergeBaseline && conflict?.currentState && conflict?.currentRevision && mergeAttempt < 2) {
           const mergeRes = mergeConflictingStates(conflict.currentState, state, this.knownSyncedTxIds, this.mergeBaseline);
           if (mergeRes.ok && mergeRes.changed && this.applyRemoteState(mergeRes.merged, conflict.currentRevision)) {
             this.knownSyncedTxIds = new Set((conflict.currentState.transactions || []).map(t => t.id));

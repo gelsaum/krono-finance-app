@@ -1,4 +1,4 @@
-export const APP_VERSION = '2.5.1';
+export const APP_VERSION = '2.5.2';
 
 const RELEASE_NOTES_BY_LANG = {
  'pt-BR': [
